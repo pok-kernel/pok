@@ -16,8 +16,15 @@
 #include <core/multiprocessing.h>
 #include <types.h>
 
-uint64_t partition_processor_affinity[];
+#ifdef POK_CONFIG_PROCESSOR_AFFINITY
 uint64_t partition_processor_affinity[] = POK_CONFIG_PROCESSOR_AFFINITY;
+#elif POK_CONFIG_NB_PROCESSORS == 1
+/* Each partition's mask contains only CPU 0. */
+uint64_t partition_processor_affinity[POK_CONFIG_NB_PARTITIONS] = {
+    [0 ... POK_CONFIG_NB_PARTITIONS - 1] = 1};
+#else
+#error "Multiprocessor deployments must define POK_CONFIG_PROCESSOR_AFFINITY"
+#endif
 
 uint8_t get_default_proc_real_id(const uint8_t pid) {
   return get_proc_real_id(pid, 0);

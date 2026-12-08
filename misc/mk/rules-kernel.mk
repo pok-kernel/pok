@@ -9,7 +9,7 @@ CFLAGS += -DPOK_NEEDS_INSTRUMENTATION=1
 endif
 
 ifneq ($(DEPLOYMENT_HEADER),)
-COPTS += -include $(DEPLOYMENT_HEADER)
+COPTS += -include $(DEPLOYMENT_HEADER) -include $(POK_PATH)/kernel/include/core/processor-count.h
 endif
 
 ifeq ($(TARGET_KERNEL),) # This variable should identify the path to the copied pok.lo file.

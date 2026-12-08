@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Install the pinned Linux x86-64 OSATE/RAMSES pair into a new directory.
+set -euo pipefail
+
+if [[ $# != 1 ]]; then
+    echo "Usage: $0 NEW_INSTALL_DIRECTORY" >&2
+    exit 2
+fi
+dest=$(realpath -m "$1")
+mkdir "$dest"
+archive=$dest/osate.tar.gz
+if [[ -n ${OSATE_ARCHIVE:-} ]]; then
+    cp "$OSATE_ARCHIVE" "$archive"
+else
+    curl -fsSL --retry 3 -o "$archive" \
+      https://osate-build.sei.cmu.edu/download/osate/stable/2.13.0/products/osate2-2.13.0-vfinal-linux.gtk.x86_64.tar.gz
+fi
+printf '%s  %s\n' 30d13c183bdf38e4fe670ea1c2cb4b74589fcf1161ece72029544517d5c10bcf "$archive" | sha256sum -c
+tar --warning=no-unknown-keyword -xzf "$archive" -C "$dest"
+rm "$archive"
+
+cd "$dest"
+launcher=(plugins/org.eclipse.equinox.launcher_*.jar)
+version=2.0.1.202307092238
+repos=https://mem4csd.telecom-paristech.fr/download/update-site/ramses-2/nightly-build
+repos+=,https://www.hpi.uni-potsdam.de/giese/update-site/workflow
+repos+=,https://mem4csd.telecom-paristech.fr/download/update-site/utilities/nightly-build
+repos+=,https://download.eclipse.org/releases/2023-06
+timeout 240 java -jar "${launcher[0]}" -application org.eclipse.equinox.p2.director \
+    -nosplash -repository "$repos" -installIU \
+    "fr.mem4csd.ramses.pok.feature.feature.group/$version,fr.mem4csd.ramses.core.feature.feature.group/$version"
+test -f "plugins/fr.mem4csd.ramses.pok_$version.jar"

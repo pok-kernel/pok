@@ -1,0 +1,7 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-SymbolicName: org.pok.ramses;singleton:=true
+Bundle-Version: 1.0.0
+Require-Bundle: org.eclipse.equinox.app,org.eclipse.core.runtime,
+ org.eclipse.core.resources,org.eclipse.emf.common,org.eclipse.emf.ecore,
+ org.osate.xtext.aadl2,org.eclipse.xtext,fr.mem4csd.ramses.core

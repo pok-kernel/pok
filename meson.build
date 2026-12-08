@@ -352,41 +352,61 @@ libpok_c = files(
   'libpok/libc/misc/__umoddi3.c',
 )
 
-foreach scenario : get_option('pok_tests')
+scenarios = get_option('pok_tests')
+ramses_output = get_option('ramses_output')
+if ramses_output != ''
+  scenarios += ['ramses_queueing']
+endif
+foreach scenario : scenarios
   directory = 'testsuite/unitary_tests' / scenario
-  config = files(directory / 'config.yaml')
-  # configure_file tracks config and the generator, and leaves unchanged outputs intact.
-  # The header configure_file calls below register the YAML and generator
-  # as reconfiguration dependencies even if only the source manifest changes.
-  manifest = run_command(python, gen_deployment, '--meson-manifest', config, check: true).stdout()
-  kernel_header = configure_file(input: config, output: scenario + '-kernel.h',
-    command: [python, gen_deployment, '--header', '@INPUT@', 'kernel'], capture: true)
-  asm_header = configure_file(input: config, output: scenario + '-asm.h',
-    command: [python, gen_deployment, '--header', '@INPUT@', 'asm'], capture: true)
-  partitions = []
-  foreach line : manifest.strip().split('\n')
-    fields = line.split()
-    name = fields[0]
-    target = scenario + '-' + name
-    header = configure_file(input: config, output: target + '.h',
-      command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
-    args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
-    lib = static_library(target + '-pok', libpok_c, header,
-      include_directories: libpok_includes, c_args: args)
-    sources = []
-    foreach i : range(1, fields.length())
-      sources += files(directory / name / fields[i])
+  extra_kernel = []
+  extra_kernel_args = []
+  deployment_libs = []
+  if scenario == 'ramses_queueing'
+    subdir('build-aux/ramses')
+  else
+    config = files(directory / 'config.yaml')
+    # configure_file tracks config and the generator, and leaves unchanged outputs intact.
+    # The header configure_file calls below register the YAML and generator
+    # as reconfiguration dependencies even if only the source manifest changes.
+    manifest = run_command(python, gen_deployment, '--meson-manifest', config, check: true).stdout()
+    kernel_header = configure_file(input: config, output: scenario + '-kernel.h',
+      command: [python, gen_deployment, '--header', '@INPUT@', 'kernel'], capture: true)
+    asm_header = configure_file(input: config, output: scenario + '-asm.h',
+      command: [python, gen_deployment, '--header', '@INPUT@', 'asm'], capture: true)
+    partitions = []
+    foreach line : manifest.strip().split('\n')
+      fields = line.split()
+      name = fields[0]
+      target = scenario + '-' + name
+      header = configure_file(input: config, output: target + '.h',
+        command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
+      args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
+      lib = static_library(target + '-pok', libpok_c, header,
+        include_directories: libpok_includes, c_args: args)
+      sources = []
+      foreach i : range(1, fields.length())
+        sources += files(directory / name / fields[i])
+      endforeach
+      # Legacy Make invoked the compiler from the partition directory, so
+      # diagnostics using __FILE__ (notably assert) printed just the filename.
+      source_dir = meson.project_source_root() / directory / name
+      relative_dir = fs.relative_to(source_dir, meson.current_build_dir())
+      source_args = args + ['-fmacro-prefix-map=' + relative_dir + '/=',
+        '-fmacro-prefix-map=' + source_dir + '/=']
+      partitions += executable(target + '.elf', sources, header,
+        include_directories: libpok_includes, c_args: source_args, link_with: lib,
+        link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')], link_depends: partition_lds)
     endforeach
-    # Legacy Make invoked the compiler from the partition directory, so
-    # diagnostics using __FILE__ (notably assert) printed just the filename.
-    source_dir = meson.project_source_root() / directory / name
-    relative_dir = fs.relative_to(source_dir, meson.current_build_dir())
-    source_args = args + ['-fmacro-prefix-map=' + relative_dir + '/=',
-      '-fmacro-prefix-map=' + source_dir + '/=']
-    partitions += executable(target + '.elf', sources, header,
-      include_directories: libpok_includes, c_args: source_args, link_with: lib,
-      link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')], link_depends: partition_lds)
-  endforeach
+
+    if scenario == 'arinc653_sampling'
+      extra_kernel = files(directory / 'ports.c')
+      extra_kernel_args = ['-include', meson.project_source_root() / directory / 'ports.h']
+    endif
+    kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
+    asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
+    expected = files(directory / 'expected.txt')
+  endif
 
   packed = custom_target(scenario + '-pack', input: partitions,
     output: [scenario + '-sizes.c', scenario + '-partitions.bin'],
@@ -400,17 +420,11 @@ foreach scenario : get_option('pok_tests')
       '-B', 'i386', '--rename-section', '.data=.archive2,alloc,load,data,contents',
       '@INPUT@', '@OUTPUT@'])
   asm = static_library(scenario + '-asm', kernel_asm, asm_header,
-    include_directories: kernel_includes, c_args: compile_args + ['-DASM_SOURCE=1', '-include', (meson.current_build_dir() / (scenario + '-asm.h'))])
-  extra_kernel = []
-  extra_kernel_args = []
-  if scenario == 'arinc653_sampling'
-    extra_kernel = files(directory / 'ports.c')
-    extra_kernel_args = ['-include', meson.project_source_root() / directory / 'ports.h']
-  endif
+    include_directories: kernel_includes, c_args: compile_args + ['-DASM_SOURCE=1'] + asm_args)
   image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive, extra_kernel,
-    include_directories: kernel_includes, c_args: compile_args + ['-include', (meson.current_build_dir() / (scenario + '-kernel.h'))] + extra_kernel_args,
-    link_whole: [asm, metadata], link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/kernel.lds')],
+    include_directories: kernel_includes, c_args: compile_args + kernel_args + extra_kernel_args,
+    link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/kernel.lds')],
     link_depends: kernel_lds)
-  test(scenario, python, args: [runner, qemu.full_path(), image, files(directory / 'expected.txt')],
+  test(scenario, python, args: [runner, qemu.full_path(), image, expected] + (scenario == 'ramses_queueing' ? ['--receiver-only'] : []),
     timeout: 60)
 endforeach

@@ -19,7 +19,7 @@ from pathlib import Path
 
 
 def main():
-    qemu, image, expected_path = sys.argv[1:]
+    qemu, image, expected_path, *options = sys.argv[1:]
     result = subprocess.run(
         [qemu, '-accel', 'tcg', '-display', 'none', '-monitor', 'none',
          '-serial', 'stdio', '-nic', 'none', '-kernel', image],
@@ -30,6 +30,9 @@ def main():
         print(result.stdout, file=sys.stderr)
         sys.exit('POK did not boot and shut down successfully')
     expected = Path(expected_path).read_text()
+    if options == ['--receiver-only']:
+        actual = ''.join(line for line in actual.splitlines(keepends=True)
+                         if line.startswith('Receive value '))
     if actual.rstrip('\n') != expected.rstrip('\n'):
         sys.stderr.writelines(difflib.unified_diff(
             expected.splitlines(keepends=True), actual.splitlines(keepends=True),

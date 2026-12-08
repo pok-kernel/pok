@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Build the pinned Ocarina v2021.1 release for the legacy compile checks.
+set -euo pipefail
+
+prefix=$(realpath -m "${1:?usage: install PREFIX}")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+revision=eecc533c0b2cadb7a885b0198612da5a6248a131
+curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+  "https://codeload.github.com/OpenAADL/ocarina/tar.gz/$revision" -o source.tar.gz
+echo '5794a9f5007c0bc544f4b4da9f0aa1a52bc5c4d0317336e3e11205f7c7cc2ab2  source.tar.gz' |
+  sha256sum --check
+tar -xzf source.tar.gz --strip-components=1
+# GitHub source archives do not include the Git metadata used by AC_INIT.
+sed -i 's/^AC_INIT(.*/AC_INIT([ocarina], [2021.1])/' configure.ac
+support/reconfig
+./configure --prefix="$prefix"
+make GPRBUILD="gprbuild -p -j2"
+make install

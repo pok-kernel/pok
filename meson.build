@@ -1,5 +1,6 @@
 project('POK', 'c', meson_version: '>=1.3.0', default_options: ['buildtype=debug', 'b_staticpic=false'])
 
+fs = import('fs')
 python = import('python').find_installation('python3', modules: ['yaml'])
 objcopy = find_program('objcopy')
 qemu = find_program('qemu-system-i386')
@@ -11,7 +12,7 @@ kernel_lds = files('misc/ldscripts/x86/x86-qemu/kernel.lds')
 kernel_includes = include_directories('kernel/include')
 libpok_includes = include_directories('libpok/include')
 # Keep the legacy optimization level; higher levels can emit libgcc calls.
-compile_args = ['-m32', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
+compile_args = ['-m32', '-Wall', '-Wextra', '-Werror', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
   '-DPOK_ARCH_X86', '-fno-stack-protector', '-ffreestanding', '-fno-pie']
 link_args = ['-m32', '-nostdlib', '-static', '-no-pie']
 
@@ -376,8 +377,14 @@ foreach scenario : get_option('pok_tests')
     foreach i : range(1, fields.length())
       sources += files(directory / name / fields[i])
     endforeach
+    # Legacy Make invoked the compiler from the partition directory, so
+    # diagnostics using __FILE__ (notably assert) printed just the filename.
+    source_dir = meson.project_source_root() / directory / name
+    relative_dir = fs.relative_to(source_dir, meson.current_build_dir())
+    source_args = args + ['-fmacro-prefix-map=' + relative_dir + '/=',
+      '-fmacro-prefix-map=' + source_dir + '/=']
     partitions += executable(target + '.elf', sources, header,
-      include_directories: libpok_includes, c_args: args, link_with: lib,
+      include_directories: libpok_includes, c_args: source_args, link_with: lib,
       link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')], link_depends: partition_lds)
   endforeach
 

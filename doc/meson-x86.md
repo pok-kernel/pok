@@ -1,4 +1,4 @@
-# Meson/Ninja x86 prototype
+# Building and testing x86 images with Meson/Ninja
 
 On Ubuntu 24.04 (x86-64 host):
 
@@ -8,9 +8,9 @@ meson setup build
 meson test -C build --print-errorlogs
 ```
 
-This prototype builds and boots the hello-world and three-partition events
-test images. It does not replace the Make build. The source tree can be
-read-only: generated headers, per-partition libpok archives, kernel objects,
+This builds and boots all eight single-processor x86 tests. You can select
+a subset with `-Dpok_tests=hello_world_shutdown_qemu,events` at setup. The
+source tree can be read-only: generated headers, per-partition libpok archives, kernel objects,
 and test images are all under the selected build directory. Use a separate
 directory for each build configuration.
 
@@ -20,3 +20,20 @@ the kernel and all partitions compile against their own headers. Ninja
 tracks the linker scripts, partition ELFs, and the archive generated from
 them. The packer applies the legacy padding to the archive copy, not to the
 partition ELF files.
+
+
+## Legacy Make build
+
+Other targets and workflows (including AADL/XML-generated applications,
+SMP tests and examples not ported to Meson) still use Make. For the original
+x86 hello-world smoke test, install the legacy dependencies on Ubuntu 24.04:
+
+```sh
+sudo apt-get install -y build-essential mtools perl libxml-libxml-perl \
+    libxml-simple-perl libfile-copy-recursive-perl bc qemu-system-x86
+./misc/smoke-x86
+```
+
+For the legacy Avocado suite, configure with `make configure`, install
+`misc/requirements.txt` into a Python virtual environment with its `bin/`
+on `PATH`, then run `make -C testsuite/unitary_tests check`.

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Package one committed tree without touching the checkout or publishing.
+set -eu
+if [ "$#" -ne 2 ]; then
+    echo "Usage: $0 <commit-ish> <new-output.tar.gz>" >&2
+    exit 2
+fi
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+commit=$(git -C "$root" rev-parse --verify --end-of-options "$1^{commit}")
+# An intermediate TAR ensures git failures cannot be hidden by a pipeline.
+tmp=$(mktemp)
+trap 'rm -f -- "$tmp"' EXIT
+git -C "$root" archive --format=tar --prefix="pok-$commit/" "$commit" > "$tmp"
+(set -C; gzip -n -c "$tmp" > "$2")

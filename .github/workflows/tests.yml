@@ -66,7 +66,7 @@ jobs:
 
   ocarina-examples:
     name: Ocarina x86 example builds
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,10 +79,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ocarina
-          key: ocarina-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('build-aux/ocarina/install') }}
+          key: ocarina-ubuntu-26.04-${{ runner.arch }}-${{ hashFiles('build-aux/ocarina/install', 'build-aux/ocarina/*.patch') }}
       - if: steps.ocarina-cache.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get -y install autoconf automake libtool gnat gprbuild
+          sudo apt-get -y install autoconf automake libtool gnat gprbuild patch
           build-aux/ocarina/install "$RUNNER_TEMP/ocarina"
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"

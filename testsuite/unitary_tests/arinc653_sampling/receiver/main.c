@@ -40,8 +40,7 @@ int main(void) {
   uint32_t thread;
   pok_thread_attr_t attr = {.priority = 10, .entry = exchange};
   SAMPLING_PORT_NAME_TYPE name = "datain";
-  CREATE_SAMPLING_PORT(name, 2, DESTINATION, 1000000000, &id,
-                       &rc);
+  CREATE_SAMPLING_PORT(name, 2, DESTINATION, 1000000000, &id, &rc);
   if (rc != NO_ERROR) {
     printf("Port creation failed: %d\n", rc);
     pok_shutdown();

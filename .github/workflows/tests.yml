@@ -16,9 +16,14 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get -y update
-      - run: sudo apt-get -y install python3 python3-yaml
+      - run: sudo apt-get -y install python3 python3-yaml libxml2-utils
       - run: python3 misc/gen_dependencies --test
       - run: python3 misc/gen_deployment --test
+      - run: misc/check-arinc653-config testsuite/xml/valid.xml
+      - run: |
+          result=0
+          misc/check-arinc653-config testsuite/xml/invalid.xml || result=$?
+          test "$result" = 3
 
   unit-tests:
     name: Unit tests

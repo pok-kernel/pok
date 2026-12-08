@@ -1,0 +1,55 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2007-2025 POK team
+ */
+
+#include <arinc653/sampling.h>
+#include <core/partition.h>
+#include <core/shutdown.h>
+#include <core/thread.h>
+#include <libc/stdio.h>
+
+static SAMPLING_PORT_ID_TYPE id;
+
+static void exchange(void) {
+  RETURN_CODE_TYPE rc;
+  APEX_BYTE payload[2];
+  for (;;) {
+    MESSAGE_SIZE_TYPE length = 0;
+    VALIDITY_TYPE validity = INVALID;
+    READ_SAMPLING_MESSAGE(id, payload, &length, &validity, &rc);
+    if (rc == NO_ERROR && validity == VALID && length == sizeof(payload) &&
+        payload[0] == 0x42 && payload[1] == 0x17) {
+      printf("Sampling payload received!\n");
+      pok_shutdown();
+    }
+  }
+}
+
+int main(void) {
+  RETURN_CODE_TYPE rc;
+  uint32_t thread;
+  pok_thread_attr_t attr = {.priority = 10, .entry = exchange};
+  SAMPLING_PORT_NAME_TYPE name = "datain";
+  CREATE_SAMPLING_PORT(name, 2, DESTINATION, 1000000000, &id,
+                       &rc);
+  if (rc != NO_ERROR) {
+    printf("Port creation failed: %d\n", rc);
+    pok_shutdown();
+  }
+  if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
+    printf("Thread creation failed\n");
+    pok_shutdown();
+  }
+  pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+  return 0;
+}

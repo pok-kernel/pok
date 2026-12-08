@@ -14,12 +14,26 @@
 
 #ifdef POK_NEEDS_ARINC653_SAMPLING
 
-#include <arinc653/partition.h>
 #include <arinc653/sampling.h>
 #include <arinc653/types.h>
-#include <core/thread.h>
+#include <core/partition.h>
+
 #include <middleware/port.h>
 #include <types.h>
+
+static RETURN_CODE_TYPE sampling_return_code(pok_ret_t result) {
+  switch (result) {
+  case POK_ERRNO_OK:
+    return NO_ERROR;
+  case POK_ERRNO_EMPTY:
+  case POK_ERRNO_UNAVAILABLE:
+    return NOT_AVAILABLE;
+  case POK_ERRNO_MODE:
+    return INVALID_MODE;
+  default:
+    return INVALID_PARAM;
+  }
+}
 
 void CREATE_SAMPLING_PORT(
     /*in */ SAMPLING_PORT_NAME_TYPE SAMPLING_PORT_NAME,
@@ -31,12 +45,9 @@ void CREATE_SAMPLING_PORT(
   pok_port_direction_t core_direction;
   pok_port_id_t core_id;
   pok_ret_t core_ret;
-  pok_thread_attr_t attr;
-  uint32_t process_id;
-
-  pok_thread_id(&process_id);
-  core_ret = pok_thread_status(process_id, &attr);
-  if (attr.state == NORMAL) {
+  pok_partition_mode_t mode;
+  if (pok_current_partition_get_operating_mode(&mode) != POK_ERRNO_OK ||
+      mode == POK_PARTITION_MODE_NORMAL) {
     *RETURN_CODE = INVALID_MODE;
     return;
   }
@@ -64,7 +75,7 @@ void CREATE_SAMPLING_PORT(
 
   *SAMPLING_PORT_ID = core_id;
 
-  *RETURN_CODE = core_ret;
+  *RETURN_CODE = sampling_return_code(core_ret);
 }
 
 void WRITE_SAMPLING_MESSAGE(
@@ -79,7 +90,7 @@ void WRITE_SAMPLING_MESSAGE(
     return;
   }
   core_ret = pok_port_sampling_write(SAMPLING_PORT_ID, MESSAGE_ADDR, LENGTH);
-  *RETURN_CODE = core_ret;
+  *RETURN_CODE = sampling_return_code(core_ret);
 }
 
 void READ_SAMPLING_MESSAGE(
@@ -92,7 +103,7 @@ void READ_SAMPLING_MESSAGE(
   core_ret =
       pok_port_sampling_read(SAMPLING_PORT_ID, MESSAGE_ADDR,
                              (pok_port_size_t *)LENGTH, (pok_bool_t *)VALIDITY);
-  *RETURN_CODE = core_ret;
+  *RETURN_CODE = sampling_return_code(core_ret);
 }
 
 void GET_SAMPLING_PORT_ID(
@@ -104,7 +115,7 @@ void GET_SAMPLING_PORT_ID(
 
   core_ret = pok_port_sampling_id(SAMPLING_PORT_NAME, &id);
   *SAMPLING_PORT_ID = id;
-  *RETURN_CODE = core_ret;
+  *RETURN_CODE = sampling_return_code(core_ret);
 }
 
 void GET_SAMPLING_PORT_STATUS(
@@ -119,7 +130,7 @@ void GET_SAMPLING_PORT_STATUS(
   SAMPLING_PORT_STATUS->MAX_MESSAGE_SIZE = status.size;
   SAMPLING_PORT_STATUS->PORT_DIRECTION = status.direction;
   SAMPLING_PORT_STATUS->LAST_MSG_VALIDITY = status.validity;
-  *RETURN_CODE = core_ret;
+  *RETURN_CODE = sampling_return_code(core_ret);
 }
 
 #endif

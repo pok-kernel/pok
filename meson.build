@@ -401,8 +401,14 @@ foreach scenario : get_option('pok_tests')
       '@INPUT@', '@OUTPUT@'])
   asm = static_library(scenario + '-asm', kernel_asm, asm_header,
     include_directories: kernel_includes, c_args: compile_args + ['-DASM_SOURCE=1', '-include', (meson.current_build_dir() / (scenario + '-asm.h'))])
-  image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive,
-    include_directories: kernel_includes, c_args: compile_args + ['-include', (meson.current_build_dir() / (scenario + '-kernel.h'))],
+  extra_kernel = []
+  extra_kernel_args = []
+  if scenario == 'arinc653_sampling'
+    extra_kernel = files(directory / 'ports.c')
+    extra_kernel_args = ['-include', meson.project_source_root() / directory / 'ports.h']
+  endif
+  image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive, extra_kernel,
+    include_directories: kernel_includes, c_args: compile_args + ['-include', (meson.current_build_dir() / (scenario + '-kernel.h'))] + extra_kernel_args,
     link_whole: [asm, metadata], link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/kernel.lds')],
     link_depends: kernel_lds)
   test(scenario, python, args: [runner, qemu.full_path(), image, files(directory / 'expected.txt')],

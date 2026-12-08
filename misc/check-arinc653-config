@@ -1,0 +1,13 @@
+#!/bin/sh
+# Validate a deployment document using the same libxml2 schema engine as before.
+set -eu
+if [ "$#" -ne 1 ]; then
+    echo "Usage: $0 filename" >&2
+    exit 3
+fi
+dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+case "$1" in
+    /*) document=$1 ;;
+    *) document=./$1 ;;
+esac
+exec xmllint --nonet --noout --schema "$dir/arinc653-schema.xsd" "$document"

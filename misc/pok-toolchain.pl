@@ -421,7 +421,7 @@ sub generate_and_build
          $arinc_xml_filename = "generated-code/$v"."_arinc653-conf.xml";
          print ("Check ARINC653 deployment file compliance for node $v ($arinc_xml_filename)\n");
 
-         $command_str = $ENV{'POK_PATH'} . "/misc/check-arinc653-conffile.pl $arinc_xml_filename 2>/dev/null";
+         $command_str = $ENV{'POK_PATH'} . "/misc/check-arinc653-config $arinc_xml_filename 2>/dev/null";
          $ret = system ($command_str);
 
          if ($ret != 0)

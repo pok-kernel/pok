@@ -38,7 +38,7 @@ my $xpc;
 
 sub usage 
 {
-   print STDERR "Use check-arinc653-conffile.pl filename\n";
+   print STDERR "Use check-arinc653-config filename\n";
    print STDERR "Once the program finished, it outputs two\n";
    print STDERR "deployment files: deployment.h and deployment.c";
 }

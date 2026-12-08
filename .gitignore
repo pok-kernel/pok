@@ -26,3 +26,5 @@ generated-code/
 GPATH
 GRTAGS
 GTAGS
+
+/build/

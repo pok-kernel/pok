@@ -26,7 +26,7 @@ deployment:
 conditional:
     dependencies:
         libc_stdio:
-            config_funcs: [printf, vprintf, getchar]
+            config_funcs: [printf, vprintf, getchar, udivdi3, umoddi3]
         libc_stdlib:
             config_funcs: [rand, malloc, calloc, free]
             needs: [allocator]

@@ -18,7 +18,17 @@ endif
 
 kernel: $(TARGET_KERNEL)
 
+# Ocarina reuses the legacy build tree across deployments. Do not reuse
+# objects compiled with another kernel's or partition's deployment header.
+ifeq ($(POK_OCARINA_BUILD),1)
+.PHONY: ocarina-rebuild-kernel
+$(TARGET_KERNEL): ocarina-rebuild-kernel
+endif
+
 $(TARGET_KERNEL): $(DEPLOYMENT_HEADER)
+ifeq ($(POK_OCARINA_BUILD),1)
+	$(CD) $(POK_PATH)/kernel && $(MAKE) distclean
+endif
 	$(CD) $(POK_PATH)/kernel && $(MAKE) all
 
 copy-kernel:

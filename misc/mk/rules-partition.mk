@@ -19,7 +19,17 @@ endif
 # This target produces libpok and a new library consisting of the contents of libpok and the partition's object files.
 libpok: $(TARGET_LIBPOK)
 
+# Ocarina reuses the legacy build tree across deployments. Do not reuse
+# objects compiled with another kernel's or partition's deployment header.
+ifeq ($(POK_OCARINA_BUILD),1)
+.PHONY: ocarina-rebuild-partition
+$(TARGET_LIBPOK): ocarina-rebuild-partition
+endif
+
 $(TARGET_LIBPOK): $(DEPLOYMENT_HEADER)
+ifeq ($(POK_OCARINA_BUILD),1)
+	$(CD) $(POK_PATH)/libpok && $(MAKE) distclean
+endif
 	$(CD) $(POK_PATH)/libpok && $(MAKE) all
 	$(ECHO) $(ECHO_FLAGS) $(ECHO_FLAGS_ONELINE) "[AR] libpart.a "
 	$(AR) -x $(TARGET_LIBPOK)

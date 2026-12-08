@@ -29,6 +29,10 @@ typedef enum {
 
 typedef pok_queueing_discipline_t pok_port_queueing_discipline_t;
 
+#ifdef OCARINA_RUNTIME_POK
+#define POK_PORT_QUEUEING_DISCIPLINE_FIFO POK_QUEUEING_DISCIPLINE_FIFO
+#endif
+
 typedef enum {
   POK_PORT_KIND_QUEUEING = 1,
   POK_PORT_KIND_SAMPLING = 2,

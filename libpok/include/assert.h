@@ -28,4 +28,20 @@ void __assert_failed(const char *assertion, const char *file, unsigned int line,
 #define assert(expr) ((void)0)
 
 #endif /* POK_NEEDS_ASSERT */
+
+// Ocarina's pok_c backend emits these legacy, diagnostic-only checks.
+#ifdef OCARINA_RUNTIME_POK
+#include <errno.h>
+#include <libc/stdio.h>
+
+#define ASSERT_RET_WITH_EXCEPTION(ret, exception)                              \
+  do {                                                                         \
+    pok_ret_t pok_status_ = (ret);                                             \
+    if (pok_status_ != POK_ERRNO_OK && pok_status_ != (exception))             \
+      printf("ASSERTION FAILED, ret=%d, file=%s, line=%d\n", pok_status_,      \
+             __FILE__, __LINE__);                                              \
+  } while (0)
+#define ASSERT_RET(ret) ASSERT_RET_WITH_EXCEPTION(ret, POK_ERRNO_OK)
+#endif
+
 #endif /* POK_ASSERT_H */

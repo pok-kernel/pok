@@ -435,6 +435,8 @@ sub generate_and_build
       }
    }
 
+   local $ENV{POK_OCARINA_BUILD} = 1;
+
    foreach $v (@nodes)
    {
       print ("Compile node $v (generated-code/$v)\n");
@@ -442,11 +444,11 @@ sub generate_and_build
 
       if ($norun)
       {
-         $ret=system ("$make  clean all >/dev/null");
+         $ret=system ("$make -j1 clean all >/dev/null");
       }
       else
       {
-         $ret=system ("$make clean all run >/dev/null");
+         $ret=system ("$make -j1 clean all run >/dev/null");
       }
       return 0 if ($ret != 0);
       chdir ("../..");

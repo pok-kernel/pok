@@ -14,6 +14,7 @@
 
 #include <gtypes.h>
 #include <libc/stdio.h>
+#include <libc/string.h>
 #include <libm.h>
 #include <types.h>
 

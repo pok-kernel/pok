@@ -1,0 +1,17 @@
+--- a/src/backends/arinc653/ocarina-backends-pok_c-activity.adb
++++ b/src/backends/arinc653/ocarina-backends-pok_c-activity.adb
+@@ -437,6 +437,14 @@
+          begin
+             if Entrypoint /= No_Node then
+                Append_Node_To_List
++                 (Make_Extern_Entity_Declaration
++                    (Make_Function_Specification
++                       (Defining_Identifier =>
++                          Map_C_Subprogram_Identifier (Entrypoint),
++                        Parameters => No_List,
++                        Return_Type => New_Node (CTN.K_Void))),
++                  Declarations);
++               Append_Node_To_List
+                  (Make_Call_Profile (Map_C_Subprogram_Identifier (Entrypoint)),
+                   Statements);
+             end if;

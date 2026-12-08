@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# != 2 ]]; then
+    echo "Usage: $0 OSATE_INSTALL NEW_OUTPUT_DIRECTORY" >&2
+    exit 2
+fi
+osate=$(realpath "$1")
+out=$(realpath -m "$2")
+here=$(dirname "$(realpath "$0")")
+root=$(realpath "$here/../..")
+plugins=$osate/plugins
+version=2.0.1.202307092238
+for feature in core pok core.runtime.c arinc653.runtime.c; do
+    test -f "$plugins/fr.mem4csd.ramses.${feature}_$version.jar"
+done
+mkdir "$out"
+mkdir -p "$out"/{classes,ws/queue,runtime/{core,arinc653}}
+for runtime in core arinc653; do
+    unzip -q "$plugins/fr.mem4csd.ramses.$runtime.runtime.c_$version.jar" 'c_src/*' -d "$out/runtime/$runtime"
+done
+cp "$root/examples/arinc653-queueing/"{.project,model*.aadl,send.c,receive.c} "$out/ws/queue/"
+javac -cp "$plugins/*" -d "$out/classes" "$here/Generate.java"
+jar cfm "$out/launcher.jar" "$here/MANIFEST.MF" -C "$out/classes" . -C "$here" plugin.xml -C "$here" skip-build.workflow
+
+# Copy just the bundle configuration, using absolute bundle locations;
+# neither installation nor user workspace is modified.
+mkdir -p "$out/configuration/org.eclipse.equinox.simpleconfigurator"
+sed '/^#/!s|,plugins/|,file:'"$plugins"'/|' \
+    "$osate/configuration/org.eclipse.equinox.simpleconfigurator/bundles.info" \
+    > "$out/configuration/org.eclipse.equinox.simpleconfigurator/bundles.info"
+printf 'org.pok.ramses,1.0.0,file:%s/launcher.jar,4,false\n' "$out" \
+    >> "$out/configuration/org.eclipse.equinox.simpleconfigurator/bundles.info"
+# Keep the provisioned bundle set but start with an empty framework cache.
+sed '/^osgi\.configuration\.area/d' "$osate/configuration/config.ini" \
+    > "$out/configuration/config.ini"
+# The backend checks for the legacy config.mk even when its Makefiles
+# will never be run. Satisfy the probe in the scratch tree only.
+mkdir -p "$out/pok-target/misc/mk"
+touch "$out/pok-target/misc/mk/config.mk"
+ln -s "$root/libpok" "$out/pok-target/libpok"
+launcher=("$plugins"/org.eclipse.equinox.launcher_*.jar)
+timeout 180 java -jar "${launcher[0]}" -install "$osate" -configuration "$out/configuration" \
+    -data "$out/ws" -application org.pok.ramses.generate -nosplash -consoleLog "$out/pok-target"
+test -f "$out/ws/queue/output/generated-code/pok/cpu/pr2/activity.c"
+python3 "$here/adapt.py" "$out"

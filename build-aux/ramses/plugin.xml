@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin>
+  <extension id="generate" point="org.eclipse.core.runtime.applications">
+    <application>
+      <run class="org.pok.ramses.Generate"/>
+    </application>
+  </extension>
+</plugin>

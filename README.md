@@ -28,6 +28,19 @@ meson test -C build-hello --print-errorlogs -v
 
 See [build details and the legacy Make path](doc/meson-x86.md).
 
+## Support and test coverage
+
+| Path | Current verification |
+| --- | --- |
+| Single-CPU x86/QEMU, Meson | Build and runtime tests in CI on Ubuntu 24.04 |
+| Legacy x86 Make | CI compiles the mutex, semaphore, and event examples |
+| SMP, other architectures, and AADL/XML code generation | Legacy paths; no routine end-to-end CI coverage |
+
+Legacy Make is transitional. Remove it once workflows we intend to support
+have a verified Meson replacement; explicitly retire the rest.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for reviewer checks.
+
 See the [project site](https://pok-kernel.github.io/) for more information.
 Use the [GitHub issue tracker](https://github.com/pok-kernel/pok/issues) for bug
 reports, questions and suggestions. Support requests and collaboration

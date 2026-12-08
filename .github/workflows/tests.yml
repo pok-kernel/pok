@@ -28,20 +28,6 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get -y update
-      - run: sudo apt -y install build-essential mtools perl libxml-libxml-perl libxml-simple-perl libfile-copy-recursive-perl bc python3 python3-venv qemu-system-x86
-      - run: ./misc/smoke-x86
-      - run: python3 -m venv venv
-      - run: venv/bin/pip install -r misc/requirements.txt
-      - run: PATH=$PWD/venv/bin:$PATH make -C testsuite/unitary_tests check
-
-  meson-prototype:
-    name: Meson x86 prototype
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: sudo apt-get -y update
       - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86
       - run: meson setup build
       - run: meson test -C build --print-errorlogs

@@ -40,7 +40,7 @@ jobs:
   ramses-queueing:
     name: RAMSES queuing smoke test
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
     steps:
@@ -48,7 +48,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get -y update
-      - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86 openjdk-21-jdk-headless curl unzip
+      - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86 openjdk-21-jdk-headless aria2 unzip
       - run: echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
       - run: build-aux/ramses/install "$RUNNER_TEMP/osate"
       - run: build-aux/ramses/generate "$RUNNER_TEMP/osate" "$RUNNER_TEMP/ramses"

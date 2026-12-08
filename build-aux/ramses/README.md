@@ -2,7 +2,7 @@
 
 This experimental path runs the existing ARINC 653 queuing model through
 RAMSES 2.0.1.202307092238 on OSATE 2.13.0. It uses no GUI, debugger, or
-generated Makefile. Use Linux x86-64, a JDK 21, curl, unzip, and the normal
+generated Makefile. Use Linux x86-64, a JDK 21, aria2, unzip, and the normal
 POK Meson/QEMU dependencies. The paths passed to the scripts should not
 contain spaces or commas (limitations of the old Eclipse/RAMSES tooling).
 
@@ -15,6 +15,9 @@ build-aux/ramses/generate "$work/osate" "$work/generated"
 meson setup "$work/build" -Dpok_tests= -Dramses_output="$work/generated"
 meson test -C "$work/build" --print-errorlogs ramses_queueing
 ```
+
+Set `OSATE_ARCHIVE` to a local copy of the OSATE archive to skip the
+download; the installer still checks its SHA-256.
 
 You can reuse an existing installation of the pinned RAMSES/OSATE pair.
 Each generation requires a new output directory; it doesn't modify the

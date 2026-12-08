@@ -33,3 +33,7 @@ jobs:
       - run: (cd examples/mutexes && make CC="gcc -Wall -Wextra -Werror")
       - run: (cd examples/semaphores && make CC="gcc -Wall -Wextra -Werror")
       - run: (cd examples/events && make CC="gcc -Wall -Wextra -Werror")
+      - name: Compile a legacy deployment without processor settings
+        run: |
+          sed -i -E '/^#define POK_CONFIG_(NB_PROCESSORS|PROCESSOR_AFFINITY) /d' examples/mutexes-timed/kernel/deployment.h
+          make -C examples/mutexes-timed CC="gcc -Wall -Wextra -Werror"

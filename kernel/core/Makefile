@@ -32,7 +32,7 @@ all: $(LO_TARGET)
 clean: common-clean
 
 depend:
-	$(if $(LO_OBJS), $(CC) $(CFLAGS) -MM $(wildcard *.c) $(wildcard *.S) > .depend.mk,)
+	$(if $(LO_OBJS), $(CC) $(CFLAGS) $(COPTS) -MM $(wildcard *.c) $(wildcard *.S) > .depend.mk,)
 
 include $(TOPDIR)/misc/mk/rules-common.mk
 include $(TOPDIR)/misc/mk/rules-kernel.mk

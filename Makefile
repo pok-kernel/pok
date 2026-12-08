@@ -35,31 +35,7 @@ test:
 	$(MAKE) clean
 	$(MAKE) -C examples test
 
-#8-> CUT HERE
-commit: testrelease
-	echo "Please make sure you have commited on your changes on your current GIT repository"
-	sleep 10
-	$(SH) ./misc/send-release.sh
-	git push
-	$(MAKE) distclean
-
-headers:
-	$(PERL) ./misc/update-headers.pl
-
 doc:
 	$(MAKE) -C doc
-
-release: headers doc
-	$(PERL) ./misc/make-release.pl
-
-testrelease: release
-	$(eval VERSION=`date '+%Y%m%d'`)
-	$(eval TMPDIR="/tmp/release-pok")
-	$(RM) -r $(TMPDIR) && mkdir -p $(TMPDIR)
-	tar xzf pok-$(VERSION).tgz -C $(TMPDIR)
-	export POK_PATH=$(TMPDIR)/pok-$(VERSION) && $(MAKE) -C $(TMPDIR)/pok-$(VERSION) configure
-	export POK_PATH=$(TMPDIR)/pok-$(VERSION) && $(MAKE) -C $(TMPDIR)/pok-$(VERSION) test
-	$(RM) -r $(TMPDIR)
-#8-> END CUT
 
 -include $(POK_PATH)/misc/mk/rules-common.mk

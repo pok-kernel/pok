@@ -447,10 +447,44 @@ def pok_root():
         pok_root = os.path.join("..", pok_root)
     return pok_root
 
+def gen_meson_manifest(config):
+    names = set()
+    for partition in option_value(config, "partitions"):
+        name = option_value(partition, "name")
+        objects = option_value(partition, "objects")
+        if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", name) or name in names or name in ("kernel", "asm"):
+            sys.exit("Invalid or duplicate partition name: " + name)
+        if not objects or any(not re.fullmatch(r"[a-zA-Z0-9_-]+\.o", obj) for obj in objects):
+            sys.exit("Expected a list of .o files for partition " + name)
+        names.add(name)
+        print(name, *(obj[:-2] + ".c" for obj in objects))
+
+def gen_meson_header(config, target):
+    if target == "kernel":
+        gen_kernel_deployment_h(sys.stdout, config)
+    elif target == "asm":
+        print("#define POK_CONFIG_NB_PROCESSORS", get_option_or(config, "target.nb_processors_number", 1))
+    else:
+        for partition in option_value(config, "partitions"):
+            if option_value(partition, "name") == target:
+                gen_partition_deployment_h(sys.stdout, partition)
+                return
+        sys.exit("Unknown partition: " + target)
+
 def main():
     if sys.argv[1] == "--test":
         import doctest
         doctest.testmod()
+        return
+    if sys.argv[1] in ("--meson-manifest", "--header"):
+        with open(sys.argv[2]) as source:
+            config = yaml.safe_load(source)
+        if (option_value(config, "target.arch"), option_value(config, "target.bsp")) != ("x86", "x86-qemu"):
+            sys.exit("The Meson build supports only x86/x86-qemu")
+        if sys.argv[1] == "--meson-manifest":
+            gen_meson_manifest(config)
+        else:
+            gen_meson_header(config, sys.argv[3])
         return
     config = yaml.safe_load(open(sys.argv[1]))
     gen_files(config, pok_root())

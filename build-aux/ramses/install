@@ -12,13 +12,18 @@ archive=$dest/osate.tar.gz
 if [[ -n ${OSATE_ARCHIVE:-} ]]; then
     cp "$OSATE_ARCHIVE" "$archive"
 else
-    curl -fsSL --retry 3 -o "$archive" \
+    echo "Downloading OSATE 2.13.0 (331 MiB)"
+    timeout 18m aria2c --no-conf --dir="$dest" --out=osate.tar.gz \
+      --split=8 --max-connection-per-server=8 --min-split-size=16M \
+      --connect-timeout=15 --timeout=45 --max-tries=4 --retry-wait=5 \
+      --auto-file-renaming=false --summary-interval=30 \
       https://osate-build.sei.cmu.edu/download/osate/stable/2.13.0/products/osate2-2.13.0-vfinal-linux.gtk.x86_64.tar.gz
 fi
 printf '%s  %s\n' 30d13c183bdf38e4fe670ea1c2cb4b74589fcf1161ece72029544517d5c10bcf "$archive" | sha256sum -c
 tar --warning=no-unknown-keyword -xzf "$archive" -C "$dest"
 rm "$archive"
 
+echo "Installing RAMSES plug-ins"
 cd "$dest"
 launcher=(plugins/org.eclipse.equinox.launcher_*.jar)
 version=2.0.1.202307092238

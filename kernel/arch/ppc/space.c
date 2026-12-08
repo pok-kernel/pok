@@ -138,7 +138,7 @@ static void pok_insert_pte(uint32_t vsid, uint32_t vaddr, uint32_t pte) {
       return;
     }
 
-    /* FIXME: Try secondary hash.  */
+  /* FIXME: Try secondary hash.  */
 
 #ifdef POK_NEEDS_DEBUG
   printf("pok_insert_pte: no free entry\n");

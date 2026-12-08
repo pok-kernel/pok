@@ -54,3 +54,27 @@ jobs:
       - run: build-aux/ramses/generate "$RUNNER_TEMP/osate" "$RUNNER_TEMP/ramses"
       - run: meson setup build-ramses -Dpok_tests= -Dramses_output="$RUNNER_TEMP/ramses"
       - run: meson test -C build-ramses --print-errorlogs ramses_queueing
+
+  ocarina-examples:
+    name: Ocarina x86 example builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get -y update
+      - run: sudo apt-get -y install build-essential bc libxml-libxml-perl libxml-simple-perl
+      - name: Cache the installed Ocarina toolchain
+        id: ocarina-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ocarina
+          key: ocarina-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('build-aux/ocarina/install') }}
+      - if: steps.ocarina-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get -y install autoconf automake libtool gnat gprbuild
+          build-aux/ocarina/install "$RUNNER_TEMP/ocarina"
+      - run: |
+          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
+          build-aux/ocarina/check-examples

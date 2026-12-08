@@ -357,8 +357,13 @@ ramses_output = get_option('ramses_output')
 if ramses_output != ''
   scenarios += ['ramses_queueing']
 endif
-foreach scenario : scenarios
-  directory = 'testsuite/unitary_tests' / scenario
+example_directories = {}
+foreach example : get_option('pok_examples')
+  example_directories += {'example-' + example: 'examples' / example}
+endforeach
+foreach scenario : scenarios + example_directories.keys()
+  is_example = example_directories.has_key(scenario)
+  directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
   extra_kernel = []
   extra_kernel_args = []
   deployment_libs = []
@@ -405,7 +410,9 @@ foreach scenario : scenarios
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
-    expected = files(directory / 'expected.txt')
+    if not is_example
+      expected = files(directory / 'expected.txt')
+    endif
   endif
 
   packed = custom_target(scenario + '-pack', input: partitions,
@@ -425,6 +432,8 @@ foreach scenario : scenarios
     include_directories: kernel_includes, c_args: compile_args + kernel_args + extra_kernel_args,
     link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/kernel.lds')],
     link_depends: kernel_lds)
-  test(scenario, python, args: [runner, qemu.full_path(), image, expected] + (scenario == 'ramses_queueing' ? ['--receiver-only'] : []),
-    timeout: 60)
+  if not is_example
+    test(scenario, python, args: [runner, qemu.full_path(), image, expected] + (scenario == 'ramses_queueing' ? ['--receiver-only'] : []),
+      timeout: 60)
+  endif
 endforeach

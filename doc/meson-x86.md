@@ -8,7 +8,7 @@ meson setup build
 meson test -C build --print-errorlogs
 ```
 
-This builds and boots all eight single-processor x86 tests. You can select
+This builds and boots all nine single-processor x86 tests. You can select
 a subset with `-Dpok_tests=hello_world_shutdown_qemu,events` at setup. The
 source tree can be read-only: generated headers, per-partition libpok archives, kernel objects,
 and test images are all under the selected build directory. Use a separate
@@ -21,6 +21,18 @@ tracks the linker scripts, partition ELFs, and the archive generated from
 them. The packer applies the legacy padding to the archive copy, not to the
 partition ELF files.
 
+## Standalone examples
+
+The original events, mutexes and semaphores demos can also be built without
+Make. These are separate from the automated tests and keep running until
+you stop QEMU:
+
+```sh
+meson setup build-examples -Dpok_tests= -Dpok_examples=events,mutexes,semaphores
+meson compile -C build-examples
+qemu-system-i386 -display none -monitor none -serial stdio -nic none \
+    -kernel build-examples/example-events-pok.elf
+```
 
 ## Legacy Make build
 

@@ -4,3 +4,5 @@ avocado-framework-plugin-varianter-yaml-to-mux==108.0
 Jinja2==3.1.5
 MarkupSafe==3.0.2
 PyYAML==6.0.2
+# Avocado 108 imports pkg_resources, which newer setuptools removed.
+setuptools==80.9.0

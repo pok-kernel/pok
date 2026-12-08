@@ -1,4 +1,4 @@
-#! /usr/bin/env python
+#! /usr/bin/env python3
 #
 # Usage: update-headers [--force | --check]
 #
@@ -20,9 +20,11 @@
 from datetime import datetime
 import itertools
 import os
+import re
 import sys
 
 MARKER = "POK header"
+COPYRIGHT_YEAR = re.compile(r"(Copyright \(c\) 2007-)\d{4}( POK team)$")
 
 HEADER = """
                               {marker}
@@ -73,7 +75,11 @@ class Lang(object):
             if should_ignore(filename, content):
                 return True
             transformed = self.add_header(content[:], True)
-            return content == transformed
+            # Check formatting and wording, not whether the year is current.
+            def normalize(lines):
+                return [COPYRIGHT_YEAR.sub(r"\g<1>YEAR\2", line) for line in lines]
+
+            return normalize(content) == normalize(transformed)
         except Exception:
             print("Error while handling file {}".format(filename))
             raise

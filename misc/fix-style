@@ -3,14 +3,14 @@
 # Usage: fix-style [--check]
 #
 # Recursively fix or check files according to the style mandated in
-# .clang-format. To use the --check feature, clang-format 10 or later
+# .clang-format. To use the --check feature, clang-format 21
 # must be used.
 
 set -e
 
 if [ "x$1" = "x--check" ]; then
   check="-n -Werror"
-  echo "Using $(clang-format --version)"
+  echo "Using $(clang-format-21 --version)"
 fi
 
-git ls-files | grep '\.[ch]$' | xargs -n 100 clang-format -i $check
+git ls-files | grep '\.[ch]$' | xargs -n 100 clang-format-21 -i $check

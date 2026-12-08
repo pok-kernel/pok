@@ -81,7 +81,9 @@ _divider_State *_NewState = &_State2;
 
 #define _SWITCH_0_0 ((_CurrentState->_V0 >> 0) & 0x1ul)
 #define _SETPAUSE_8_0                                                          \
-  { _NewState->_V0 = (_NewState->_V0 & 0xfffffffeul) | 0x1ul; }
+  {                                                                            \
+    _NewState->_V0 = (_NewState->_V0 & 0xfffffffeul) | 0x1ul;                  \
+  }
 
 /* Input signal variables */
 unsigned long _input_signal_V0;

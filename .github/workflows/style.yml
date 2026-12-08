@@ -10,19 +10,19 @@ permissions:
 jobs:
   check-style:
     name: Check style and headers
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: sudo apt-get -y update
-      - run: sudo apt-get -y install clang-format git python3
+      - run: sudo apt-get -y install clang-format-21 git python3
       - run: misc/fix-style --check
       - run: misc/update-headers --check
 
   clean-compilation:
     name: Clean compilation
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

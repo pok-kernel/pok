@@ -1,9 +1,9 @@
 # Contributing to POK
 
-Run the supported x86/QEMU tests on Ubuntu 24.04:
+Run the supported x86/QEMU tests on Ubuntu 26.04:
 
 ```sh
-sudo apt-get install build-essential meson ninja-build python3-yaml qemu-system-x86 clang-format
+sudo apt-get install build-essential meson ninja-build python3-yaml qemu-system-x86 clang-format-21
 meson setup build
 meson test -C build --print-errorlogs
 python3 misc/gen_dependencies --test

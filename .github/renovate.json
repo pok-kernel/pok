@@ -1,9 +1,11 @@
 {
-    "extends": ["config:recommended", ":automergeMinor", ":automergePr"],
-    "packageRules": [
-      {
-        "matchPackagePrefixes": ["avocado-framework"],
-        "groupName": "avocado"
-      }
-    ]
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", ":automergeMinor", ":automergePr"],
+  "packageRules": [
+    {
+      "matchPackageNames": ["avocado-framework", "avocado-framework-*", "setuptools"],
+      "groupName": "Avocado test runner",
+      "automerge": false
+    }
+  ]
 }

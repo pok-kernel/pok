@@ -2,7 +2,7 @@ avocado-framework==108.0
 avocado-framework-plugin-result-html==108.0
 avocado-framework-plugin-varianter-yaml-to-mux==108.0
 Jinja2==3.1.6
-MarkupSafe==3.0.2
+MarkupSafe==3.0.4
 PyYAML==6.0.4
 # Avocado 108 imports pkg_resources, which newer setuptools removed.
 setuptools==80.9.0

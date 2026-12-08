@@ -32,7 +32,7 @@ See [build details and the legacy Make path](doc/meson-x86.md).
 
 | Path | Current verification |
 | --- | --- |
-| Single-CPU x86/QEMU, Meson | Build and runtime tests in CI on Ubuntu 24.04 |
+| Single-CPU x86/QEMU, Meson | Build and runtime tests in CI on Ubuntu 26.04 |
 | Legacy x86 Make | CI compiles the mutex, semaphore, and event examples |
 | SMP, other architectures, and AADL/XML code generation | Legacy paths; no routine end-to-end CI coverage |
 

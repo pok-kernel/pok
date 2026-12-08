@@ -1,2 +1,2 @@
-Starting 2020-05-08, POK uses the default style from clang-format 10.0.0
-for its C source files.
+POK checks C source formatting with clang-format 21 using .clang-format.
+Use misc/fix-style to apply the same formatting locally.

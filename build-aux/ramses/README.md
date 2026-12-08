@@ -32,3 +32,10 @@ health-monitor initialization. Meson builds separate partition libraries
 and uses the generated routing, tasks, and glue. The receiver must observe
 exactly `0, 1, 2` in order and QEMU must shut down. This is coverage for
 this model's queuing path, not general RAMSES or health-monitor support.
+
+GitHub Actions caches the installed OSATE/RAMSES directory, keyed by runner
+architecture, Ubuntu/Java version, and the installer hash. A cache miss runs
+the pinned installer, including OSATE checksum verification. A cache hit
+skips provisioning but still generates C and checks payload delivery in QEMU.
+Only a successful job saves the cache. A run on `main` seeds the cache for
+future PRs; GitHub scopes caches saved by PR runs to their own merge refs.

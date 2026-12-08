@@ -1,0 +1,11 @@
+--- scheduling partition: 0, low:0, high:2
+--- Scheduling processor: 0
+    scheduling thread 1 (priority 10)
+elected 1 !!! 
+    non-ready: 0 (1/stopped)
+--- scheduling partition: 1, low:2, high:4
+--- Scheduling processor: 0
+    scheduling thread 3 (priority 10)
+elected 3 !!! 
+    non-ready: 2 (1/stopped)
+Sampling payload received!

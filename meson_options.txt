@@ -1,4 +1,4 @@
 option('pok_tests', type: 'array', choices: [
     'hello_world_shutdown_qemu', 'events', 'assert', 'limit_threads', 'mutexes',
-    'semaphore_sched', 'test_modulo_div_64', 'test_printf',
+    'semaphore_sched', 'test_modulo_div_64', 'test_printf', 'arinc653_sampling',
   ], description: 'x86/QEMU test images to build (all by default)')

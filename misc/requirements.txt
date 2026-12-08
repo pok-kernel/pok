@@ -5,4 +5,4 @@ Jinja2==3.1.6
 MarkupSafe==3.0.4
 PyYAML==6.0.4
 # Avocado 108 imports pkg_resources, which newer setuptools removed.
-setuptools==84.1.0
+setuptools==84.2.1

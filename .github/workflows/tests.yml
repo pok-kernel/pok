@@ -86,29 +86,4 @@ jobs:
           build-aux/ocarina/install "$RUNNER_TEMP/ocarina"
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
-          build-aux/ocarina/generate-data-arrays "$RUNNER_TEMP/ocarina-data-arrays"
-          # This runtime test must exercise the missing CPU count and affinity defaults.
-          deployment="$RUNNER_TEMP/ocarina-data-arrays/generated-code/cpu/kernel/deployment.h"
-          if grep -Eq '^#define POK_CONFIG_(NB_PROCESSORS|PROCESSOR_AFFINITY)[[:space:]]' "$deployment"; then
-            echo "Expected Ocarina to omit CPU count and affinity" >&2
-            exit 1
-          fi
-      - run: meson setup build-ocarina -Dpok_tests= -Docarina_output="$RUNNER_TEMP/ocarina-data-arrays"
-      - run: meson test -C build-ocarina --print-errorlogs ocarina_data_arrays
-      - run: |
-          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
-          build-aux/ocarina/generate-example partitions-threads "$RUNNER_TEMP/ocarina-threads"
-          meson setup build-ocarina-threads -Dpok_tests= -Docarina_example=partitions-threads -Docarina_output="$RUNNER_TEMP/ocarina-threads"
-          meson test -C build-ocarina-threads --print-errorlogs ocarina_partitions_threads
-      - run: |
-          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
-          build-aux/ocarina/generate-example exceptions-handled "$RUNNER_TEMP/ocarina-exceptions"
-          meson setup build-ocarina-exceptions -Dpok_tests= -Docarina_example=exceptions-handled -Docarina_output="$RUNNER_TEMP/ocarina-exceptions"
-          meson test -C build-ocarina-exceptions --print-errorlogs ocarina_exceptions_handled
-      - run: |
-          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
-          for example in arinc653-buffer arinc653-blackboard arinc653-events; do
-            build-aux/ocarina/generate-example "$example" "$RUNNER_TEMP/$example"
-            meson setup "build-$example" -Dpok_tests= -Docarina_example="$example" -Docarina_output="$RUNNER_TEMP/$example"
-            meson test -C "build-$example" --print-errorlogs
-          done
+          build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"

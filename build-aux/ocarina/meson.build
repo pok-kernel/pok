@@ -15,6 +15,10 @@ elif ocarina_example == 'exceptions-handled'
   smoke_flag = '-DPOK_EXCEPTIONS_SMOKE_TEST=1'
   receiver_filter = ['[smoke] ']
   extra_kernel += files('queueing-ports.c')
+elif ocarina_example in ['arinc653-buffer', 'arinc653-blackboard']
+  partition_sources = {'part1': ['send.c', 'receive.c']}
+  smoke_flag = '-DPOK_LOCAL_IPC_SMOKE_TEST=1'
+  receiver_filter = ['[smoke] ']
 else
   partition_sources = {'part1': ['hello1.c', 'threadstart.c'], 'part2': ['hello2.c']}
   smoke_flag = '-DPOK_PARTITIONS_THREADS_SMOKE_TEST=1'
@@ -26,6 +30,9 @@ foreach name, sources : partition_sources
   lib = static_library(scenario + '-' + name + '-pok', libpok_c,
     include_directories: libpok_includes, c_args: args)
   generated = files(part / 'main.c', part / 'activity.c', part / 'subprograms.c', part / 'gtypes.c')
+  if ocarina_example in ['arinc653-buffer', 'arinc653-blackboard']
+    generated += files(part / 'deployment.c')
+  endif
   user_sources = []
   foreach source : sources
     user_sources += files(example / source)

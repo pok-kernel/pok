@@ -99,3 +99,10 @@ jobs:
           build-aux/ocarina/generate-example exceptions-handled "$RUNNER_TEMP/ocarina-exceptions"
           meson setup build-ocarina-exceptions -Dpok_tests= -Docarina_example=exceptions-handled -Docarina_output="$RUNNER_TEMP/ocarina-exceptions"
           meson test -C build-ocarina-exceptions --print-errorlogs ocarina_exceptions_handled
+      - run: |
+          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
+          for example in arinc653-buffer arinc653-blackboard; do
+            build-aux/ocarina/generate-example "$example" "$RUNNER_TEMP/$example"
+            meson setup "build-$example" -Dpok_tests= -Docarina_example="$example" -Docarina_output="$RUNNER_TEMP/$example"
+            meson test -C "build-$example" --print-errorlogs
+          done

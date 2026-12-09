@@ -15,9 +15,13 @@
 #include <libc/stdio.h>
 #include <types.h>
 
-uint8_t toto = 0;
+#ifdef POK_LOCAL_IPC_SMOKE_TEST
+int toto = 1;
+#else
+int toto = 0;
+#endif
 
-void user_send(uint8_t *t) {
+void user_send(int *t) {
   *t = toto;
   printf("J'envoie la valeur %d\n", toto);
   toto++;

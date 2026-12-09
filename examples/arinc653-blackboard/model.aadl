@@ -41,6 +41,9 @@ subcomponents
 properties
    POK::Architecture => x86;
    POK::BSP => x86_qemu;
+   -- Ocarina pok_c reads the POK-specific schedule properties.
+   POK::Slots => (1000ms);
+   POK::Slots_Allocation => (reference(part1));
    ARINC653::Module_Major_Frame => 1000 ms;
    POK::Scheduler => static;
    ARINC653::Module_Schedule => (

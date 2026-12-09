@@ -41,10 +41,13 @@ pok_ret_t pok_blackboard_read(const pok_blackboard_id_t id,
     return POK_ERRNO_EINVAL;
   }
 
-  /* FIXME : Protect with mutexes when empty, ... */
-  /* See what is the condition to use the timeout */
-
+  /* Waiting for a future display is not implemented. */
   pok_event_lock(pok_blackboards[id].lock);
+
+  if (pok_blackboards[id].empty) {
+    pok_event_unlock(pok_blackboards[id].lock);
+    return POK_ERRNO_EMPTY;
+  }
 
   memcpy(data, &pok_blackboards_data[pok_blackboards[id].index],
          pok_blackboards[id].size);

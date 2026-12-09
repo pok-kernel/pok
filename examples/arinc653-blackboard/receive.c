@@ -12,7 +12,16 @@
  *                                      Copyright (c) 2007-2025 POK team
  */
 
+#ifdef POK_LOCAL_IPC_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
 #include <libc/stdio.h>
 #include <types.h>
 
-void user_receive(uint8_t t) { printf("Je recois la valeur %d\n", t); }
+void user_receive(int t) {
+  printf("Je recois la valeur %d\n", t);
+#ifdef POK_LOCAL_IPC_SMOKE_TEST
+  printf("[smoke] received %d\n", t);
+  pok_shutdown();
+#endif
+}

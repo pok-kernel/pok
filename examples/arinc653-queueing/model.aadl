@@ -45,6 +45,7 @@ virtual processor partition
 	ARINC653::HM_Error_ID_Actions => (
     	[ErrorIdentifier => 1; Description => "Warm partition restart"; Action => "Warm_Restart";]
       );
+   POK::Scheduler => RR;
    POK::Additional_Features => (libc_stdio, console);
 end partition;
 
@@ -92,6 +93,9 @@ subcomponents
    partition_common : virtual processor partition.common;
 properties
    ARINC653::Module_Major_Frame => 1000ms;
+   POK::Scheduler => Static;
+   POK::Slots => (500ms, 500ms);
+   POK::Slots_Allocation => (reference(partition_secure), reference(partition_common));
    Period => 500 ms applies to partition_secure, partition_common;
    ARINC653::Module_Schedule => (
        	[Partition => reference(partition_secure); Duration => 500ms; Periodic_Processing_Start => true;],
@@ -191,6 +195,7 @@ end node;
 memory partitionmemory
 properties
    Memory_Size => 80000 Bytes;
+   Byte_Count => 80000;
    ARINC653::Memory_Kind => (Memory_Code);
 end partitionmemory;
 

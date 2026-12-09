@@ -406,7 +406,11 @@ if ramses_output != ''
 endif
 ocarina_output = get_option('ocarina_output')
 ocarina_example = get_option('ocarina_example')
+ocarina_distributed = ocarina_example in ['network', 'case-study-osadl11-distributed']
 ocarina_scenario = 'ocarina_' + ocarina_example.replace('-', '_')
+if ocarina_distributed
+  ocarina_scenario += '_' + get_option('ocarina_node')
+endif
 if ocarina_output != ''
   if sparc or (ocarina_example == 'data-arrays2' and not ppc) or (ppc and ocarina_example not in ['data-arrays2', 'case-study-aerotech09', 'case-study-osadl11'])
     error('Unsupported architecture for Ocarina example ' + ocarina_example)
@@ -526,7 +530,7 @@ foreach scenario : scenarios + example_directories.keys()
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = scenario in ['spar_data_arrays', 'smp_events']
-  if not is_example and not cross_arch
+  if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +
       (use_icount ? ['--icount'] : []),
       is_parallel: not scenario.startswith('smp_'), timeout: 60)

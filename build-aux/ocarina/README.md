@@ -108,3 +108,32 @@ from its legacy Makefile, plus POK's AADL library and the pinned
 No existing case study or architecture variant is retired by these checks.
 
 [baseline]: https://github.com/pok-kernel/pok/issues/120#issuecomment-7520141045
+
+### Distributed RTL8029 examples
+
+Use the same Ocarina 2021.1 toolchain as the other generated examples, an
+x86 compiler and binutils with 32-bit ELF support, Meson, Ninja, Python with
+PyYAML, and QEMU with the `ne2k_pci` device and Unix `stream` backend.
+
+From the repository root, set `example=network` or
+`example=case-study-osadl11-distributed` and run:
+
+```sh
+out=$(mktemp -d)
+build-aux/ocarina/generate-example "$example" "$out/gen"
+for node in sender receiver; do
+  meson setup "$out/$node" -Dpok_tests=[] -Docarina_example="$example" \
+    -Docarina_node="$node" -Docarina_output="$out/gen"
+  meson compile -C "$out/$node"
+done
+python3 build-aux/ocarina/test-distributed.py "$(command -v qemu-system-i386)" \
+  "$out/sender/"*pok.elf "$out/receiver/"*pok.elf
+```
+
+The test boots both guest kernels, connects them over a private Unix socket,
+and checks that a nonzero integer logged by the sender arrives in the receiving
+application. No TAP device, root privileges, host IP configuration, or POK
+Makefiles are used. The runtime uses the existing broadcast fallback on this
+isolated link. This is a delivery check, not a verification of traffic isolation
+or the legacy case study's fault-recovery scenarios. The standalone
+`case-study-osadl11` topology is outside this workflow.

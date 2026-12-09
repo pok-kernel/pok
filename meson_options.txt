@@ -12,7 +12,7 @@ option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 
 option('ocarina_output', type: 'string',
   description: 'Optional directory produced by build-aux/ocarina/generate-example')
 
-option('ocarina_example', type: 'combo', choices: ['middleware-queueing', 'libmath', 'middleware-buffer', 'middleware-buffer-timed', 'data-arrays2', 'debugging', 'data-arrays', 'partitions-threads', 'exceptions-handled', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'arinc653-queueing', 'arinc653-sampling', 'case-study-aerotech09', 'case-study-osadl11'],
+option('ocarina_example', type: 'combo', choices: ['network', 'case-study-osadl11-distributed', 'middleware-queueing', 'libmath', 'middleware-buffer', 'middleware-buffer-timed', 'data-arrays2', 'debugging', 'data-arrays', 'partitions-threads', 'exceptions-handled', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'arinc653-queueing', 'arinc653-sampling', 'case-study-aerotech09', 'case-study-osadl11'],
   description: 'Example corresponding to ocarina_output')
 option('spar_output', type: 'string',
   description: 'Optional directory produced by the experimental Spar data-arrays backend')
@@ -21,3 +21,6 @@ option('spar_example', type: 'combo', choices: ['data-arrays', 'arinc653-queuein
 
 option('cheddar_trace', type: 'boolean', value: false,
   description: 'Emit Cheddar scheduling records on the kernel console')
+
+option('ocarina_node', type: 'combo', choices: ['sender', 'receiver'],
+  description: 'Node to build for a distributed Ocarina example')

@@ -12,7 +12,7 @@ build-aux/ocarina/test-examples "$PWD/ocarina-tests"
 The output directory must be new. Pass example names after the directory to
 run only those examples. The suite covers array delivery and CPU defaults,
 partition/thread startup and allocation, exception recovery, buffer and
-blackboard payload delivery, event delivery, and inter-partition queuing. Each test has its own build
+blackboard payload delivery, event delivery, and inter-partition queuing and sampling. Each test has its own build
 directory; no generated Makefiles are invoked.
 
 ## Data arrays, step by step

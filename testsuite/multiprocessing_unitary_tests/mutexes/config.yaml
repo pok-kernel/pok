@@ -17,6 +17,7 @@ target:
 
 partitions:
     - name: pr1
+      processor_affinity: [0, 1, 2, 3]
       features: [timer, console, libc]
       mutexes: 1
       scheduler: static
@@ -26,6 +27,7 @@ partitions:
       size: 130kB
       objects: ["main.o"]
     - name: pr2
+      processor_affinity: [0, 1, 2, 3]
       mutexes: 1
       scheduler: static
       threads:
@@ -34,6 +36,7 @@ partitions:
       size: 130kB
       objects: ["main.o"]
     - name: pr3
+      processor_affinity: [0, 1, 2, 3]
       features: [console, shutdown]
       threads:
           count: 1

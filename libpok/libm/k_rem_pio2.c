@@ -165,7 +165,7 @@ static const double zero = 0.0, one = 1.0,
 int __kernel_rem_pio2(double *x, double *y, int e0, int nx, int prec,
                       const int *ipio2) {
   int32_t jz, jx, jv, jp, jk, carry, n, iq[20], i, j, k, m, q0, ih;
-  double z, fw, f[20], fq[20], q[20];
+  double z, fw, f[20], fq[20] = {0}, q[20];
 
   /* initialize jk*/
   jk = init_jk[prec];

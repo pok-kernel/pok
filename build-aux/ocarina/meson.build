@@ -3,7 +3,11 @@ example = meson.project_source_root() / 'examples' / ocarina_example
 base = compile_args + ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1']
 partitions = []
 extra_kernel = []
-if ocarina_example == 'debugging'
+if ocarina_example == 'libmath'
+  partition_sources = {'pr1': ['applicationcode.c']}
+  smoke_flag = ['-DPOK_LIBMATH_SMOKE_TEST=1']
+  receiver_filter = ['sqrt ']
+elif ocarina_example == 'debugging'
   partition_sources = {'part1': ['appcode.c']}
   smoke_flag = ['-DPOK_DEBUGGING_SMOKE_TEST=1']
   receiver_filter = ['[PART1] ']

@@ -33,7 +33,7 @@
 #ifndef _USE_WRITE
 #ifdef POK_NEEDS_LIBC_STDIO
 #include <libc/stdio.h>
-#define WRITE2(u, v) printf(u)
+#define WRITE2(u, v) printf("%s", (u))
 #else
 #define WRITE2(u, v)
 #endif              /* POK_NEEDS_STDIO */

@@ -1,0 +1,2 @@
+[smoke] receive timed out in 30-50 ms
+[smoke] received 1

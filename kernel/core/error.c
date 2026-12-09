@@ -22,16 +22,20 @@
 
 pok_ret_t pok_error_thread_create(uint32_t stack_size, void *entry) {
   uint32_t tid;
-  pok_thread_attr_t attr;
+  /* Thread creation also reads the timing and CPU-affinity fields. */
+  pok_thread_attr_t attr = {0};
   pok_ret_t ret;
 
-  (void)stack_size;
-
+  attr.stack_size = stack_size;
   attr.priority = POK_THREAD_MAX_PRIORITY;
   attr.entry = entry;
   attr.time_capacity = 10000;
 
   ret = pok_partition_thread_create(&tid, &attr, POK_SCHED_CURRENT_PARTITION);
+
+  if (ret != POK_ERRNO_OK) {
+    return ret;
+  }
 
   POK_CURRENT_PARTITION.thread_error = tid;
 

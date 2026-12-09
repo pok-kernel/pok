@@ -101,7 +101,7 @@ jobs:
           meson test -C build-ocarina-exceptions --print-errorlogs ocarina_exceptions_handled
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
-          for example in arinc653-buffer arinc653-blackboard; do
+          for example in arinc653-buffer arinc653-blackboard arinc653-events; do
             build-aux/ocarina/generate-example "$example" "$RUNNER_TEMP/$example"
             meson setup "build-$example" -Dpok_tests= -Docarina_example="$example" -Docarina_output="$RUNNER_TEMP/$example"
             meson test -C "build-$example" --print-errorlogs

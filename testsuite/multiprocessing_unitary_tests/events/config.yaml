@@ -17,6 +17,7 @@ target:
 
 partitions:
     - name: pr1
+      processor_affinity: [0, 1, 2, 3]
       features: [console, libc]
       events: 1
       scheduler: static
@@ -26,6 +27,7 @@ partitions:
       size: 130kB
       objects: ["main.o"]
     - name: pr2
+      processor_affinity: [0, 1, 2, 3]
       features: [timer, console, libc]
       events: 1
       scheduler: static
@@ -35,6 +37,7 @@ partitions:
       size: 130kB
       objects: ["main.o"]
     - name: pr3
+      processor_affinity: [0, 1, 2, 3]
       features: [console, shutdown]
       threads:
           count: 1
@@ -42,12 +45,12 @@ partitions:
       objects: ["main.o"]
 
 kernel:
-    features: [assert, debug]
+    features: [assert]
     scheduler:
         slots:
             - partition: pr1
-              duration: 0.4s
+              duration: 1s
             - partition: pr2
-              duration: 0.2s
+              duration: 1s
             - partition: pr3
               duration: 0.1s

@@ -31,6 +31,10 @@
 #define AFFINITY_2 0
 #endif
 
+#ifdef POK_SMP_SMOKE
+static unsigned int cpu_mask;
+#endif
+
 static pok_event_id_t eid;
 static int i;
 
@@ -38,6 +42,11 @@ uint8_t res = 0;
 
 static void *pinger_job() {
   printf("Hello from P1T1!\n");
+#ifdef POK_SMP_SMOKE
+  unsigned int leaf = 1, apic;
+  __asm__ volatile("cpuid" : "+a"(leaf), "=b"(apic) : : "ecx", "edx");
+  __atomic_fetch_or(&cpu_mask, 1u << (apic >> 24), __ATOMIC_RELAXED);
+#endif
   for (int j = 1; j <= 5; j++) {
     pok_thread_sleep(20000);
     printf("P1T1: I signal event (signal %d)\n", j);
@@ -55,14 +64,25 @@ static void *pinger_job() {
 
 static void *pinger_job2() {
   printf("Hello from P1T2!\n");
+#ifdef POK_SMP_SMOKE
+  unsigned int leaf = 1, apic;
+  __asm__ volatile("cpuid" : "+a"(leaf), "=b"(apic) : : "ecx", "edx");
+  __atomic_fetch_or(&cpu_mask, 1u << (apic >> 24), __ATOMIC_RELAXED);
+#endif
   for (int j = 1; j <= 5; j++) {
     pok_event_lock(eid);
     printf("P1T2: I will wait for the signal (round %d)\n", i);
     pok_event_wait(eid, 0);
     printf("P1T2: got the event (round %d)\n", i++);
     res++;
-    if (res == 15)
+    if (res == 15) {
+#ifdef POK_SMP_SMOKE
+      printf("[cpu] P1 mask=%u\n",
+             __atomic_load_n(&cpu_mask, __ATOMIC_RELAXED));
+#else
       printf("SUCCESS!!!\n");
+#endif
+    }
     pok_event_unlock(eid);
   }
 
@@ -74,14 +94,25 @@ static void *pinger_job2() {
 
 static void *pinger_job3() {
   printf("Hello from P1T3!\n");
+#ifdef POK_SMP_SMOKE
+  unsigned int leaf = 1, apic;
+  __asm__ volatile("cpuid" : "+a"(leaf), "=b"(apic) : : "ecx", "edx");
+  __atomic_fetch_or(&cpu_mask, 1u << (apic >> 24), __ATOMIC_RELAXED);
+#endif
   for (int j = 1; j <= 10; j++) {
     pok_event_lock(eid);
     printf("P1T3: I will wait for the signal (round %d)\n", i);
     pok_event_wait(eid, 0);
     printf("P1T3: got the event (round %d)\n", i++);
     res++;
-    if (res == 15)
+    if (res == 15) {
+#ifdef POK_SMP_SMOKE
+      printf("[cpu] P1 mask=%u\n",
+             __atomic_load_n(&cpu_mask, __ATOMIC_RELAXED));
+#else
       printf("SUCCESS!!!\n");
+#endif
+    }
     pok_event_unlock(eid);
   }
 

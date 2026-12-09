@@ -15,7 +15,7 @@ meson setup build
 meson test -C build --print-errorlogs
 ```
 
-These are the same build and test commands CI runs. Ninja builds the eight
+These are the same build and test commands CI runs. Ninja builds the
 x86 test images in parallel; the tests boot them in QEMU and compare their
 serial output with the expected results. Generated files stay in `build/`.
 
@@ -26,6 +26,8 @@ meson setup build-hello -Dpok_tests=hello_world_shutdown_qemu
 meson test -C build-hello --print-errorlogs -v
 ```
 
+To run only the four-vCPU events test: `meson test -C build smp_events`.
+
 See [build details and the legacy Make path](doc/meson-x86.md).
 
 ## Support and test coverage
@@ -33,8 +35,10 @@ See [build details and the legacy Make path](doc/meson-x86.md).
 | Path | Current verification |
 | --- | --- |
 | Single-CPU x86/QEMU, Meson | Build and runtime tests in CI on Ubuntu 26.04 |
-| Legacy x86 Make | CI compiles the mutex, semaphore, and event examples |
-| SMP, other architectures, and AADL/XML code generation | Legacy paths; no routine end-to-end CI coverage |
+| Four-vCPU x86/QEMU, Meson | SMP events smoke test in CI |
+| Legacy x86 Make | Not run in CI |
+| Other architectures | No routine CI coverage |
+| AADL generation | Selected Ocarina and RAMSES examples run in CI |
 
 Legacy Make is transitional. Remove it once workflows we intend to support
 have a verified Meson replacement; explicitly retire the rest.

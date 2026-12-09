@@ -13,6 +13,7 @@
 """Boot an x86 POK image and compare the partition's serial output."""
 
 import difflib
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,9 +21,12 @@ from pathlib import Path
 
 def main():
     qemu, image, expected_path, *options = sys.argv[1:]
+    smp = options == ['--smp-events']
+    # The legacy Intel MP table exposes sockets, not all cores in a socket.
+    topology = ['-smp', '4,sockets=4,cores=1,threads=1'] if smp else []
     result = subprocess.run(
         [qemu, '-accel', 'tcg', '-display', 'none', '-monitor', 'none',
-         '-serial', 'stdio', '-nic', 'none', '-kernel', image],
+         '-serial', 'stdio', '-nic', 'none', *topology, '-kernel', image],
         stdout=subprocess.PIPE, text=True, errors='replace', timeout=45,
     )
     _, marker, actual = result.stdout.partition('POK kernel initialized\n')
@@ -30,7 +34,19 @@ def main():
         print(result.stdout, file=sys.stderr)
         sys.exit('POK did not boot and shut down successfully')
     expected = Path(expected_path).read_text()
-    if options:
+    if smp:
+        if 'Assertion `' in result.stdout or 'FATAL ERROR' in result.stdout:
+            sys.exit(result.stdout)
+        mask = re.findall(r'\[cpu\] P1 mask=(\d+)$', result.stdout, re.MULTILINE)
+        waiter = re.findall(r'\[cpu\] P2 waiter=(\d+)$', result.stdout, re.MULTILINE)
+        if len(mask) != 1 or len(waiter) != 1 or int(waiter[0]) > 3:
+            sys.exit(actual)
+        cpu_mask = int(mask[0])
+        last_cpu = 1 << int(waiter[0])
+        if cpu_mask & last_cpu or cpu_mask | last_cpu != 0b1111:
+            sys.exit(f'Unexpected APIC IDs: partition 1 mask={cpu_mask}, partition 2 waiter={waiter[0]}')
+        actual = '[cpu] event work verified on all four vCPUs\n'
+    elif options:
         actual = ''.join(line for line in actual.splitlines(keepends=True)
                          if line.startswith(options[0]))
     if actual.rstrip('\n') != expected.rstrip('\n'):

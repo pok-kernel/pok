@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build the existing PDF guides without modifying the checkout.
+set -euo pipefail
+
+src=$(cd "$(dirname "$0")/.." && pwd)
+out=$(realpath -m "${1:?usage: build-guides NEW_OUTPUT_DIRECTORY}")
+aadl="$(ocarina-config --prefix)/share/ocarina/AADLv2"
+arinc="$aadl/arinc653.aadl"
+[[ -f $arinc ]] || arinc="$aadl/arinc653_properties.aadl"
+
+mkdir "$out"
+# Keep the layout that TeX uses to find source listings.
+mkdir "$out/doc"
+ln -s "$src/libpok" "$src/examples" "$out/"
+cp -R "$src/doc/userguide" "$src/doc/develguide" "$out/doc/"
+cd "$out/doc/userguide"
+for image in imgs/*.svg; do
+  inkscape --export-filename="${image%.svg}.pdf" "$image"
+done
+while IFS= read -r header; do
+  mkdir -p "include-libpok/$(dirname "$header")"
+  tail -n +16 "$src/libpok/include/$header" > "include-libpok/$header"
+done < <(sed -nE 's|.*\{include-libpok/([^}]+)\}.*|\1|p' ./*.tex | sort -u)
+cp "$aadl/pok_properties.aadl" "$src/misc/aadl-library.aadl" .
+cp "$arinc" arinc653_properties.aadl
+for sample in rtl8029 main runtime; do
+  cp "$src/examples/network/$sample.aadl" "sample-network-$sample.aadl"
+done
+for guide in user devel; do
+  cd "$out/doc/${guide}guide"
+  for pass in 1 2; do
+    pdflatex -interaction=nonstopmode -halt-on-error "pok-$guide.tex"
+  done
+  cp "pok-$guide.pdf" "$out/"
+done

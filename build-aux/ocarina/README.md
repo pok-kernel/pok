@@ -182,13 +182,21 @@ down after the expected amount of work.
 | `esterel` | Compile the checked-in `esterel-code/test2.c`; producer → divider → printer delivers 4, 4, 4 from input 8. | The file identifies eicfastc v7_51i24; no Esterel source is retained here, so source regeneration is not verified. |
 | `lustre-academic` | Compile the checked-in `lustre-code/inc.c`; producer → accumulator → printer delivers 0, 2, 4 from input 2. | `test.lus` and `inc.ec` are retained, but the historical Lustre/ec2c regeneration path (generated C identifies ec2c 0.5) is not verified. The standalone host loop and checked-in binary are not build inputs. |
 | `simulink` | Compile the model's three checked-in C callbacks; the receiving partition prints pairs (10, 20), (11, 21), (12, 22). | This verifies the C integration, not Simulink code generation: the tree has no Simulink model or generated Simulink component for this example. |
-| `ada-runtime` | Compile `compute.adb` and `compute.ads`, link the Ada object into one Ocarina partition without an Ada binder/runtime, and require the exported procedure to print `beep`. | Requires a GNAT capable of emitting i386 objects (verified with GNAT 16.2.0); historical Ada runtime provenance is tracked separately in [#30](https://github.com/pok-kernel/pok/issues/30). |
+| `ada-runtime` | Compile the retained Ada callback and GNAT's `Interfaces.C` runtime unit as i386 objects. The smoke wrapper requires an Ada probe to return the runtime's scalar conversion of a newline before it runs the unchanged callback and prints `beep`. | This links only the freestanding runtime code used here, not a full Ada runtime. |
 
 Ada is opt-in so the default C-only suite does not require GNAT. On Ubuntu 26.04, install `gnat-15-i686-linux-gnu` for the i386 target:
 
 ```sh
 build-aux/ocarina/test-examples "$PWD/ada-runtime-test" ada-runtime
 ```
+
+The GNAT installation must supply its matching `Interfaces.C` sources.
+Meson compiles them in the build tree and the partition linker discards
+unused sections; it does not link the hosted Linux `libgnat`. These Ada units
+need no binder or runtime initialization. Ada elaboration, tasking, and
+exception support are not verified. The disputed Ada APEX bindings are
+not used; their provenance remains tracked separately in
+[#30](https://github.com/pok-kernel/pok/issues/30).
 
 For Esterel and Lustre, the generator adapter fixes output-parameter
 assignment in the pinned backend's wrappers. For the three queueing models

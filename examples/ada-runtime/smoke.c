@@ -15,8 +15,10 @@
 #include <core/shutdown.h>
 
 void __real_compute(void);
+int runtime_probe(void);
 
 void __wrap_compute(void) {
-  __real_compute();
+  if (runtime_probe() == '\n')
+    __real_compute();
   pok_shutdown();
 }

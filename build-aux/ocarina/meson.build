@@ -135,14 +135,34 @@ foreach name, sources : partition_sources
   extra_link_args = []
   partition_objects = []
   if ocarina_example == 'ada-runtime'
-    gnatmake = find_program('i686-linux-gnu-gnatmake-15', 'gnatmake')
+    gnatls = find_program('i686-linux-gnu-gnatls-15', required: false)
+    if gnatls.found()
+      ada_cc = find_program('i686-linux-gnu-gcc-15')
+    else
+      gnatls = find_program('gnatls')
+      ada_cc = find_program('gcc')
+    endif
+    runtime_body = run_command(gnatls, '-a', '-s', 'i-c.ali', check: true).stdout().strip()
+    ada_args = ['-c', '-m32', '-O1', '-fno-pie', '-fno-stack-protector']
     partition_objects += [custom_target('ada-compute',
       input: files(example / 'compute.adb'),
       depend_files: files(example / 'compute.ads'),
       output: ['compute.o', 'compute.ali'],
-      command: [gnatmake, '-c', '-m32', '-O1', '-fno-pie',
-                '-fno-stack-protector', '-D', '@OUTDIR@', '@INPUT@'])[0]]
-    extra_link_args = ['-Wl,--wrap=compute']
+      command: [ada_cc] + ada_args + ['@INPUT@', '-o', '@OUTPUT0@'])[0]]
+    partition_objects += [custom_target('ada-runtime-probe',
+      input: files(example / 'runtime_probe.adb'),
+      depend_files: files(example / 'runtime_probe.ads'),
+      output: ['runtime_probe.o', 'runtime_probe.ali'],
+      command: [ada_cc] + ada_args + ['@INPUT@', '-o', '@OUTPUT0@'])[0]]
+    # Use the compiler's runtime source, not a Linux libgnat archive. Keep
+    # only the scalar conversion and its dependencies at the partition link.
+    partition_objects += [custom_target('ada-interfaces-c',
+      input: files(runtime_body),
+      depend_files: files(runtime_body.replace('.adb', '.ads')),
+      output: ['i-c.o', 'i-c.ali'],
+      command: [ada_cc] + ada_args + ['-gnatg', '-gnatyN', '-ffunction-sections',
+                '-fdata-sections', '@INPUT@', '-o', '@OUTPUT0@'])[0]]
+    extra_link_args = ['-Wl,--wrap=compute,--gc-sections']
   elif ocarina_example == 'exceptions-handled' and name == 'pr2'
     extra_link_args = ['-Wl,--wrap=main']
   endif

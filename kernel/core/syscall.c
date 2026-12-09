@@ -408,13 +408,11 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 // Bellow, POK_NEEDS_PCI is kept for backward compatibility with code generators
 #if (defined POK_NEEDS_RTL8029 || defined POK_NEEDS_PCI)
   case POK_SYSCALL_RTL8929_READ:
-    CHECK_PTR((void *)args->arg2, sizeof(uint32_t));
+    CHECK_PTR((void *)args->arg2, args->arg3);
 
-    rtl8029_read((pok_port_id_t)(args->arg1),
-                 (uint32_t *)(args->arg2 + infos->base_addr),
-                 (uint32_t)(args->arg3));
-
-    break;
+    return rtl8029_read((pok_port_id_t)(args->arg1),
+                        (uint32_t *)(args->arg2 + infos->base_addr),
+                        (uint32_t)(args->arg3));
 
   case POK_SYSCALL_RTL8929_POLL_AND_READ:
     CHECK_PTR((void *)args->arg2, sizeof(uint32_t));

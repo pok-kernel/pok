@@ -24,7 +24,7 @@ void rtl8029_clear();
 
 void rtl8029_polling();
 void rtl8029_write(pok_port_id_t port_id, const void *data, uint32_t len);
-void rtl8029_read(pok_port_id_t port_id, void *data, uint32_t len);
+pok_ret_t rtl8029_read(pok_port_id_t port_id, void *data, uint32_t len);
 void rtl8029_poll_and_read(pok_port_id_t port_id, void *data, uint32_t len);
 
 #endif /* !__POK_RTL8029_H__ */

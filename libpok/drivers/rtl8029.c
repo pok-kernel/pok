@@ -33,9 +33,9 @@ void rtl8029_poll_and_read(pok_port_id_t port_id, void *data, uint32_t len) {
  *
  *  Reads enqueued data in the stack partition.
  */
-void rtl8029_read(pok_port_id_t port_id, void *data, uint32_t len) {
-  pok_syscall3(POK_SYSCALL_RTL8929_READ, (uint32_t)port_id, (uint32_t)data,
-               len);
+pok_ret_t rtl8029_read(pok_port_id_t port_id, void *data, uint32_t len) {
+  return pok_syscall3(POK_SYSCALL_RTL8929_READ, (uint32_t)port_id,
+                      (uint32_t)data, len);
 }
 
 /**

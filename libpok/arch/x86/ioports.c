@@ -21,7 +21,7 @@ pok_ret_t pok_inb(uint16_t port) {
   int32_t ret = (int32_t)pok_syscall2(POK_SYSCALL_INB, (uint32_t)port, 0);
 
   if (ret < 0)
-    printf("pok_inb: error %d, port %x\n", ret, port);
+    printf("pok_inb: error %d, port %x\n", (int)ret, port);
 
   return (ret);
 }
@@ -31,7 +31,7 @@ pok_ret_t pok_outb(uint16_t port, uint8_t value) {
       (int32_t)pok_syscall2(POK_SYSCALL_OUTB, (uint32_t)port, (uint32_t)value);
 
   if (ret < 0)
-    printf("pok_outb: error %d, port %x\n", ret, port);
+    printf("pok_outb: error %d, port %x\n", (int)ret, port);
 
   return (ret);
 }

@@ -12,7 +12,7 @@ option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 
 option('ocarina_output', type: 'string',
   description: 'Optional directory produced by build-aux/ocarina/generate-example')
 
-option('ocarina_example', type: 'combo', choices: ['network', 'case-study-osadl11-distributed', 'ada-runtime', 'heterogeneous-partitions', 'heterogeneous-partitions-second', 'esterel', 'lustre-academic', 'simulink', 'middleware-queueing', 'libmath', 'middleware-buffer', 'middleware-buffer-timed', 'data-arrays2', 'debugging', 'data-arrays', 'partitions-threads', 'exceptions-handled', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'arinc653-queueing', 'arinc653-sampling', 'case-study-aerotech09', 'case-study-osadl11'],
+option('ocarina_example', type: 'combo', choices: ['network', 'case-study-osadl11-distributed', 'ada-runtime', 'heterogeneous-partitions', 'heterogeneous-partitions-second', 'esterel', 'lustre-academic', 'simulink', 'middleware-queueing', 'middleware-queueing-timed', 'libmath', 'middleware-buffer', 'middleware-buffer-timed', 'data-arrays2', 'debugging', 'data-arrays', 'partitions-threads', 'exceptions-handled', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'arinc653-queueing', 'arinc653-sampling', 'case-study-aerotech09', 'case-study-osadl11'],
   description: 'Example corresponding to ocarina_output')
 option('spar_output', type: 'string',
   description: 'Optional directory produced by the experimental Spar data-arrays backend')

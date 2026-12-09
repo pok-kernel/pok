@@ -32,7 +32,8 @@ features
    InitDone          : in event port;
    SwitchDone        : in event port;
 properties
-   POK::Additional_Features => (console);
+   POK::Additional_Features => (console, libc_stdio);
+   POK::Scheduler => RR;
 end partition;
 
 virtual processor implementation partition.secure
@@ -102,8 +103,9 @@ modes
    PartitionSwitching -[ SwitchDone ]-> SystemFunctionExecution;
 properties
    ARINC653::Module_Major_Frame => 1000 ms;
-   ARINC653::Partition_Slots => (500 ms, 500 ms);
-   ARINC653::Slots_Allocation => ( reference (partition_secure), reference (partition_common));
+   POK::Scheduler => Static;
+   POK::Slots => (500 ms, 500 ms);
+   POK::Slots_Allocation => ( reference (partition_secure), reference (partition_common));
    ARINC653::HM_Errors => (Module_Init) in modes (ModuleInit, SystemFunctionExecution);
    ARINC653::HM_Module_Recovery_Actions => (Reset) in modes (ModuleInit, SystemFunctionExecution);
 end ppc.impl;

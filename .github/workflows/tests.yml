@@ -65,7 +65,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      image: ghcr.io/pok-kernel/pok-ci-ramses@sha256:d766ded253da944dc728034dab9b9b9a84439c7f9edd2fd83c4bbc1600780851
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -80,15 +80,7 @@ jobs:
         with:
           persist-credentials: false
       - run: echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
-      - name: Cache the installed OSATE/RAMSES toolchain
-        id: ramses-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/osate
-          key: osate-ramses-ubuntu-26.04-${{ runner.arch }}-java21-${{ hashFiles('build-aux/ramses/install') }}
-      - if: steps.ramses-cache.outputs.cache-hit != 'true'
-        run: build-aux/ramses/install "$RUNNER_TEMP/osate"
-      - run: build-aux/ramses/generate "$RUNNER_TEMP/osate" "$RUNNER_TEMP/ramses"
+      - run: build-aux/ramses/generate /opt/osate "$RUNNER_TEMP/ramses"
       - run: meson setup build-ramses -Dpok_tests= -Dramses_output="$RUNNER_TEMP/ramses"
       - run: meson test -C build-ramses --print-errorlogs ramses_queueing
 
@@ -99,7 +91,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      image: ghcr.io/pok-kernel/pok-ci-ocarina@sha256:fad11003a687524a4edcb8ec51c4a9657672492249c1a11263a308babaa7bd8b
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -111,21 +103,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Cache the installed Ocarina toolchain
-        id: ocarina-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/ocarina
-          key: ocarina-ubuntu-26.04-${{ runner.arch }}-${{ hashFiles('build-aux/ocarina/install', 'build-aux/ocarina/*.patch') }}
-      - if: steps.ocarina-cache.outputs.cache-hit != 'true'
-        run: |
-          build-aux/ocarina/install "$RUNNER_TEMP/ocarina"
-      - run: |
-          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
-          build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"
+      - run: build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"
       - name: Test distributed Ocarina guests over NE2000
         run: |
-          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           for example in network case-study-osadl11-distributed; do
             out="$RUNNER_TEMP/$example"
             mkdir -p "$out"
@@ -140,13 +120,9 @@ jobs:
           done
       - name: Test Ocarina Ada partition
         run: |
-          apt-get update
-          apt-get -y install gnat-15-i686-linux-gnu
-          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-ada" ada-runtime
       - name: Test Ocarina data-arrays2 on PowerPC PReP
         run: |
-          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           build-aux/ocarina/generate-example data-arrays2 "$RUNNER_TEMP/gen-arrays2"
           meson setup build-arrays2 --cross-file misc/powerpc-prep.cross \
             -Docarina_example=data-arrays2 -Docarina_output="$RUNNER_TEMP/gen-arrays2"

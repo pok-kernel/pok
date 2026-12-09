@@ -28,7 +28,7 @@ subprogram inceptor_simulation extends common
 features
    volts       : in parameter types::integer;
    force       : out parameter types::integer;
-   position    : out parameter types::integer;
+   position    : out parameter types::position;
 properties
    Source_Name => "user_inceptor";
 end inceptor_simulation;

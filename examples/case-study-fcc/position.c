@@ -12,8 +12,8 @@
  *                                      Copyright (c) 2007-2025 POK team
  */
 
-void user_negociation(int positionin, int positionout, int positionrealin,
-                      int positionrealout, int errorraised) {
+void user_negociation(int positionin, int *positionout, int positionrealin,
+                      int *positionrealout, int *errorraised) {
   (void)positionin;
   (void)positionout;
   (void)positionrealin;
@@ -21,7 +21,7 @@ void user_negociation(int positionin, int positionout, int positionrealin,
   (void)errorraised;
 }
 
-void user_device_emulated(int position_asked, int position_real) {
+void user_device_emulation(int position_asked, int *position_real) {
   (void)position_asked;
   (void)position_real;
 }

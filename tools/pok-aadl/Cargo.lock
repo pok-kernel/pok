@@ -418,7 +418,7 @@ dependencies = [
 [[package]]
 name = "spar-annex"
 version = "0.50.0"
-source = "git+https://github.com/pulseengine/spar.git?rev=f15b82b469698727d96e58dc74a3927af38b52a7#f15b82b469698727d96e58dc74a3927af38b52a7"
+source = "git+https://github.com/pulseengine/spar.git?rev=6b03f7f08a163ad7870b4c69b024455a86b1755d#6b03f7f08a163ad7870b4c69b024455a86b1755d"
 dependencies = [
  "rowan",
  "spar-syntax",
@@ -427,7 +427,7 @@ dependencies = [
 [[package]]
 name = "spar-base-db"
 version = "0.50.0"
-source = "git+https://github.com/pulseengine/spar.git?rev=f15b82b469698727d96e58dc74a3927af38b52a7#f15b82b469698727d96e58dc74a3927af38b52a7"
+source = "git+https://github.com/pulseengine/spar.git?rev=6b03f7f08a163ad7870b4c69b024455a86b1755d#6b03f7f08a163ad7870b4c69b024455a86b1755d"
 dependencies = [
  "rowan",
  "salsa",
@@ -438,7 +438,7 @@ dependencies = [
 [[package]]
 name = "spar-hir"
 version = "0.50.0"
-source = "git+https://github.com/pulseengine/spar.git?rev=f15b82b469698727d96e58dc74a3927af38b52a7#f15b82b469698727d96e58dc74a3927af38b52a7"
+source = "git+https://github.com/pulseengine/spar.git?rev=6b03f7f08a163ad7870b4c69b024455a86b1755d#6b03f7f08a163ad7870b4c69b024455a86b1755d"
 dependencies = [
  "salsa",
  "serde",
@@ -452,7 +452,7 @@ dependencies = [
 [[package]]
 name = "spar-hir-def"
 version = "0.50.0"
-source = "git+https://github.com/pulseengine/spar.git?rev=f15b82b469698727d96e58dc74a3927af38b52a7#f15b82b469698727d96e58dc74a3927af38b52a7"
+source = "git+https://github.com/pulseengine/spar.git?rev=6b03f7f08a163ad7870b4c69b024455a86b1755d#6b03f7f08a163ad7870b4c69b024455a86b1755d"
 dependencies = [
  "la-arena",
  "rowan",
@@ -468,7 +468,7 @@ dependencies = [
 [[package]]
 name = "spar-parser"
 version = "0.50.0"
-source = "git+https://github.com/pulseengine/spar.git?rev=f15b82b469698727d96e58dc74a3927af38b52a7#f15b82b469698727d96e58dc74a3927af38b52a7"
+source = "git+https://github.com/pulseengine/spar.git?rev=6b03f7f08a163ad7870b4c69b024455a86b1755d#6b03f7f08a163ad7870b4c69b024455a86b1755d"
 dependencies = [
  "rowan",
 ]
@@ -476,7 +476,7 @@ dependencies = [
 [[package]]
 name = "spar-syntax"
 version = "0.50.0"
-source = "git+https://github.com/pulseengine/spar.git?rev=f15b82b469698727d96e58dc74a3927af38b52a7#f15b82b469698727d96e58dc74a3927af38b52a7"
+source = "git+https://github.com/pulseengine/spar.git?rev=6b03f7f08a163ad7870b4c69b024455a86b1755d#6b03f7f08a163ad7870b4c69b024455a86b1755d"
 dependencies = [
  "rowan",
  "spar-parser",

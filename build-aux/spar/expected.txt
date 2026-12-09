@@ -1,0 +1,3 @@
+Received value: BonjourC
+Received value: BonjourD
+Received value: BonjourE

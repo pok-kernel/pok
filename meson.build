@@ -384,6 +384,10 @@ ocarina_scenario = 'ocarina_' + ocarina_example.replace('-', '_')
 if ocarina_output != ''
   scenarios += [ocarina_scenario]
 endif
+spar_output = get_option('spar_output')
+if spar_output != ''
+  scenarios += ['spar_data_arrays']
+endif
 example_directories = {}
 foreach example : get_option('pok_examples')
   example_directories += {'example-' + example: 'examples' / example}
@@ -403,6 +407,8 @@ foreach scenario : scenarios + example_directories.keys()
   if scenario == 'ramses_queueing'
     subdir('build-aux/ramses')
     receiver_filter = ['Receive value ']
+  elif scenario == 'spar_data_arrays'
+    subdir('build-aux/spar')
   elif scenario == ocarina_scenario
     subdir('build-aux/ocarina')
   else

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+src=$(cd "$(dirname "$0")/../.." && pwd)
+cli=$(realpath "${1:?usage: test-examples POK_AADL NEW_OUTPUT_DIRECTORY [EXAMPLE ...]}")
+out=$(realpath -m "${2:?missing output directory}")
+shift 2
+if (( $# == 0 )); then
+  set -- data-arrays arinc653-queueing arinc653-sampling ramses-queueing \
+    arinc653-buffer arinc653-blackboard arinc653-events partitions-threads exceptions-handled
+fi
+mkdir "$out"
+for example; do
+  model=$example
+  extra=()
+  case $example in
+    data-arrays) root=arraytest::node.impl ;;
+    arinc653-events) root=arinc653_testevents::node.impl ;;
+    arinc653-queueing|arinc653-sampling|exceptions-handled) root=pingpong::node.impl ;;
+    ramses-queueing)
+      model=arinc653-queueing
+      root=model_ramses::node.ramses
+      extra+=("$src/examples/$model/model_ramses.aadl")
+      ;;
+    arinc653-buffer|arinc653-blackboard|partitions-threads) root=test::node.impl ;;
+    *) echo "Unknown regression example: $example" >&2; exit 2 ;;
+  esac
+  "$cli" "$root" "$out/gen-$example" "$src/examples/$model/model.aadl" "$src/misc/aadl-library.aadl" "${extra[@]}"
+  meson setup "$out/build-$example" "$src" -Dpok_tests= \
+    -Dspar_example="$example" -Dspar_output="$out/gen-$example"
+  meson test -C "$out/build-$example" --print-errorlogs
+done

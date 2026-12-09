@@ -80,6 +80,33 @@ These are execution counts, not time measurements, instruction coverage or
 partition coverage. This does not read or replace the legacy XCOV trace format
 or reproduce SPOQ reports.
 
+## Hello-world syscall entry counts
+
+Stock QEMU's x86 TCG interrupt log can count calls to the POK syscall gate
+without Make or a modified emulator (tested on QEMU 11.1.2):
+
+```sh
+meson setup build-syscalls -Dpok_tests=hello_world_shutdown_qemu
+meson test -C build-syscalls --print-errorlogs
+python3 build-aux/syscall-counts-x86.py build-syscalls build-syscalls/syscalls.csv
+```
+
+The exporter counts software interrupt 42 (hex 2a) from ring 3, using the
+guest's EAX register as the numeric syscall ID. The fixture produces one
+console write (10) and one shutdown (707). These are **entry** counts, not
+successful returns. QEMU's diagnostic log format is not a stable API; the
+exporter rejects a log missing either expected call instead of returning an
+empty report.
+
+This is a fixture-scoped replacement for syscall entry counts only. The
+legacy SPOQ configuration in `misc/spoq.conf` also requested standard
+interrupt profiling, duration histograms and segment tracking. None of those
+are measured by this exporter. The original workflow needs a compatible
+`qemu-spoqed` build: stock QEMU rejects the legacy `-spoq` and
+`--sys-profile` options. No compatible source release or binary was verified.
+See the [POK validation training slides](https://pok-kernel.github.io/assets/04-pok-training-validation-certification.pdf#page=24)
+for the original tool's role.
+
 ## Hello-world instruction coverage
 
 For the single-partition x86 hello-world fixture, stock QEMU can produce an
@@ -111,6 +138,5 @@ in `misc/mk/grub-floppy.mk`. On stock QEMU 11.1.2 the old
 `-trace pok.elf.trace` argument is interpreted as an event name, not a
 trace output filename; the binary trace and the XCOV HTML reports cannot
 be reproduced with that setup. The CSV is a fixture-scoped alternative,
-not a reader or writer of Couverture traces. SPOQ interrupt/syscall and
-segment profiling still needs the modified QEMU interface, and Cheddar
-scheduling trace export is a separate workflow.
+not a reader or writer of Couverture traces. Cheddar scheduling trace export
+is a separate workflow.

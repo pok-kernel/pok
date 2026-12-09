@@ -67,6 +67,11 @@ jobs:
       - run: meson setup build
       - run: meson test -C build --print-errorlogs
       - run: python3 build-aux/profile-x86.py build/hello_world_shutdown_qemu-pok.elf build/kernel-profile.csv
+      - name: Verify syscall and hardware-interrupt reports
+        run: |
+          python3 build-aux/syscall-counts-x86.py --hardware-report build/hardware.csv \
+            build build/syscalls.csv
+          python3 -c 'import csv; assert {int(k): int(v) for k, v in list(csv.reader(open("build/syscalls.csv")))[1:]} == {10: 1, 707: 1}'
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

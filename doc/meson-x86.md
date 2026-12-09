@@ -49,3 +49,18 @@ sudo apt-get install -y build-essential mtools perl libxml-libxml-perl \
 For the legacy Avocado suite, configure with `make configure`, install
 `misc/requirements.txt` into a Python virtual environment with its `bin/`
 on `PATH`, then run `make -C testsuite/unitary_tests check`.
+
+## Cheddar scheduling traces
+
+Use a separate instrumented build directory; tracing changes serial output.
+For the events fixture:
+
+```sh
+meson setup build-trace -Dpok_tests=events -Dcheddar_trace=true
+meson compile -C build-trace
+qemu-system-i386 -display none -monitor none -serial stdio -no-reboot \
+  -kernel build-trace/events-pok.elf >build-trace/serial.log
+python3 build-aux/cheddar-trace.py build-trace/serial.log build-trace
+```
+
+This writes `cheddar-events.xml` and `cheddar-archi.xml` without invoking Make.

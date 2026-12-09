@@ -48,9 +48,12 @@ kernel:
     features: [assert]
     scheduler:
         slots:
+            # P1 needs 200 ms for five signal/broadcast rounds, and P2
+            # needs 155 ms for five signal/timeout rounds. Leave slack
+            # without spending most of the test waiting for pr3 to run.
             - partition: pr1
-              duration: 1s
+              duration: 400ms
             - partition: pr2
-              duration: 1s
+              duration: 250ms
             - partition: pr3
               duration: 0.1s

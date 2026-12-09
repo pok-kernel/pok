@@ -523,9 +523,12 @@ foreach scenario : scenarios + example_directories.keys()
   if scenario.startswith('smp_')
     receiver_filter = ['--' + scenario.replace('_', '-')]
   endif
+  # These fixtures rely on PIT timing; use the guest clock rather than
+  # making test progress depend on how often the CI runner services QEMU.
+  use_icount = scenario in ['spar_data_arrays', 'smp_events']
   if not is_example and not cross_arch
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +
-      (scenario == 'spar_data_arrays' ? ['--icount'] : []),
+      (use_icount ? ['--icount'] : []),
       is_parallel: not scenario.startswith('smp_'), timeout: 60)
   endif
 endforeach

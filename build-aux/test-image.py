@@ -24,11 +24,16 @@ def main():
     smp = options == ['--smp-events']
     # The legacy Intel MP table exposes sockets, not all cores in a socket.
     topology = ['-smp', '4,sockets=4,cores=1,threads=1'] if smp else []
-    result = subprocess.run(
-        [qemu, '-accel', 'tcg', '-display', 'none', '-monitor', 'none',
-         '-serial', 'stdio', '-nic', 'none', *topology, '-kernel', image],
-        stdout=subprocess.PIPE, text=True, errors='replace', timeout=45,
-    )
+    accelerator = 'tcg,thread=single' if smp else 'tcg'
+    try:
+        result = subprocess.run(
+            [qemu, '-accel', accelerator, '-display', 'none', '-monitor', 'none',
+             '-serial', 'stdio', '-nic', 'none', *topology, '-kernel', image],
+            stdout=subprocess.PIPE, text=True, errors='replace', timeout=45,
+        )
+    except subprocess.TimeoutExpired as exc:
+        print((exc.stdout or b'').decode(errors='replace'), file=sys.stderr)
+        sys.exit('QEMU timed out before shutdown')
     _, marker, actual = result.stdout.partition('POK kernel initialized\n')
     if result.returncode or not marker:
         print(result.stdout, file=sys.stderr)

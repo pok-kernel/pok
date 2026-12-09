@@ -13,12 +13,21 @@ jobs:
   test-utils:
     name: Test utility programs
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get -y update
-      - run: sudo apt-get -y install python3 python3-yaml libxml2-utils
       - run: python3 misc/gen_dependencies --test
       - run: python3 misc/gen_deployment --test
       - run: misc/check-arinc653-config testsuite/xml/valid.xml
@@ -30,12 +39,21 @@ jobs:
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get -y update
-      - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86
       - run: meson setup build
       - run: meson test -C build --print-errorlogs
       - run: python3 build-aux/profile-x86.py build/hello_world_shutdown_qemu-pok.elf build/kernel-profile.csv
@@ -43,6 +61,17 @@ jobs:
   ramses-queueing:
     name: RAMSES queuing smoke test
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 25
     env:
       JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
@@ -50,8 +79,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get -y update
-      - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86 openjdk-21-jdk-headless aria2 unzip
       - run: echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
       - name: Cache the installed OSATE/RAMSES toolchain
         id: ramses-cache
@@ -68,13 +95,22 @@ jobs:
   ocarina-examples:
     name: Ocarina x86 example builds
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get -y update
-      - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86
       - name: Cache the installed Ocarina toolchain
         id: ocarina-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -83,7 +119,6 @@ jobs:
           key: ocarina-ubuntu-26.04-${{ runner.arch }}-${{ hashFiles('build-aux/ocarina/install', 'build-aux/ocarina/*.patch') }}
       - if: steps.ocarina-cache.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get -y install autoconf automake libtool gnat gprbuild patch
           build-aux/ocarina/install "$RUNNER_TEMP/ocarina"
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
@@ -105,12 +140,12 @@ jobs:
           done
       - name: Test Ocarina Ada partition
         run: |
-          sudo apt-get -y install gnat-15-i686-linux-gnu
+          apt-get update
+          apt-get -y install gnat-15-i686-linux-gnu
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-ada" ada-runtime
       - name: Test Ocarina data-arrays2 on PowerPC PReP
         run: |
-          sudo apt-get -y install gcc-15-powerpc-linux-gnu qemu-system-ppc
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           build-aux/ocarina/generate-example data-arrays2 "$RUNNER_TEMP/gen-arrays2"
           meson setup build-arrays2 --cross-file misc/powerpc-prep.cross \
@@ -122,12 +157,21 @@ jobs:
   powerpc-prep:
     name: PowerPC PReP hello-world
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get -y update
-      - run: sudo apt-get -y install gcc-15-powerpc-linux-gnu meson ninja-build python3-yaml qemu-system-ppc
       - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross
       - run: meson compile -C build-ppc
       - run: build-aux/test-ppc-prep build-ppc

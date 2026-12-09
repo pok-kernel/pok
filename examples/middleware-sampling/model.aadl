@@ -101,6 +101,7 @@ features
    datain : in data port integer {POK::Refresh_Time => 10 ms;};
 properties
    Dispatch_Protocol => Periodic;
+   Compute_Execution_Time => 0 ms .. 1 ms;
    Recover_Execution_Time => 10 ms .. 20 ms;
    Period => 200 Ms;
 end receive_ping;
@@ -111,6 +112,7 @@ features
 properties
    Dispatch_Protocol => Periodic;
    Period => 1000 Ms;
+   Compute_Execution_Time => 0 ms .. 1 ms;
    Recover_Execution_Time => 10 ms .. 20 ms;
 end send_ping;
 

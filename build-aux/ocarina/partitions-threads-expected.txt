@@ -1,0 +1,3 @@
+[smoke] thread-start callback
+[smoke] partition 1 ran
+[smoke] partition 2 allocation checks passed

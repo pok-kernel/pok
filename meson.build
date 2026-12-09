@@ -529,7 +529,10 @@ foreach scenario : scenarios + example_directories.keys()
   endif
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
-  use_icount = scenario in ['spar_data_arrays', 'smp_events', 'ocarina_middleware_queueing_timed']
+  use_icount = scenario in [
+    'spar_data_arrays', 'smp_events', 'ocarina_middleware_queueing_timed',
+    'ocarina_simulink',
+  ]
   if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +
       (use_icount ? ['--icount'] : []),

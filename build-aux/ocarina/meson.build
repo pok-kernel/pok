@@ -56,7 +56,8 @@ endforeach
 kernel_header = files(cpu / 'kernel/deployment.h')
 kernel_args = ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1', '-include', cpu / 'kernel/deployment.h', '-DPOK_NEEDS_DEBUG=1', '-DPOK_NEEDS_SHUTDOWN=1']
 extra_kernel += files(cpu / 'kernel/deployment.c')
-asm_header = []
-asm_args = ['-DPOK_CONFIG_NB_PROCESSORS=1']
+# The pinned Ocarina backend targets one CPU and omits processor settings.
+asm_header = files('../../kernel/include/core/processor-count.h')
+asm_args = ['-include', meson.project_source_root() / 'kernel/include/core/processor-count.h']
 kernel_args += asm_args
 expected = files(ocarina_example + '-expected.txt')

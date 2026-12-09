@@ -27,11 +27,17 @@ jobs:
       - run: build-aux/spar/test-examples tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/spar-tests"
 
   image:
+    permissions:
+      contents: read
+      packages: read
     name: Spar / prebuilt image
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     container:
       image: ghcr.io/pok-kernel/spar-ci@sha256:${{ inputs.image-sha256 }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -22,7 +22,7 @@ process inceptor_simulation
 features
    volts       : in data port types::integer;
    force       : out data port types::integer;
-   position    : out data port types::integer;
+   position    : out data port types::position;
 end inceptor_simulation;
 
 process implementation inceptor_simulation.i

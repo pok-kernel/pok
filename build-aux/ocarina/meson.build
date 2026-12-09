@@ -37,7 +37,7 @@ elif ocarina_example == 'arinc653-events'
   partition_sources = {'part1': ['ocarina/callbacks.c']}
   smoke_flag = []
   receiver_filter = ['[smoke] ']
-elif ocarina_example in ['middleware-buffer-timed', 'arinc653-buffer', 'arinc653-blackboard']
+elif ocarina_example in ['middleware-buffer', 'middleware-buffer-timed', 'arinc653-buffer', 'arinc653-blackboard']
   partition_sources = {'part1': ['send.c', 'receive.c']}
   smoke_flag = ['-DPOK_LOCAL_IPC_SMOKE_TEST=1']
   receiver_filter = ['[smoke] ']
@@ -55,7 +55,7 @@ foreach name, sources : partition_sources
   lib = static_library(scenario + '-' + name + '-pok', libpok_c,
     include_directories: libpok_includes, c_args: args)
   generated = files(part / 'main.c', part / 'activity.c', part / 'subprograms.c', part / 'gtypes.c')
-  if ocarina_example in ['middleware-buffer-timed', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events']
+  if ocarina_example in ['middleware-buffer', 'middleware-buffer-timed', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events']
     generated += files(part / 'deployment.c')
   endif
   user_sources = []

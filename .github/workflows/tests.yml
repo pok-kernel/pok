@@ -113,3 +113,16 @@ jobs:
       - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86
       - run: cargo build --locked --manifest-path tools/pok-aadl/Cargo.toml
       - run: build-aux/spar/test-examples tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/spar-tests"
+
+  sparc-leon3:
+    name: SPARC LEON3 hello-world
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get -y update
+      - run: sudo apt-get -y install gcc-15-sparc64-linux-gnu meson ninja-build python3-yaml qemu-system-sparc
+      - run: meson setup build-sparc --cross-file misc/sparc-leon3.cross
+      - run: meson compile -C build-sparc
+      - run: build-aux/test-sparc-leon3 build-sparc

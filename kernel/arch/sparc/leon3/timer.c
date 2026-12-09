@@ -34,11 +34,14 @@
  * Timer interrupt subroutine.
  * @see ack_irq(irq_nbr)
  */
+static unsigned int timer_irq;
+
 void timer_isr(void) {
-  ack_irq(TIMER_IRQ);
+  ack_irq(timer_irq);
   pok_tick_counter += 10000;
-  pok_sched(); // 10000 because freq (POK_TIMER_FREQUENCY) is 10e5 and time
-               // (pok_tick_counter) is in nanoseconds: 10e9/POK_TIMER_FREQUENCY
+  pok_global_sched(); // 10000 because freq (POK_TIMER_FREQUENCY) is 10e5 and
+                      // time (pok_tick_counter) is in nanoseconds:
+                      // 10e9/POK_TIMER_FREQUENCY
   return;
 }
 
@@ -55,7 +58,9 @@ pok_ret_t pok_bsp_time_init() {
   outw(TIMER1 + TIMER_CTRL_OFFSET,
        TIMER_CTRL_EN | TIMER_CTRL_RS | TIMER_CTRL_LD | TIMER_CTRL_IE);
 
-  pok_arch_event_register(SPARC_TRAP_IRQ_BASE + TIMER_IRQ, timer_isr);
-  unmask_irq(TIMER_IRQ);
+  timer_irq = (inw(TIMER1 + TIMER_CONFIG_OFFSET) >> TIMER_CONFIG_IRQ_SHIFT) &
+              TIMER_CONFIG_IRQ_MASK;
+  pok_arch_event_register(SPARC_TRAP_IRQ_BASE + timer_irq, timer_isr);
+  unmask_irq(timer_irq);
   return (POK_ERRNO_OK);
 }

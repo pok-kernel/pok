@@ -1,0 +1,10 @@
+[binaries]
+c = 'sparc64-linux-gnu-gcc-15'
+ar = 'sparc64-linux-gnu-ar'
+strip = 'sparc64-linux-gnu-strip'
+
+[host_machine]
+system = 'none'
+cpu_family = 'sparc'
+cpu = 'sparc'
+endian = 'big'

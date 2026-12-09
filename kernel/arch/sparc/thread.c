@@ -41,7 +41,7 @@ uint32_t pok_context_create(uint32_t id, uint32_t stack_size, uint32_t entry) {
   *(uint32_t *)(ctx - I1_OFFSET) = id;
 
 #ifdef POK_NEEDS_DEBUG
-  printf("ctxt_create %d: sp=%x\n", id, ctx);
+  printf("ctxt_create %d: sp=%x\n", id, (uint32_t)ctx);
 #endif
 
   return (uint32_t)ctx;

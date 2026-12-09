@@ -125,8 +125,10 @@ uint32_t pok_space_base_vaddr(uint32_t addr) {
  * Initilize thread stack.
  */
 uint32_t pok_space_context_create(uint8_t id, uint32_t entry_rel,
+                                  uint8_t processor_affinity,
                                   uint32_t stack_rel, uint32_t arg1,
                                   uint32_t arg2) {
+  (void)processor_affinity;
   uint32_t ctx = spaces[id].phys_base + stack_rel - 0x40;
 
   outw(ctx - RESTORE_CNT_OFFSET, 1); /* Only 1 register window needed */

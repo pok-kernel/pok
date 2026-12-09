@@ -357,6 +357,10 @@ ramses_output = get_option('ramses_output')
 if ramses_output != ''
   scenarios += ['ramses_queueing']
 endif
+ocarina_output = get_option('ocarina_output')
+if ocarina_output != ''
+  scenarios += ['ocarina_data_arrays']
+endif
 example_directories = {}
 foreach example : get_option('pok_examples')
   example_directories += {'example-' + example: 'examples' / example}
@@ -365,10 +369,15 @@ foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
   extra_kernel = []
+  receiver_filter = []
   extra_kernel_args = []
   deployment_libs = []
   if scenario == 'ramses_queueing'
     subdir('build-aux/ramses')
+    receiver_filter = ['Receive value ']
+  elif scenario == 'ocarina_data_arrays'
+    subdir('build-aux/ocarina')
+    receiver_filter = ['Received value: ']
   else
     config = files(directory / 'config.yaml')
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
@@ -433,7 +442,7 @@ foreach scenario : scenarios + example_directories.keys()
     link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/kernel.lds')],
     link_depends: kernel_lds)
   if not is_example
-    test(scenario, python, args: [runner, qemu.full_path(), image, expected] + (scenario == 'ramses_queueing' ? ['--receiver-only'] : []),
+    test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter,
       timeout: 60)
   endif
 endforeach

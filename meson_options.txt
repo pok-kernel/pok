@@ -8,3 +8,6 @@ option('ramses_output', type: 'string',
 
 option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 'semaphores'],
   description: 'Standalone x86/QEMU example images to build')
+
+option('ocarina_output', type: 'string',
+  description: 'Optional directory produced by build-aux/ocarina/generate-data-arrays')

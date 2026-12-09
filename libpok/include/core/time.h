@@ -26,7 +26,11 @@ pok_ret_t pok_time_get(pok_time_t *ns);
  * Get the amount of nanoseconds expired since the system starts.
  */
 
+#ifdef POK_OCARINA_NANOSECONDS
+#define pok_time_milliseconds(value) ((uint64_t)(value) * 1000000ULL)
+#else
 #define pok_time_milliseconds(value) value
+#endif
 /*
  * Build a time according to the amount of time given in the first
  * parameter

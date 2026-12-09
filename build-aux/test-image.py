@@ -30,9 +30,9 @@ def main():
         print(result.stdout, file=sys.stderr)
         sys.exit('POK did not boot and shut down successfully')
     expected = Path(expected_path).read_text()
-    if options == ['--receiver-only']:
+    if options:
         actual = ''.join(line for line in actual.splitlines(keepends=True)
-                         if line.startswith('Receive value '))
+                         if line.startswith(options[0]))
     if actual.rstrip('\n') != expected.rstrip('\n'):
         sys.stderr.writelines(difflib.unified_diff(
             expected.splitlines(keepends=True), actual.splitlines(keepends=True),

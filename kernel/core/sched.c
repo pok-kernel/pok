@@ -61,7 +61,9 @@ extern pok_partition_t pok_partitions[];
  * executed
  */
 uint8_t pok_current_partition;
+#ifdef POK_ARCH_X86
 rendezvous fence, barr;
+#endif
 
 void pok_sched_partition_switch();
 
@@ -100,7 +102,9 @@ void pok_sched_init(void) {
    */
   uint64_t total_time;
   uint8_t slot;
+#ifdef POK_ARCH_X86
   fence = barr = 0;
+#endif
 
   total_time = 0;
 
@@ -311,14 +315,17 @@ void pok_global_sched() {
   new_partition = elected_partition != POK_SCHED_CURRENT_PARTITION;
   POK_SCHED_CURRENT_PARTITION = elected_partition;
 
+#ifdef POK_ARCH_X86
   if (multiprocessing_system) {
     start_rendezvous(&fence);
     pok_send_global_schedule_thread();
   }
+#endif
   pok_global_sched_thread(TRUE);
 }
 
 void synchro_processors(const uint32_t elected_id, bool_t is_source_processor) {
+#ifdef POK_ARCH_X86
   if (!is_source_processor) {
     join_rendezvous(&fence);
     join_rendezvous(&barr);
@@ -338,6 +345,12 @@ void synchro_processors(const uint32_t elected_id, bool_t is_source_processor) {
                        pok_threads[elected_id].partition);
     }
   }
+#else
+  (void)is_source_processor;
+  if (new_partition)
+    pok_space_switch(POK_CURRENT_THREAD.partition,
+                     pok_threads[elected_id].partition);
+#endif
 }
 
 /*

@@ -37,7 +37,7 @@ uint32_t pok_context_create(uint32_t id, uint32_t stack_size, uint32_t entry) {
   sp->sp = (uint32_t)&sp->back_chain;
 
 #ifdef POK_NEEDS_DEBUG
-  printf("ctxt_create %d: sp=%x\n", id, sp);
+  printf("ctxt_create %d: sp=%x\n", id, (uint32_t)sp);
 #endif
 
   return (uint32_t)sp;

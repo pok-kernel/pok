@@ -187,10 +187,13 @@ decrementer_0900:
         mfcr    %r3
         mfsrr1  %r4
         andi.   %r4,%r4,MSR_PR
-        bne     failed /* Need to switch to system stack */
-
-        stwu    %r1,-FRAME_SIZE(%r1)
-        
+        beq     1f
+        mr      %r4,%r1
+        mfsprg  %r1,1
+        stwu    %r4,-FRAME_SIZE(%r1)
+        b       2f
+1:      stwu    %r1,-FRAME_SIZE(%r1)
+2:
         SAVE_REGS
 
         bl      pok_arch_decr_int

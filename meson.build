@@ -2,19 +2,26 @@ project('POK', 'c', meson_version: '>=1.3.0', default_options: ['buildtype=debug
 
 fs = import('fs')
 python = import('python').find_installation('python3', modules: ['yaml'])
-objcopy = find_program('objcopy')
-qemu = find_program('qemu-system-i386')
+ppc = host_machine.cpu_family() == 'ppc'
+objcopy = ppc ? find_program('powerpc-linux-gnu-objcopy') : find_program('objcopy')
+bsp = ppc ? 'ppc/prep' : 'x86/x86-qemu'
+ld_dir = meson.project_source_root() / 'misc/ldscripts' / bsp
+
+qemu = find_program('qemu-system-i386', required: not ppc)
 gen_deployment = files('misc/gen_deployment')
 pack = files('build-aux/pack-partitions.py')
 runner = files('build-aux/test-image.py')
-partition_lds = files('misc/ldscripts/x86/x86-qemu/partition.lds')
-kernel_lds = files('misc/ldscripts/x86/x86-qemu/kernel.lds')
+partition_lds = files('misc/ldscripts/' / bsp / 'partition.lds')
+kernel_lds = files('misc/ldscripts/' / bsp / 'kernel.lds')
 kernel_includes = include_directories('kernel/include')
 libpok_includes = include_directories('libpok/include')
 # Keep the legacy optimization level; higher levels can emit libgcc calls.
 compile_args = ['-m32', '-Wall', '-Wextra', '-Werror', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
-  '-DPOK_ARCH_X86', '-fno-stack-protector', '-ffreestanding', '-fno-pie']
+  (ppc ? '-DPOK_ARCH_PPC' : '-DPOK_ARCH_X86'), '-fno-stack-protector', '-ffreestanding', '-fno-pie']
 link_args = ['-m32', '-nostdlib', '-static', '-no-pie']
+if ppc
+  link_args += ['-Wl,--build-id=none']
+endif
 
 kernel_c = files(
   'kernel/core/partition.c',
@@ -61,6 +68,16 @@ kernel_c = files(
   'kernel/libc/printf.c',
   'kernel/libc/strlen.c',
   'kernel/libc/strcmp.c',
+)
+if ppc
+  kernel_c += files(
+    'kernel/arch/ppc/arch.c', 'kernel/arch/ppc/timer.c',
+    'kernel/arch/ppc/thread.c', 'kernel/arch/ppc/space.c',
+    'kernel/arch/ppc/syscalls.c', 'kernel/arch/ppc/prep/bsp.c',
+    'kernel/arch/ppc/prep/cons.c',
+  )
+else
+  kernel_c += files(
   'kernel/arch/x86/arch.c',
   'kernel/arch/x86/ap.c',
   'kernel/arch/x86/gdt.c',
@@ -82,17 +99,21 @@ kernel_c = files(
   'kernel/arch/x86/x86-qemu/shutdown.c',
 )
 
-kernel_asm = files(
+endif
+
+kernel_asm = ppc ? files('kernel/arch/ppc/entry.S', 'kernel/arch/ppc/cswitch.S') : files(
   'kernel/arch/x86/start_ap.S',
   'kernel/arch/x86/x86-qemu/entry.S',
 )
 
-libpok_c = files(
+libpok_arch = ppc ? files('libpok/arch/ppc/arch.c', 'libpok/arch/ppc/syscall.S') : files(
   'libpok/arch/x86/arch.c',
   'libpok/arch/x86/ioports.c',
   'libpok/arch/x86/pci.c',
   'libpok/arch/x86/syscall.c',
   'libpok/arch/x86/divisionbyzeroerror.c',
+)
+libpok_c = libpok_arch + files(
   'libpok/core/allocator.c',
   'libpok/core/assert.c',
   'libpok/core/timecomputedeadline.c',
@@ -352,7 +373,7 @@ libpok_c = files(
   'libpok/libc/misc/__umoddi3.c',
 )
 
-scenarios = get_option('pok_tests')
+scenarios = ppc ? ['ppc_hello'] : get_option('pok_tests')
 ramses_output = get_option('ramses_output')
 if ramses_output != ''
   scenarios += ['ramses_queueing']
@@ -370,7 +391,9 @@ endforeach
 foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
-  if scenario.startswith('smp_')
+  if ppc
+    directory = 'testsuite/powerpc/hello'
+  elif scenario.startswith('smp_')
     directory = 'testsuite/multiprocessing_unitary_tests' / scenario.substring(4)
   endif
   extra_kernel = []
@@ -417,7 +440,7 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       partitions += executable(target + '.elf', sources, header,
         include_directories: libpok_includes, c_args: source_args, link_with: lib,
-        link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')], link_depends: partition_lds)
+        link_args: link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
     endforeach
 
     if scenario == 'arinc653_sampling'
@@ -426,7 +449,7 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
-    if not is_example
+    if not is_example and not ppc
       expected = files(directory / (scenario.startswith('smp_') ? 'meson-expected.txt' : 'expected.txt'))
     endif
   endif
@@ -439,19 +462,19 @@ foreach scenario : scenarios + example_directories.keys()
   # Link the size table and partition blob as distinct inputs; the linker
   # script places .archive2 where the kernel loader expects it.
   archive = custom_target(scenario + '-archive', input: packed[1],
-    output: scenario + '-archive.o', command: [objcopy, '-I', 'binary', '-O', 'elf32-i386',
-      '-B', 'i386', '--rename-section', '.data=.archive2,alloc,load,data,contents',
+    output: scenario + '-archive.o', command: [objcopy, '-I', 'binary', '-O', (ppc ? 'elf32-powerpc' : 'elf32-i386'),
+      '-B', (ppc ? 'powerpc' : 'i386'), '--rename-section', '.data=.archive2,alloc,load,data,contents',
       '@INPUT@', '@OUTPUT@'])
   asm = static_library(scenario + '-asm', kernel_asm, asm_header,
     include_directories: kernel_includes, c_args: compile_args + ['-DASM_SOURCE=1'] + asm_args)
   image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive, extra_kernel,
     include_directories: kernel_includes, c_args: compile_args + kernel_args + extra_kernel_args,
-    link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/kernel.lds')],
+    link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', ld_dir / 'kernel.lds'],
     link_depends: kernel_lds)
   if scenario.startswith('smp_')
     receiver_filter = ['--' + scenario.replace('_', '-')]
   endif
-  if not is_example
+  if not is_example and not ppc
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter,
       is_parallel: not scenario.startswith('smp_'), timeout: 60)
   endif

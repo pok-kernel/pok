@@ -71,7 +71,7 @@ void pok_arch_decr_int(void) {
     pok_tick_counter += FREQ_DIV;
   } while (err != POK_ERRNO_OK);
 
-  pok_sched();
+  pok_global_sched();
 }
 
 pok_ret_t pok_bsp_time_init() {

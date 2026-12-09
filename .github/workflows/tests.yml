@@ -87,6 +87,21 @@ jobs:
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"
+      - name: Test distributed Ocarina guests over NE2000
+        run: |
+          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
+          for example in network case-study-osadl11-distributed; do
+            out="$RUNNER_TEMP/$example"
+            mkdir -p "$out"
+            build-aux/ocarina/generate-example "$example" "$out/gen"
+            for node in sender receiver; do
+              meson setup "$out/$node" -Dpok_tests=[] -Docarina_example="$example" \
+                -Docarina_node="$node" -Docarina_output="$out/gen"
+              meson compile -C "$out/$node"
+            done
+            python3 build-aux/ocarina/test-distributed.py "$(command -v qemu-system-i386)" \
+              "$out/sender/"*pok.elf "$out/receiver/"*pok.elf
+          done
       - name: Test Ocarina data-arrays2 on PowerPC PReP
         run: |
           sudo apt-get -y install gcc-15-powerpc-linux-gnu qemu-system-ppc

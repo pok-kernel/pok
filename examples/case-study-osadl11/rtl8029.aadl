@@ -28,7 +28,7 @@ with runtime;
 
    subprogram poll
    properties
-      source_name => "rtl8029_polling";
+      source_name => "rtl8029_poll";
       source_language => C;
    end poll;
 

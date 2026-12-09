@@ -3,7 +3,26 @@ example = meson.project_source_root() / 'examples' / ocarina_example
 base = compile_args + ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1']
 partitions = []
 extra_kernel = []
-if ocarina_example == 'case-study-aerotech09'
+if ocarina_distributed
+  sender = get_option('ocarina_node') == 'sender'
+  callback = sender ? 'send.c' : 'receive.c'
+  if ocarina_example == 'network'
+    node = sender ? 'node1' : 'node2'
+    partition_sources = {
+      node + '_partition_secret': [callback],
+      node + '_partition_topsecret': [callback],
+      node + '_partition_unclassified': [callback],
+      node + '_netif': [],
+    }
+  else
+    role = get_option('ocarina_node')
+    node = role + '_cpu'
+    example = meson.project_source_root() / 'examples/case-study-osadl11'
+    partition_sources = {role: [callback], role + '_netif': []}
+  endif
+  cpu = ocarina_output / 'generated-code' / node
+  smoke_flag = []
+elif ocarina_example == 'case-study-aerotech09'
   # The backend assigns pr2 partition ID zero (see pok_ports_by_partition).
   partition_sources = {'pr2': ['receive_temperature.c', 'send_order.c'],
     'pr1': ['receive_order.c', 'send_temperature.c']}
@@ -59,6 +78,9 @@ endif
 foreach name, sources : partition_sources
   part = cpu / name
   args = base + ['-include', part / 'deployment.h', '-DPOK_OCARINA_NANOSECONDS=1']
+  if ocarina_distributed and name.endswith('_netif')
+    args += ['-DPOK_NEEDS_LIBC_STDIO=1', '-include', meson.project_source_root() / 'libpok/drivers/rtl8029.h']
+  endif
   if not cross_arch
     args += ['-DPOK_NEEDS_SHUTDOWN=1']
   endif
@@ -86,6 +108,9 @@ endforeach
 
 kernel_header = files(cpu / 'kernel/deployment.h')
 kernel_args = ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1', '-include', cpu / 'kernel/deployment.h', '-DPOK_NEEDS_DEBUG=1']
+if ocarina_distributed
+  kernel_args += ['-DPOK_NEEDS_FLUSH_ON_WINDOWS=1']
+endif
 if not cross_arch
   kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1']
 endif
@@ -94,6 +119,6 @@ extra_kernel += files(cpu / 'kernel/deployment.c')
 asm_header = files('../../kernel/include/core/processor-count.h')
 asm_args = ['-include', meson.project_source_root() / 'kernel/include/core/processor-count.h']
 kernel_args += asm_args
-if not cross_arch
+if not cross_arch and not ocarina_distributed
   expected = files(ocarina_example + '-expected.txt')
 endif

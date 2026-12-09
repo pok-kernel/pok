@@ -6,7 +6,7 @@ option('pok_tests', type: 'array', choices: [
 option('ramses_output', type: 'string',
   description: 'Optional directory produced by build-aux/ramses/generate')
 
-option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 'semaphores'],
+option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 'mutexes-timed', 'semaphores'],
   description: 'Standalone x86/QEMU example images to build')
 
 option('ocarina_output', type: 'string',

@@ -34,6 +34,14 @@ qemu-system-i386 -display none -monitor none -serial stdio -nic none \
     -kernel build-examples/example-events-pok.elf
 ```
 
+To test the original events demo's delivery path with three notifications
+and clean guest shutdown (without changing the interactive image):
+
+```sh
+meson setup build-events -Dpok_tests=standalone_events
+meson test -C build-events --print-errorlogs
+```
+
 ## Legacy Make build
 
 Other targets and workflows (including AADL/XML-generated applications,

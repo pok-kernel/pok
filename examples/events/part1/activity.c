@@ -16,7 +16,9 @@ void *thr1_job(void) {
 
   while (1) {
     /*  Send the OUT ports*/
-    pok_event_signal(input_id);
+    pok_ret_t ret = pok_event_signal(input_id);
+    /* A signal is not latched if the receiver has not started waiting. */
+    assert(ret == POK_ERRNO_OK || ret == POK_ERRNO_NOTFOUND);
     pok_thread_period();
   }
 }
@@ -25,14 +27,15 @@ void *thr1_job(void) {
 extern pok_event_id_t input_id;
 void *thr2_job(void) {
 
-  pok_ret_t ret;
   while (1) {
     /*  Get the IN ports values*/
+    pok_ret_t ret = pok_event_lock(input_id);
+    assert(ret == POK_ERRNO_OK);
     ret = pok_event_wait(input_id, 0);
-    assert(!ret);
-    /* :: Yes if commentary :: */ if (ret == POK_ERRNO_OK) {
-      pok_testevents__spg_receive_event();
-    }
+    assert(ret == POK_ERRNO_OK);
+    ret = pok_event_unlock(input_id);
+    assert(ret == POK_ERRNO_OK);
+    pok_testevents__spg_receive_event();
     pok_thread_period();
   }
 }

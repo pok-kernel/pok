@@ -431,7 +431,9 @@ endforeach
 foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
-  if sparc
+  if scenario == 'standalone_events'
+    directory = 'examples/events'
+  elif sparc
     directory = 'testsuite/sparc/hello'
   elif ppc
     directory = 'testsuite/powerpc/hello'
@@ -467,6 +469,9 @@ foreach scenario : scenarios + example_directories.keys()
       header = configure_file(input: config, output: target + '.h',
         command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
       args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
+      if scenario == 'standalone_events'
+        args += ['-DPOK_NEEDS_SHUTDOWN=1']
+      endif
       lib = static_library(target + '-pok', libpok_c, header,
         include_directories: libpok_includes, c_args: args)
       sources = []
@@ -479,6 +484,9 @@ foreach scenario : scenarios + example_directories.keys()
       relative_dir = fs.relative_to(source_dir, meson.current_build_dir())
       source_args = args + ['-fmacro-prefix-map=' + relative_dir + '/=',
         '-fmacro-prefix-map=' + source_dir + '/=']
+      if scenario == 'standalone_events'
+        source_args += ['-DPOK_EVENTS_EXAMPLE_SMOKE_TEST=1']
+      endif
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
       endif
@@ -493,6 +501,10 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
+    if scenario == 'standalone_events'
+      kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1']
+      receiver_filter = ['I received a signal ']
+    endif
     if not is_example and not cross_arch
       expected = files(directory / (scenario.startswith('smp_') ? 'meson-expected.txt' : 'expected.txt'))
     endif
@@ -531,7 +543,7 @@ foreach scenario : scenarios + example_directories.keys()
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = scenario in [
     'spar_data_arrays', 'smp_events', 'ocarina_middleware_queueing_timed',
-    'ocarina_simulink', 'ocarina_arinc653_threads',
+    'ocarina_simulink', 'ocarina_arinc653_threads', 'standalone_events',
   ]
   if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +

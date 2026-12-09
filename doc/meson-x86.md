@@ -106,10 +106,22 @@ successful returns. QEMU's diagnostic log format is not a stable API; the
 exporter rejects a log missing either expected call instead of returning an
 empty report.
 
-This is a fixture-scoped replacement for syscall entry counts only. The
-legacy SPOQ configuration in `misc/spoq.conf` also requested standard
-interrupt profiling, duration histograms and segment tracking. None of those
-are measured by this exporter. The original workflow needs a compatible
+To also count x86 hardware interrupt deliveries from the same boot:
+
+```sh
+python3 build-aux/syscall-counts-x86.py --hardware-report build-syscalls/hardware.csv \
+  build-syscalls build-syscalls/syscalls.csv
+```
+
+The optional CSV groups QEMU's hardware delivery records by decimal interrupt
+vector, not by IRQ line. It covers the whole boot (including firmware) and
+excludes CPU exceptions and software interrupts. The exporter requires at
+least one POK timer delivery (vector 32, hex 20); the exact count varies with
+timing. Delivery does not imply handler completion.
+
+These are fixture-scoped counts only. The legacy SPOQ configuration in
+`misc/spoq.conf` also requested duration histograms and segment tracking;
+neither is measured here. The original workflow needs a compatible
 `qemu-spoqed` build: stock QEMU rejects the legacy `-spoq` and
 `--sys-profile` options. No compatible source release or binary was verified.
 See the [POK validation training slides](https://pok-kernel.github.io/assets/04-pok-training-validation-certification.pdf#page=24)

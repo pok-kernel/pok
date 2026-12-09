@@ -4,6 +4,11 @@ set -euo pipefail
 
 src=$(cd "$(dirname "$0")/.." && pwd)
 out=$(realpath -m "${1:?usage: build-guides NEW_OUTPUT_DIRECTORY}")
+format=${2:-pdf}
+case "$format" in
+  pdf|html) ;;
+  *) echo "Expected pdf or html, got $format" >&2; exit 2 ;;
+esac
 aadl="$(ocarina-config --prefix)/share/ocarina/AADLv2"
 arinc="$aadl/arinc653.aadl"
 [[ -f $arinc ]] || arinc="$aadl/arinc653_properties.aadl"
@@ -14,8 +19,13 @@ mkdir "$out/doc"
 ln -s "$src/libpok" "$src/examples" "$out/"
 cp -R "$src/doc/userguide" "$src/doc/develguide" "$out/doc/"
 cd "$out/doc/userguide"
+extension=pdf
+if [[ $format == html ]]; then
+  extension=eps
+  sed -i "s/#1\\.pdf/#1.eps/g" pok-user.tex
+fi
 for image in imgs/*.svg; do
-  inkscape --export-filename="${image%.svg}.pdf" "$image"
+  inkscape --export-filename="${image%.svg}.$extension" "$image"
 done
 while IFS= read -r header; do
   mkdir -p "include-libpok/$(dirname "$header")"
@@ -28,6 +38,13 @@ for sample in rtl8029 main runtime; do
 done
 for guide in user devel; do
   cd "$out/doc/${guide}guide"
+  if [[ $format == html ]]; then
+    mkdir "$out/pok-$guide-html"
+    printf '$LATEX = "latex";\n$DVIPS = "dvips";\n1;\n' > "$out/latex2html.init"
+    latex2html -init_file "$out/latex2html.init" -image_type png -local_icons -dir "$out/pok-$guide-html" "pok-$guide.tex"
+    test -s "$out/pok-$guide-html/index.html"
+    continue
+  fi
   for pass in 1 2; do
     pdflatex -interaction=nonstopmode -halt-on-error "pok-$guide.tex"
   done

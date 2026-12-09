@@ -332,7 +332,6 @@ int main(void) {{
   attr.period = {period}ULL;
   attr.deadline = attr.period;
   attr.stack_size = 4096;
-  attr.time_capacity = 1;
   ASSERT_RET(pok_thread_create(&thread, &attr));
   {register}
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);

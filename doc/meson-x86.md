@@ -79,3 +79,38 @@ The CSV counts translation-block entries within the kernel ELF's text range.
 These are execution counts, not time measurements, instruction coverage or
 partition coverage. This does not read or replace the legacy XCOV trace format
 or reproduce SPOQ reports.
+
+## Hello-world instruction coverage
+
+For the single-partition x86 hello-world fixture, stock QEMU can produce an
+instruction-address coverage CSV without Make, an emulator patch, or XCOV.
+In addition to the Meson build dependencies, use GNU binutils and coreutils
+and QEMU with the TCG `one-insn-per-tb` accelerator option (tested on 11.1.2):
+
+```sh
+meson setup build-coverage -Dpok_tests=hello_world_shutdown_qemu -Dc_args=-DPOK_NEEDS_COVERAGE_INFOS
+meson test -C build-coverage --print-errorlogs
+python3 build-aux/coverage-x86.py build-coverage build-coverage/coverage.csv
+```
+
+The first boot reads the partition's x86 code-segment base from the guest's
+existing relocation diagnostic. The second boot logs single-instruction TCG
+block entries with chaining disabled. The exporter checks both boots for the
+hello-world output and an unchanged load address. Each CSV row is an
+instruction address decoded by GNU objdump in the kernel or partition
+`.text` section. `observed=1` means QEMU dispatched the instruction during
+the traced boot, not necessarily that the instruction retired. The report
+gives both ELF-linked and guest-linear addresses so the partition's
+relocation is explicit. It excludes other sections (including kernel
+`.text.realmode`), and does not report source, branch, or timing coverage. Timer-dependent kernel
+paths can differ between runs.
+
+The legacy Couverture workflow still needs a compatible QEMU that writes
+the Couverture binary trace and an `xcov` supporting the legacy commands
+in `misc/mk/grub-floppy.mk`. On stock QEMU 11.1.2 the old
+`-trace pok.elf.trace` argument is interpreted as an event name, not a
+trace output filename; the binary trace and the XCOV HTML reports cannot
+be reproduced with that setup. The CSV is a fixture-scoped alternative,
+not a reader or writer of Couverture traces. SPOQ interrupt/syscall and
+segment profiling still needs the modified QEMU interface, and Cheddar
+scheduling trace export is a separate workflow.

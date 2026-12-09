@@ -12,6 +12,9 @@
  *                                      Copyright (c) 2007-2025 POK team
  */
 
+#ifdef POK_CASE_STUDY_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
 #include <libc/stdio.h>
 #include <types.h>
 static int step = 0;
@@ -22,4 +25,7 @@ void user_receive(int t) {
   printf("Step %d\n", step++);
   printf("Received value %d\n", t);
   printf("Computed value %d\n", t / d);
+#ifdef POK_CASE_STUDY_SMOKE_TEST
+  pok_shutdown();
+#endif
 }

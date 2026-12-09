@@ -3,7 +3,17 @@ example = meson.project_source_root() / 'examples' / ocarina_example
 base = compile_args + ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1']
 partitions = []
 extra_kernel = []
-if ocarina_example == 'libmath'
+if ocarina_example == 'case-study-aerotech09'
+  # The backend assigns pr2 partition ID zero (see pok_ports_by_partition).
+  partition_sources = {'pr2': ['receive_temperature.c', 'send_order.c'],
+    'pr1': ['receive_order.c', 'send_temperature.c']}
+  smoke_flag = cross_arch ? [] : ['-DPOK_CASE_STUDY_SMOKE_TEST=1']
+  receiver_filter = ['Receive temperature ']
+elif ocarina_example == 'case-study-osadl11'
+  partition_sources = {'sender': ['send.c'], 'receiver': ['receive.c']}
+  smoke_flag = cross_arch ? [] : ['-DPOK_CASE_STUDY_SMOKE_TEST=1']
+  receiver_filter = ['Received value ']
+elif ocarina_example == 'libmath'
   partition_sources = {'pr1': ['applicationcode.c']}
   smoke_flag = ['-DPOK_LIBMATH_SMOKE_TEST=1']
   receiver_filter = ['sqrt ']
@@ -49,7 +59,7 @@ endif
 foreach name, sources : partition_sources
   part = cpu / name
   args = base + ['-include', part / 'deployment.h', '-DPOK_OCARINA_NANOSECONDS=1']
-  if not ppc
+  if not cross_arch
     args += ['-DPOK_NEEDS_SHUTDOWN=1']
   endif
   lib = static_library(scenario + '-' + name + '-pok', libpok_c,
@@ -76,7 +86,7 @@ endforeach
 
 kernel_header = files(cpu / 'kernel/deployment.h')
 kernel_args = ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1', '-include', cpu / 'kernel/deployment.h', '-DPOK_NEEDS_DEBUG=1']
-if not ppc
+if not cross_arch
   kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1']
 endif
 extra_kernel += files(cpu / 'kernel/deployment.c')
@@ -84,6 +94,6 @@ extra_kernel += files(cpu / 'kernel/deployment.c')
 asm_header = files('../../kernel/include/core/processor-count.h')
 asm_args = ['-include', meson.project_source_root() / 'kernel/include/core/processor-count.h']
 kernel_args += asm_args
-if not ppc
+if not cross_arch
   expected = files(ocarina_example + '-expected.txt')
 endif

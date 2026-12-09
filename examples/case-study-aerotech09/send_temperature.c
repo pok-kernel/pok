@@ -18,7 +18,12 @@
 int toto = 0;
 
 void user_send_temperature(int *t) {
+#ifdef POK_CASE_STUDY_SMOKE_TEST
+  /* The first polling slot can see the latest of several samples. */
+  *t = 42;
+#else
   *t = toto;
-  printf("Send temperature %d\n", toto);
+#endif
+  printf("Send temperature %d\n", *t);
   toto++;
 }

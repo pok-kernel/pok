@@ -15,4 +15,16 @@
 #include <libc/stdio.h>
 #include <types.h>
 
-void user_receive(int t) { printf("Receive value %d\n", t); }
+#ifdef POK_QUEUEING_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
+
+void user_receive(int t) {
+  printf("Receive value %d\n", t);
+#ifdef POK_QUEUEING_SMOKE_TEST
+  static unsigned int received;
+  printf("[smoke] received %d\n", t);
+  if (++received == 3)
+    pok_shutdown();
+#endif
+}

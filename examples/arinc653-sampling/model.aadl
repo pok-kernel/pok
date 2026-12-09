@@ -139,14 +139,14 @@ thread implementation send_ping.impl
 calls 
    call1 : { pspg : subprogram hello_part1;};
 connections
-   parameter pspg.output -> dataout;
+   link_0: parameter pspg.output -> dataout;
 end send_ping.impl;
 
 thread implementation receive_ping.impl
 calls 
    call1 : { pspg : subprogram hello_part2;};
 connections
-   parameter datain -> pspg.input;
+   link_1: parameter datain -> pspg.input;
 end receive_ping.impl;
 
 process receive_ping_process
@@ -164,14 +164,14 @@ process implementation receive_ping_process.impl
 subcomponents
    thr : thread receive_ping.impl;
 connections
-   port pdatain -> thr.datain; 
+   link_2: port pdatain -> thr.datain; 
 end receive_ping_process.impl;
 
 process implementation send_ping_process.impl
 subcomponents
    thr : thread send_ping.impl;
 connections
-   port thr.dataout -> pdataout;
+   link_3: port thr.dataout -> pdataout;
 end send_ping_process.impl;
 
 memory partitionmemory
@@ -204,7 +204,7 @@ subcomponents
    pr2 : process receive_ping_process.impl;
    mem : memory mainmemory.impl;
 connections
-   port pr1.pdataout -> pr2.pdatain;
+   link_4: port pr1.pdataout -> pr2.pdatain;
 properties
    actual_processor_binding => 
       (reference (cpu.partition_secure)) applies to pr2;

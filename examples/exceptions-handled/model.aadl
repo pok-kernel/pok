@@ -132,7 +132,7 @@ thread implementation send_ping.impl
 calls 
    call1 : { pspg : subprogram hello_part1;};
 connections
-   parameter pspg.output -> dataout;
+   link_0: parameter pspg.output -> dataout;
 properties
    POK::Recovery_Errors => (Deadline_Missed, Application_Error);
    POK::Recovery_Actions => (Thread_Restart, Thread_Restart);
@@ -142,7 +142,7 @@ thread implementation receive_ping.impl
 calls 
    call1 : { pspg : subprogram hello_part2;};
 connections
-   parameter datain -> pspg.input;
+   link_1: parameter datain -> pspg.input;
 properties
    POK::Recovery_Errors => (Deadline_Missed, Application_Error, Numeric_Error);
    POK::Recovery_Actions => (Thread_Restart, Thread_Restart, Partition_Restart);
@@ -172,14 +172,14 @@ process implementation receive_ping_process.impl
 subcomponents
    thr : thread receive_ping.impl;
 connections
-   port pdatain -> thr.datain; 
+   link_2: port pdatain -> thr.datain; 
 end receive_ping_process.impl;
 
 process implementation send_ping_process.impl
 subcomponents
    thr : thread send_ping.impl;
 connections
-   port thr.dataout -> pdataout;
+   link_3: port thr.dataout -> pdataout;
 end send_ping_process.impl;
 
 system node
@@ -191,7 +191,7 @@ subcomponents
    pr1 : process send_ping_process.impl;
    pr2 : process receive_ping_process.impl;
 connections
-   port pr1.pdataout -> pr2.pdatain
+   link_4: port pr1.pdataout -> pr2.pdatain
       {Allowed_Connection_Binding_Class => (classifier (pingpong::secure_bus));};
 properties
    actual_processor_binding => 

@@ -1,0 +1,1 @@
+[cpu] event work verified on all four vCPUs

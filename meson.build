@@ -370,6 +370,9 @@ endforeach
 foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
+  if scenario == 'smp_events'
+    directory = 'testsuite/multiprocessing_unitary_tests/events'
+  endif
   extra_kernel = []
   receiver_filter = []
   extra_kernel_args = []
@@ -409,6 +412,9 @@ foreach scenario : scenarios + example_directories.keys()
       relative_dir = fs.relative_to(source_dir, meson.current_build_dir())
       source_args = args + ['-fmacro-prefix-map=' + relative_dir + '/=',
         '-fmacro-prefix-map=' + source_dir + '/=']
+      if scenario == 'smp_events'
+        source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
+      endif
       partitions += executable(target + '.elf', sources, header,
         include_directories: libpok_includes, c_args: source_args, link_with: lib,
         link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')], link_depends: partition_lds)
@@ -421,7 +427,7 @@ foreach scenario : scenarios + example_directories.keys()
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
     if not is_example
-      expected = files(directory / 'expected.txt')
+      expected = files(directory / (scenario == 'smp_events' ? 'meson-expected.txt' : 'expected.txt'))
     endif
   endif
 
@@ -442,8 +448,11 @@ foreach scenario : scenarios + example_directories.keys()
     include_directories: kernel_includes, c_args: compile_args + kernel_args + extra_kernel_args,
     link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/kernel.lds')],
     link_depends: kernel_lds)
+  if scenario == 'smp_events'
+    receiver_filter = ['--smp-events']
+  endif
   if not is_example
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter,
-      timeout: 60)
+      is_parallel: scenario != 'smp_events', timeout: 60)
   endif
 endforeach

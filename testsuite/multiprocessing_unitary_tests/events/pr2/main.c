@@ -50,6 +50,10 @@ static void *pinger_job() {
 static void *pinger_job2() {
   pok_ret_t ret;
   printf("Hello from P2T2!\n");
+#ifdef POK_SMP_SMOKE
+  unsigned int leaf = 1, apic;
+  __asm__ volatile("cpuid" : "+a"(leaf), "=b"(apic) : : "ecx", "edx");
+#endif
   while (fail < 5) {
     pok_event_lock(eid);
     printf("P2T2: I will wait for the signal\n");
@@ -62,8 +66,13 @@ static void *pinger_job2() {
     pok_event_unlock(eid);
   }
   printf("P2T2: sleeping forever\n");
-  if (signal == 5 && receive == 5 && fail == 5)
+  if (signal == 5 && receive == 5 && fail == 5) {
+#ifdef POK_SMP_SMOKE
+    printf("[cpu] P2 waiter=%u\n", apic >> 24);
+#else
     printf("SUCCESS!!!\n");
+#endif
+  }
   for (;;)
     pok_thread_sleep(1000000);
   return NULL;
@@ -86,7 +95,11 @@ int main() {
 
   tattr.priority = 42;
   tattr.entry = pinger_job2;
+#ifdef POK_SMP_SMOKE
+  tattr.processor_affinity = 3;
+#else
   tattr.processor_affinity = AFFINITY_1;
+#endif
 
   ret = pok_thread_create(&tid, &tattr);
   printf("[P2] pok_thread_create (2) return=%d\n", ret);

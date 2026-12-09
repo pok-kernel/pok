@@ -1,0 +1,3 @@
+[smoke] Flight management received the simulated GPS fix
+[smoke] Throttle received speed 45
+[smoke] Yaw received a valid sample

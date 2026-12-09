@@ -15,7 +15,7 @@
 #include <gtypes.h>
 #include <libc/stdio.h>
 
-void gps_simulation(int *altitude, float *latitude, float *longitude) {
+void gps_simulation(float *latitude, float *longitude, int *altitude) {
   *longitude = 1.4;
   *latitude = 2.5;
   *altitude = 3;

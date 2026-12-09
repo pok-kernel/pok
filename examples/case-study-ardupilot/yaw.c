@@ -12,7 +12,16 @@
  *                                      Copyright (c) 2007-2025 POK team
  */
 
+#ifdef POK_ARDUPILOT_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
 #include <gtypes.h>
 #include <libc/stdio.h>
 
-void yaw_simulation(int angle) { printf("[YAW] received angle %d\n", angle); }
+void yaw_simulation(int angle) {
+  printf("[YAW] received angle %d\n", angle);
+#ifdef POK_ARDUPILOT_SMOKE_TEST
+  printf("[smoke] Yaw received a valid sample\n");
+  pok_shutdown();
+#endif
+}

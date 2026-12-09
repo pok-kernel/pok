@@ -17,4 +17,11 @@
 
 void throttle_simulation(int speed) {
   printf("[THROTTLE] received speed=%d\n", speed);
+#ifdef POK_ARDUPILOT_SMOKE_TEST
+  static int reported;
+  if (!reported && speed == 45) {
+    printf("[smoke] Throttle received speed 45\n");
+    reported = 1;
+  }
+#endif
 }

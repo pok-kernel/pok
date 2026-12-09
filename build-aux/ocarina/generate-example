@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  network|case-study-osadl11-distributed|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  network|case-study-osadl11-distributed|case-study-ardupilot|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -43,6 +43,10 @@ nodes=(cpu)
 case "$example" in
   heterogeneous-partitions) nodes=(intel) ;;
   heterogeneous-partitions-second) nodes=(powerpc) ;;
+  case-study-ardupilot)
+    models=("$src/examples/$example/"{ardupilot_software,execution-platform,main}.aadl)
+    nodes=(kernel)
+    ;;
   esterel|lustre-academic) nodes=(pok_runtime) ;;
   network)
     models=("$src/examples/network/"*.aadl)
@@ -178,38 +182,64 @@ PYTHON
   fi
 fi
 
-if [[ $example == case-study-aerotech09 || $example == case-study-osadl11 ]]; then
-  receivers=(receiver)
-  if [[ $example == case-study-aerotech09 ]]; then receivers=(pr1 pr2); fi
-  python3 - "${receivers[@]}" <<'PYTHON'
+if [[ $example == case-study-aerotech09 || $example == case-study-osadl11 || $example == case-study-ardupilot ]]; then
+  # Pinned back-end dispatches callbacks even for empty or stale reads.
+  case "$example" in
+    case-study-aerotech09) receivers=(pr1:1 pr2:1) ;;
+    case-study-osadl11) receivers=(receiver:1) ;;
+    case-study-ardupilot) receivers=(prs_mgmt:3 prs_throttle:1 prs_yaw:1) ;;
+  esac
+  python3 - "${nodes[0]}" "${receivers[@]}" <<'PYTHON'
 import re
 import sys
 from pathlib import Path
 
-cpu = Path("generated-code/cpu")
-for receiver in sys.argv[1:]:
-    path = cpu / receiver / "activity.c"
-    text = path.read_text()
-    old = "    ASSERT_RET_WITH_EXCEPTION(ret, POK_ERRNO_EMPTY);"
-    if text.count(old) != 1:
-        sys.exit(f"Unexpected Ocarina receiver: {path}")
-    match = re.search(r"pok_port_sampling_read \(\w+, &\((\w+_dvalue)\), &\((\w+_length)\), &\((\w+_valid)\)\)", text)
-    skip = "ret == POK_ERRNO_EMPTY"
-    if not match:
-        skip += " || ret == POK_ERRNO_TIMEOUT"
-    new = f"""    if ({skip}) {{
+cpu = Path("generated-code") / sys.argv[1]
+sampling_read = re.compile(
+    r"    ret = pok_port_sampling_read \(\w+, &\((\w+_dvalue)\), "
+    r"&\((\w+_length)\), &\((\w+_valid)\)\);\n"
+    r"    ASSERT_RET_WITH_EXCEPTION\(ret, POK_ERRNO_EMPTY\);"
+)
+old = "    ASSERT_RET_WITH_EXCEPTION(ret, POK_ERRNO_EMPTY);"
+
+
+def guard(skip, invalid=""):
+    return f"""    if ({skip}) {{
       pok_thread_period ();
       continue;
     }}
-    ASSERT_RET(ret);"""
-    if match:
-        value, length, valid = match.groups()
-        new += f"""
+    ASSERT_RET(ret);""" + invalid
+
+
+def sampling_guard(match):
+    value, length, valid = match.groups()
+    invalid = f"""
     if (!{valid} || {length} != sizeof({value})) {{
       pok_thread_period ();
       continue;
     }}"""
-    path.write_text(text.replace(old, new))
+    return match[0].removesuffix(old) + guard("ret == POK_ERRNO_EMPTY", invalid)
+
+
+for spec in sys.argv[2:]:
+    receiver, count = spec.split(":")
+    path = cpu / receiver / "activity.c"
+    text = path.read_text()
+    if "pok_port_sampling_read" in text:
+        text, changes = sampling_read.subn(sampling_guard, text)
+    else:
+        changes = text.count(old)
+        text = text.replace(old, guard("ret == POK_ERRNO_EMPTY || ret == POK_ERRNO_TIMEOUT"))
+    if changes != int(count) or old in text:
+        sys.exit(f"Unexpected Ocarina receiver: {path}")
+    if receiver == "prs_mgmt":
+        # The backend emits a direct call but no C prototype for this
+        # AADL Initialize_Entrypoint.
+        hook = "  flt_mgmt_init ();"
+        if text.count(hook) != 1:
+            sys.exit(f"Unexpected Ocarina initialization hook: {path}")
+        text = "void flt_mgmt_init(void);\n" + text
+    path.write_text(text)
 
 path = cpu / "kernel/deployment.c"
 text = path.read_text()

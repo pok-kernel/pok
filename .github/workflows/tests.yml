@@ -110,7 +110,11 @@ jobs:
         run: ccache --show-stats
 
   ocarina-examples:
-    name: Ocarina x86 example builds
+    name: Ocarina examples (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1', '2', '3', extended]
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -136,10 +140,15 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /github/home/.ccache
-          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
-      - run: build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ matrix.shard }}-
+      - name: Run example shard
+        if: matrix.shard != 'extended'
+        env:
+          OCARINA_SHARD: ${{ matrix.shard }}
+        run: build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests" --shard "$OCARINA_SHARD"
       - name: Test distributed Ocarina guests over NE2000
+        if: matrix.shard == 'extended'
         run: |
           for example in network case-study-osadl11-distributed; do
             out="$RUNNER_TEMP/$example"
@@ -154,9 +163,11 @@ jobs:
               "$out/sender/"*pok.elf "$out/receiver/"*pok.elf
           done
       - name: Test Ocarina Ada partition
+        if: matrix.shard == 'extended'
         run: |
           build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-ada" ada-runtime
       - name: Test Ocarina data-arrays2 on PowerPC PReP
+        if: matrix.shard == 'extended'
         run: |
           build-aux/ocarina/generate-example data-arrays2 "$RUNNER_TEMP/gen-arrays2"
           meson setup build-arrays2 --cross-file misc/powerpc-prep.cross \
@@ -164,6 +175,7 @@ jobs:
           meson compile -C build-arrays2
           build-aux/test-ppc-prep build-arrays2 ocarina_data_arrays2 'Received value: Bonjour'
       - name: Test single-node Ocarina OSADL11 on PowerPC PReP
+        if: matrix.shard == 'extended'
         run: |
           build-aux/ocarina/generate-example case-study-osadl11 "$RUNNER_TEMP/gen-osadl11"
           meson setup build-osadl11 --cross-file misc/powerpc-prep.cross \

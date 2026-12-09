@@ -127,14 +127,14 @@ thread implementation send_ping.impl
 calls 
    call1 : { pspg : subprogram hello_part1;};
 connections
-   parameter pspg.output -> dataout;
+   send_result: parameter pspg.output -> dataout;
 end send_ping.impl;
 
 thread implementation receive_ping.impl
 calls 
    call1 : { pspg : subprogram hello_part2;};
 connections
-   parameter datain -> pspg.input;
+   receive_argument: parameter datain -> pspg.input;
 end receive_ping.impl;
 
 process receive_ping_process
@@ -159,7 +159,7 @@ process implementation receive_ping_process.impl
 subcomponents
    thr : thread receive_ping.impl;
 connections
-   port pdatain -> thr.datain; 
+   receiver_port: port pdatain -> thr.datain; 
 -- Specify the middleware 
 end receive_ping_process.impl;
 
@@ -167,7 +167,7 @@ process implementation send_ping_process.impl
 subcomponents
    thr : thread send_ping.impl;
 connections
-   port thr.dataout -> pdataout;
+   sender_port: port thr.dataout -> pdataout;
 end send_ping_process.impl;
 
 system node
@@ -179,7 +179,7 @@ subcomponents
    pr1 : process send_ping_process.impl;
    pr2 : process receive_ping_process.impl;
 connections
-   port pr1.pdataout -> pr2.pdatain
+   partition_link: port pr1.pdataout -> pr2.pdatain
       {Allowed_Connection_Binding_Class => (classifier (arraytest::secure_bus));};
 properties
    actual_processor_binding => 

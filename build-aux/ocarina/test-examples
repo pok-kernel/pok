@@ -5,10 +5,33 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 out=$(realpath -m "${1:?usage: test-examples NEW_OUTPUT_DIRECTORY [EXAMPLE ...]}")
 shift
+# Shards are balanced using observed end-to-end example runtimes.
+examples_1=(
+  case-study-ardupilot middleware-queueing-timed arinc653-queueing heterogeneous-partitions-second
+  middleware-blackboard arinc653-sampling arinc653-buffer middleware-buffer
+  debugging
+)
+examples_2=(
+  lustre-academic esterel data-arrays heterogeneous-partitions
+  case-study-aerotech09 case-study-osadl11 arinc653-events libmath
+)
+examples_3=(
+  simulink middleware-queueing exceptions-handled arinc653-threads
+  middleware-sampling arinc653-blackboard middleware-buffer-timed partitions-threads
+)
 if (( $# == 0 )); then
-  set -- case-study-ardupilot case-study-aerotech09 case-study-osadl11 data-arrays partitions-threads arinc653-threads exceptions-handled \
-    arinc653-buffer arinc653-blackboard arinc653-events arinc653-queueing arinc653-sampling debugging libmath middleware-blackboard middleware-buffer-timed middleware-buffer middleware-queueing middleware-queueing-timed middleware-sampling \
-    heterogeneous-partitions heterogeneous-partitions-second esterel lustre-academic simulink
+  set -- "${examples_1[@]}" "${examples_2[@]}" "${examples_3[@]}"
+elif [[ $1 == --shard ]]; then
+  if (( $# != 2 )); then
+    echo "Expected --shard followed by 1, 2, or 3" >&2
+    exit 2
+  fi
+  case $2 in
+    1) set -- "${examples_1[@]}" ;;
+    2) set -- "${examples_2[@]}" ;;
+    3) set -- "${examples_3[@]}" ;;
+    *) echo "Unknown Ocarina shard: $2" >&2; exit 2 ;;
+  esac
 fi
 
 mkdir "$out"

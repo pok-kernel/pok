@@ -36,7 +36,7 @@ def main():
     counts = Counter()
     with tempfile.TemporaryDirectory() as work:
         serial = Path(work) / 'serial.log'
-        cmd = ['timeout', '30', 'qemu-system-i386', '-accel', 'tcg,thread=single',
+        cmd = ['timeout', '90', 'qemu-system-i386', '-accel', 'tcg,thread=single',
                '-display', 'none', '-monitor', 'none', '-nic', 'none',
                '-serial', f'file:{serial}', '-kernel', str(args.image),
                '-d', 'exec,nochain', '-dfilter', f'{start:#x}..{start+size-1:#x}']

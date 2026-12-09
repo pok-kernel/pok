@@ -214,7 +214,7 @@ pub fn generate(
                 "static void job{i}(void) {{ {init} for (;;) {{ {body} pok_thread_period(); }} }}\n"
             ));
             let stack = if ipc { 4096 } else { 30000 };
-            start.push_str(&format!("check(pok_thread_attr_init(&attr)); attr.entry = job{i}; attr.period = {period}ULL; attr.deadline = attr.period; attr.stack_size = {stack}; attr.time_capacity = 1; check(pok_thread_create(&tid, &attr));\n"));
+            start.push_str(&format!("check(pok_thread_attr_init(&attr)); attr.entry = job{i}; attr.period = {period}ULL; attr.deadline = attr.period; attr.stack_size = {stack}; check(pok_thread_create(&tid, &attr));\n"));
         }
         let declarations = endpoint_defs.join("\n");
         fs::write(

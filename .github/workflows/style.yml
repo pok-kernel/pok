@@ -15,7 +15,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -37,16 +37,29 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     defaults:
       run:
         shell: bash
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/.ccache
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
       - run: meson setup build-examples -Dpok_tests= -Dpok_examples=events,mutexes,mutexes-timed,semaphores
       - run: meson compile -C build-examples
+      - name: Report ccache statistics
+        if: always()
+        run: ccache --show-stats

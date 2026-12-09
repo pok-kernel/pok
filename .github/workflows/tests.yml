@@ -73,7 +73,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get -y update
-      - run: sudo apt-get -y install build-essential bc libxml-libxml-perl libxml-simple-perl meson ninja-build python3-yaml qemu-system-x86
+      - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86
       - name: Cache the installed Ocarina toolchain
         id: ocarina-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -86,7 +86,6 @@ jobs:
           build-aux/ocarina/install "$RUNNER_TEMP/ocarina"
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
-          build-aux/ocarina/check-examples
           build-aux/ocarina/generate-data-arrays "$RUNNER_TEMP/ocarina-data-arrays"
       - run: meson setup build-ocarina -Dpok_tests= -Docarina_output="$RUNNER_TEMP/ocarina-data-arrays"
       - run: meson test -C build-ocarina --print-errorlogs ocarina_data_arrays

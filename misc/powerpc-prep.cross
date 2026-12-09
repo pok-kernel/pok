@@ -1,0 +1,10 @@
+[binaries]
+c = 'powerpc-linux-gnu-gcc-15'
+ar = 'powerpc-linux-gnu-ar'
+strip = 'powerpc-linux-gnu-strip'
+
+[host_machine]
+system = 'none'
+cpu_family = 'ppc'
+cpu = 'powerpc'
+endian = 'big'

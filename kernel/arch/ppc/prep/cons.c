@@ -26,6 +26,12 @@
 
 #define COM1 0x3F8
 
+void pok_cons_get_char(char *c) {
+  while (!(inb(COM1 + 5) & 1))
+    ;
+  *c = inb(COM1);
+}
+
 static int is_transmit_empty(void) { return inb(COM1 + 5) & 0x20; }
 
 static void write_serial(char a) {

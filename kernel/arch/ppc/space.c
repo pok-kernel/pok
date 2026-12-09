@@ -60,12 +60,14 @@ uint32_t pok_space_base_vaddr(uint32_t addr) {
 extern void pok_arch_rfi(void);
 
 uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
+                                  uint8_t processor_affinity,
                                   uint32_t stack_rel, uint32_t arg1,
                                   uint32_t arg2) {
   context_t *ctx;
   volatile_context_t *vctx;
   char *stack_addr;
   (void)partition_id;
+  (void)processor_affinity;
 
   stack_addr = pok_bsp_mem_alloc(KERNEL_STACK_SIZE);
 
@@ -87,7 +89,7 @@ uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
 
 #ifdef POK_NEEDS_DEBUG
   printf("space_context_create %d: entry=%x stack=%x arg1=%x arg2=%x ksp=%x\n",
-         partition_id, entry_rel, stack_rel, arg1, arg2, &vctx->sp);
+         partition_id, entry_rel, stack_rel, arg1, arg2, (uint32_t)&vctx->sp);
 #endif
 
   return (uint32_t)ctx;

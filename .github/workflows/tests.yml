@@ -87,3 +87,16 @@ jobs:
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"
+
+  powerpc-prep:
+    name: PowerPC PReP hello-world
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get -y update
+      - run: sudo apt-get -y install gcc-15-powerpc-linux-gnu meson ninja-build python3-yaml qemu-system-ppc
+      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross
+      - run: meson compile -C build-ppc
+      - run: build-aux/test-ppc-prep build-ppc

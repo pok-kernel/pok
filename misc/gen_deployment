@@ -481,8 +481,8 @@ def main():
     if sys.argv[1] in ("--meson-manifest", "--header"):
         with open(sys.argv[2]) as source:
             config = yaml.safe_load(source)
-        if (option_value(config, "target.arch"), option_value(config, "target.bsp")) != ("x86", "x86-qemu"):
-            sys.exit("The Meson build supports only x86/x86-qemu")
+        if (option_value(config, "target.arch"), option_value(config, "target.bsp")) not in (("x86", "x86-qemu"), ("ppc", "prep")):
+            sys.exit("The Meson build supports x86/x86-qemu and ppc/prep")
         if sys.argv[1] == "--meson-manifest":
             gen_meson_manifest(config)
         else:

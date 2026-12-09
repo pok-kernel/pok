@@ -18,3 +18,7 @@ void pok_arch_idle(void) {
   while (1) {
   }
 }
+
+__attribute__((noreturn)) void pok_division_by_zero_error(void) {
+  __builtin_trap();
+}

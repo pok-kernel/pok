@@ -1,7 +1,21 @@
-# Ocarina data-arrays smoke test (x86/QEMU)
+# Ocarina smoke tests (x86/QEMU)
 
 Install the pinned Ocarina with `build-aux/ocarina/install` and add its
 `bin` directory to PATH. With the normal Meson/QEMU dependencies installed:
+
+Run the same suite as CI from the repository root:
+
+```sh
+build-aux/ocarina/test-examples "$PWD/ocarina-tests"
+```
+
+The output directory must be new. Pass example names after the directory to
+run only those examples. The suite covers array delivery and CPU defaults,
+partition/thread startup and allocation, exception recovery, buffer and
+blackboard payload delivery, and event delivery. Each test has its own build
+directory; no generated Makefiles are invoked.
+
+## Data arrays, step by step
 
 ```sh
 build-aux/ocarina/generate-data-arrays "$PWD/ocarina-data-arrays"
@@ -14,7 +28,7 @@ and the kernel without invoking the generated Makefiles. The adapter assumes
 the model's generated partition order (receiver, then sender) and converts
 legacy millisecond schedule and partition timing values to nanoseconds.
 The test requires three successive messages and a clean QEMU shutdown.
-The legacy build check remains in CI.
+The legacy POK Make build is no longer run in CI.
 
 ## Partition and thread startup
 

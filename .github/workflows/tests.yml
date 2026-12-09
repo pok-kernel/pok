@@ -17,7 +17,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -43,20 +43,33 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     defaults:
       run:
         shell: bash
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/.ccache
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
       - run: meson setup build
       - run: meson test -C build --print-errorlogs
       - run: python3 build-aux/profile-x86.py build/hello_world_shutdown_qemu-pok.elf build/kernel-profile.csv
+      - name: Report ccache statistics
+        if: always()
+        run: ccache --show-stats
 
   ramses-queueing:
     name: RAMSES queuing smoke test
@@ -65,7 +78,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci-ramses@sha256:d766ded253da944dc728034dab9b9b9a84439c7f9edd2fd83c4bbc1600780851
+      image: ghcr.io/pok-kernel/pok-ci-ramses@sha256:3fdb6e19135ffd59b7f5796ad522e4566e7254e1dfb75e8347faf5956d9b4eec
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -74,15 +87,27 @@ jobs:
         shell: bash
     timeout-minutes: 25
     env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
       JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/.ccache
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
       - run: echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
       - run: build-aux/ramses/generate /opt/osate "$RUNNER_TEMP/ramses"
       - run: meson setup build-ramses -Dpok_tests= -Dramses_output="$RUNNER_TEMP/ramses"
       - run: meson test -C build-ramses --print-errorlogs ramses_queueing
+      - name: Report ccache statistics
+        if: always()
+        run: ccache --show-stats
 
   ocarina-examples:
     name: Ocarina x86 example builds
@@ -91,7 +116,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci-ocarina@sha256:fad11003a687524a4edcb8ec51c4a9657672492249c1a11263a308babaa7bd8b
+      image: ghcr.io/pok-kernel/pok-ci-ocarina@sha256:ed2d01d5232e0f88a8e66f0da2f578259cba824f5d0d8994db580bd14bcc994c
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -99,10 +124,20 @@ jobs:
       run:
         shell: bash
     timeout-minutes: 20
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/.ccache
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
       - run: build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"
       - name: Test distributed Ocarina guests over NE2000
         run: |
@@ -128,7 +163,9 @@ jobs:
             -Docarina_example=data-arrays2 -Docarina_output="$RUNNER_TEMP/gen-arrays2"
           meson compile -C build-arrays2
           build-aux/test-ppc-prep build-arrays2 ocarina_data_arrays2 'Received value: Bonjour'
-
+      - name: Report ccache statistics
+        if: always()
+        run: ccache --show-stats
 
   powerpc-prep:
     name: PowerPC PReP hello-world
@@ -137,20 +174,33 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     defaults:
       run:
         shell: bash
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/.ccache
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
       - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross
       - run: meson compile -C build-ppc
       - run: build-aux/test-ppc-prep build-ppc
+      - name: Report ccache statistics
+        if: always()
+        run: ccache --show-stats
 
   spar-examples:
     permissions:
@@ -159,27 +209,59 @@ jobs:
     name: Spar x86 AADL regression tests
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/.ccache
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
       - run: cargo build --locked --manifest-path tools/pok-aadl/Cargo.toml
       - run: build-aux/spar/test-examples tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/spar-tests"
+      - name: Report ccache statistics
+        if: always()
+        run: ccache --show-stats
 
   sparc-leon3:
     name: SPARC LEON3 hello-world
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get -y update
-      - run: sudo apt-get -y install gcc-15-sparc64-linux-gnu meson ninja-build python3-yaml qemu-system-sparc
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/.ccache
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
       - run: meson setup build-sparc --cross-file misc/sparc-leon3.cross
       - run: meson compile -C build-sparc
       - run: build-aux/test-sparc-leon3 build-sparc
+      - name: Report ccache statistics
+        if: always()
+        run: ccache --show-stats

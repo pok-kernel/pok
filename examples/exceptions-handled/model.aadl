@@ -113,6 +113,7 @@ features
    datain : in event data port integer;
 properties
    Dispatch_Protocol => Periodic;
+   Compute_Execution_Time => 10 ms .. 20 ms;
    Recover_Execution_Time => 10 ms .. 20 ms;
    Period => 500 Ms;
 end receive_ping;
@@ -123,6 +124,7 @@ features
 properties
    Dispatch_Protocol => Periodic;
    Period => 1000 Ms;
+   Compute_Execution_Time => 10 ms .. 20 ms;
    Recover_Execution_Time => 10 ms .. 20 ms;
 end send_ping;
 

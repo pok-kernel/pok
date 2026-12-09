@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  data-arrays|partitions-threads) ;;
+  data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -36,3 +36,24 @@ for name, pattern in (
         sys.exit(f"Unexpected Ocarina schedule: {name}")
 path.write_text(text)
 PY
+
+if [[ $example == exceptions-handled ]]; then
+  # The generated receiver calls user code even on an empty queue, with an
+  # uninitialized integer. Do not dispatch a callback for an empty poll.
+  python3 - generated-code/cpu/pr2/activity.c <<'PYTHON'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+old = "    ASSERT_RET_WITH_EXCEPTION(ret, POK_ERRNO_EMPTY);"
+new = """    if (ret == POK_ERRNO_EMPTY) {
+      pok_thread_period ();
+      continue;
+    }
+    ASSERT_RET(ret);"""
+if text.count(old) != 1:
+    sys.exit("Unexpected Ocarina receiver")
+path.write_text(text.replace(old, new))
+PYTHON
+fi

@@ -12,5 +12,5 @@ option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 
 option('ocarina_output', type: 'string',
   description: 'Optional directory produced by build-aux/ocarina/generate-example')
 
-option('ocarina_example', type: 'combo', choices: ['data-arrays', 'partitions-threads'],
+option('ocarina_example', type: 'combo', choices: ['data-arrays', 'partitions-threads', 'exceptions-handled'],
   description: 'Example corresponding to ocarina_output')

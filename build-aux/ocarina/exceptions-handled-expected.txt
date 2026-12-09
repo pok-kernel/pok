@@ -1,0 +1,4 @@
+[smoke] receiver initialization
+[smoke] triggering divide error
+[smoke] receiver initialization
+[smoke] receiver resumed

@@ -26,3 +26,16 @@ meson test -C build-ocarina-threads --print-errorlogs ocarina_partitions_threads
 
 The smoke test checks the generated thread-start callback, execution in
 both partitions, and allocation, writes and frees in the second partition.
+
+## Exception recovery
+
+```sh
+build-aux/ocarina/generate-example exceptions-handled "$PWD/ocarina-exceptions"
+meson setup build-ocarina-exceptions -Dpok_tests= -Docarina_example=exceptions-handled -Docarina_output="$PWD/ocarina-exceptions"
+meson test -C build-ocarina-exceptions --print-errorlogs ocarina_exceptions_handled
+```
+
+The test triggers an x86 divide exception on message 2. It requires the
+generated handler to restart the receiver partition and the restarted
+receiver to process message 3. Empty queue polls are skipped rather than
+dispatching the receiver callback with an uninitialized value.

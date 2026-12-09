@@ -16,8 +16,12 @@
 #include <libc/stdio.h>
 
 void user_produce_integer(int *a) {
+#ifdef POK_MILS_PROBE
+  *a = POK_MILS_PROBE;
+#else
   static int value = 0;
   *a = value++;
+#endif
   printf("I produce integer %d\n", *a);
 }
 

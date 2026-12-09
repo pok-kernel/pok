@@ -21,8 +21,8 @@ from pathlib import Path
 
 def main():
     qemu, image, expected_path, *options = sys.argv[1:]
-    # Give generated single-core deployments a virtual clock independent of
-    # runner load, so host scheduling does not decide when guest PIT IRQs fire.
+    # Use a virtual clock independent of runner load, so host scheduling
+    # does not decide when guest PIT IRQs fire.
     timing = ['-icount', 'shift=3'] if '--icount' in options else []
     options = [option for option in options if option != '--icount']
     smp = bool(options and options[0].startswith('--smp-'))

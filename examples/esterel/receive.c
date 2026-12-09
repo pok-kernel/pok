@@ -13,6 +13,16 @@
  */
 
 #include <libc/stdio.h>
+#ifdef POK_LANGUAGE_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
 #include <types.h>
 
-void user_receive(int t) { printf("I receive value %d\n", t); }
+void user_receive(int t) {
+  printf("I receive value %d\n", t);
+#ifdef POK_LANGUAGE_SMOKE_TEST
+  static unsigned int received;
+  if (++received == 3)
+    pok_shutdown();
+#endif
+}

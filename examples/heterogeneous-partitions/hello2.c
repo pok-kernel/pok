@@ -14,6 +14,22 @@
 
 #include <libc/stdio.h>
 
-void user_hello_part2t1() { printf("P2: Task 1\n"); }
+#ifdef POK_HETEROGENEOUS_SMOKE_TEST
+#include <core/shutdown.h>
 
-void user_hello_part2t2() { printf("P2: Task 2\n"); }
+static unsigned int seen;
+
+static void report(unsigned int task) {
+  if (seen & task)
+    return;
+  seen |= task;
+  printf("P2: Task %d\n", task);
+  if (seen == 3)
+    pok_shutdown();
+}
+#else
+static void report(unsigned int task) { printf("P2: Task %d\n", task); }
+#endif
+
+void user_hello_part2t1(void) { report(1); }
+void user_hello_part2t2(void) { report(2); }

@@ -137,3 +137,38 @@ Makefiles are used. The runtime uses the existing broadcast fallback on this
 isolated link. This is a delivery check, not a verification of traffic isolation
 or the legacy case study's fault-recovery scenarios. The standalone
 `case-study-osadl11` topology is outside this workflow.
+
+## Heterogeneous and legacy language examples
+
+From the repository root, with the pinned Ocarina 2021.1, the standard x86
+Meson/Ninja dependencies and QEMU on PATH:
+
+```sh
+build-aux/ocarina/test-examples "$PWD/legacy-language-tests" \
+  heterogeneous-partitions heterogeneous-partitions-second esterel lustre-academic simulink
+```
+
+All deployments below use i386 partition ELFs and run under QEMU. The smoke
+tests use the original callbacks and model schedule, and explicitly shut
+down after the expected amount of work.
+
+| Example | Retained inputs and observed behavior | Toolchain limits |
+| --- | --- | --- |
+| `heterogeneous-partitions` | `intel` deployment, partitions `part21` and `part22`; both tasks in each partition run under the modeled RMS/RR schedulers. | The model binds both processor instances to `x86_qemu`; this is not a PowerPC boot. |
+| `heterogeneous-partitions-second` | The same model's `powerpc`-named deployment, partitions `part11` and `part12`; both tasks in each partition run. | Despite its instance name it also declares x86. No inter-processor connection is modeled. |
+| `esterel` | Compile the checked-in `esterel-code/test2.c`; producer → divider → printer delivers 4, 4, 4 from input 8. | The file identifies eicfastc v7_51i24; no Esterel source is retained here, so source regeneration is not verified. |
+| `lustre-academic` | Compile the checked-in `lustre-code/inc.c`; producer → accumulator → printer delivers 0, 2, 4 from input 2. | `test.lus` and `inc.ec` are retained, but the historical Lustre/ec2c regeneration path (generated C identifies ec2c 0.5) is not verified. The standalone host loop and checked-in binary are not build inputs. |
+| `simulink` | Compile the model's three checked-in C callbacks; the receiving partition prints pairs (10, 20), (11, 21), (12, 22). | This verifies the C integration, not Simulink code generation: the tree has no Simulink model or generated Simulink component for this example. |
+| `ada-runtime` | Compile `compute.adb` and `compute.ads`, link the Ada object into one Ocarina partition without an Ada binder/runtime, and require the exported procedure to print `beep`. | Requires a GNAT capable of emitting i386 objects (verified with GNAT 16.2.0); historical Ada runtime provenance is tracked separately in [#30](https://github.com/pok-kernel/pok/issues/30). |
+
+Ada is opt-in so the default C-only suite does not require GNAT. On Ubuntu 26.04, install `gnat-15-i686-linux-gnu` for the i386 target:
+
+```sh
+build-aux/ocarina/test-examples "$PWD/ada-runtime-test" ada-runtime
+```
+
+For Esterel and Lustre, the generator adapter fixes output-parameter
+assignment in the pinned backend's wrappers. For the three queueing models
+it also prevents empty polls from reaching callbacks with uninitialized
+data. Generated sources and intermediate objects stay in the output tree;
+neither the legacy POK Makefiles nor Ocarina's generated Makefiles are used.

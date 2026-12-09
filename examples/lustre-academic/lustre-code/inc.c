@@ -17,12 +17,13 @@
  * c file generated for node : inc
  ********/
 #include <libc/stdlib.h>
+#include <libc/string.h>
 #define _inc_EC2C_SRC_FILE
 #include "inc.h"
 /*--------
 Internal structure for the call
 --------*/
-typedef struct {
+typedef struct inc_ctx {
   void *client_data;
   // INPUTS
   _integer _n;

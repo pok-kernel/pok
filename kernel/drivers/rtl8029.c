@@ -257,10 +257,12 @@ void rtl8029_poll_and_read(pok_port_id_t port_id, void *data, uint32_t len) {
  *
  *  Reads enqueued data in the stack partition.
  */
-void rtl8029_read(pok_port_id_t port_id, void *data, uint32_t len) {
+pok_ret_t rtl8029_read(pok_port_id_t port_id, void *data, uint32_t len) {
+  if (port_id >= POK_CONFIG_NB_INPUT_VIRTUALPORT)
+    return POK_ERRNO_PORT;
+
   char *dest = data;
   pok_queue_t *queue = dev.recv_buf + port_id;
-  uint32_t size = len < queue->len ? len : queue->len;
   uint32_t copied = 0;
 
 #ifdef POK_NEEDS_DEBUG
@@ -270,21 +272,22 @@ void rtl8029_read(pok_port_id_t port_id, void *data, uint32_t len) {
 #endif
 
   /* is there something to read ? */
-  if (queue->len == 0) {
+  if (queue->len < len) {
 #ifdef POK_NEEDS_DEBUG
     printf("rtl8029_read: error: empty read ring buffer %d!\n", port_id);
 #endif
-    return;
+    return POK_ERRNO_EMPTY;
   }
 
   /* copy from the queue to the buffer */
-  for (copied = 0; copied < size; copied++) {
+  for (copied = 0; copied < len; copied++) {
     dest[copied % RECV_BUF_SZ] = queue->data[queue->off];
     queue->off = (queue->off + 1) % RECV_BUF_SZ;
   }
 
   /* updating data length in this queue */
-  queue->len -= size;
+  queue->len -= len;
+  return POK_ERRNO_OK;
 }
 
 #ifdef POK_NEEDS_DEBUG
@@ -309,9 +312,10 @@ void rtl8029_write(pok_port_id_t port_id, const void *data, uint32_t len) {
   uint32_t dest;
   pok_ret_t ret;
   char node2[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-  pok_packet_t packet;
+  pok_packet_t packet = {0};
   const char *d;
   size_t cpylen = 0;
+  size_t sndlen;
   unsigned char state; // ISR state
 
   ret = pok_port_virtual_nb_destinations(port_id, &nbdest);
@@ -423,6 +427,8 @@ void rtl8029_poll() {
          It is typically used as a pointer indicating the last receive buffer
          page the host has read.*/
       start = inb(dev.addr + NE2000_BNRY) + 1;
+      if (start == NE2000_MEMSZ)
+        start = NE2000_RXBUF;
 
       /* This register points to the page address of the first receive
          buffer page to be used for a packet reception. */
@@ -430,7 +436,7 @@ void rtl8029_poll() {
       end = inb(dev.addr + NE2000_CURR);
       NE2000_SELECT_PAGE(&dev, 0);
 
-      if ((end % NE2000_MEMSZ) == (start % NE2000_MEMSZ) + 1) {
+      if (end == start) {
         outb(dev.addr + NE2000_ISR, NE2000_ISR_PRX); // Clear PRX flag
         break;
       }

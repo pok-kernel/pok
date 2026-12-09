@@ -83,13 +83,16 @@ Run the retained single-node smoke tests:
 
 ```sh
 build-aux/ocarina/test-examples "$PWD/ocarina-case-studies" \
-  case-study-aerotech09 case-study-osadl11
+  case-study-aerotech09 case-study-ardupilot case-study-osadl11
 ```
 
 These replace the corresponding legacy x86 compile checks with generation,
 a Meson build, and an exact payload assertion followed by QEMU shutdown.
 AeroTech09 checks a fresh sampling-port value (`42`); the smoke sender
 uses a fixed value because a sampling port may overwrite earlier writes.
+ArduPilot checks that flight management receives the simulated GPS fix,
+that throttle receives speed `45`, and that yaw receives a valid sample.
+This exercises sampling-port delivery, not flight-control correctness.
 OSADL11 checks that the receiver gets the first queued value (`1`).
 It shuts down before the intentional divide-by-zero case; this does not
 verify the legacy recovery configuration.
@@ -119,7 +122,7 @@ from its legacy Makefile, plus POK's AADL library and the pinned
 | AeroTech09, x86/QEMU | Ocarina + Meson pass after mapping the legacy slot properties and setting a nonzero sampling refresh period. | Verified replacement: fresh temperature payload and clean shutdown. |
 | AeroTech09, PowerPC/PReP | Ocarina + Meson pass. | No automated behavior pass. A 40p boot probe printed temperature values but also reported `POK_ERRNO_FULL` on the separate order queue. |
 | AeroTech09, SPARC/LEON3 | Generation passes; experimental Meson build fails in `kernel/core/lockobj.c` because `IS_LOCK` is undefined for SPARC. | Blocked; not booted. |
-| ArduPilot, x86 | Ocarina generates one processor named `kernel` with four partitions. The Meson adapter does not wire that layout. | Pending; generated sampling input ports have zero refresh and the receiver callbacks are not guarded on empty samples. No build or runtime pass claimed. |
+| ArduPilot, x86/QEMU | Ocarina + Meson pass for all four partitions. Receive ports have a nonzero refresh period, and callbacks skip empty, stale or incorrectly sized samples. | Verified replacement: GPS fix, throttle payload, yaw sample, and clean shutdown. |
 | FCC, two x86 nodes | AADL analysis rejects the connection from `pilot_inceptor.position` (`types::integer`) to `pilot_aislc.measuredposition` (`types::position`). No separate single-node model was found. | Blocked before generation; keep the two-node example. |
 | Integrated, x86 and legacy PowerPC variant | AADL analysis rejects obsolete slot, memory-access and health-monitor properties. A disposable probe mapping slot properties and omitting unsupported annotations then hits `POK does not support a such scheduler in partitions`. | Blocked before generation; removing annotations is not a faithful replacement. The 100 ms major frame and six 20 ms slots also need reconciliation. |
 | MILS, two x86 nodes | Ocarina generates both `sender_processor` and `receiver_processor`, including network-interface partitions. No separate single-node model was found. Not built with the single-node adapter. | Pending separate multi-node work; no isolation or network behavior pass claimed. |

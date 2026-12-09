@@ -131,7 +131,7 @@ int PID_altitude(int PID_set_Point, int PID_current_Point) {
   /* Returns the result */
 }
 
-void flt_mgmt_init() {
+void flt_mgmt_init(void) {
   wp_distance = 0;
   middle_thr = 90;
   middle_yaw = 90;
@@ -276,8 +276,13 @@ int get_gps_course(float flat1, float flon1, float flat2, float flon2) {
 
 void flt_mgmt_simulation(int altitude, float latitude, float longitude,
                          int *speed, int *angle) {
-  printf("[MGMT] received lat=%f, long=%f, simulate speed=%d, angle=%d\n",
-         latitude, longitude, *speed, *angle);
+#ifdef POK_ARDUPILOT_SMOKE_TEST
+  static int reported;
+  if (!reported && altitude == 3 && latitude == 2.5f && longitude == 1.4f) {
+    printf("[smoke] Flight management received the simulated GPS fix\n");
+    reported = 1;
+  }
+#endif
 
   wp_bearing = get_gps_course(latitude, longitude, wp_lat[current_wp],
                               wp_lon[current_wp]);
@@ -327,4 +332,6 @@ void flt_mgmt_simulation(int altitude, float latitude, float longitude,
       current_wp = 0;
     }
   }
+  printf("[MGMT] received lat=%f, long=%f, simulate speed=%d, angle=%d\n",
+         latitude, longitude, *speed, *angle);
 }

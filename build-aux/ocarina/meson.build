@@ -22,6 +22,12 @@ if ocarina_distributed
   endif
   cpu = ocarina_output / 'generated-code' / node
   smoke_flag = []
+elif ocarina_example == 'case-study-ardupilot'
+  cpu = ocarina_output / 'generated-code/kernel'
+  partition_sources = {'prs_gps': ['gps.c'], 'prs_mgmt': ['flt-mgmt.c'],
+    'prs_throttle': ['throttle.c'], 'prs_yaw': ['yaw.c']}
+  smoke_flag = ['-DPOK_ARDUPILOT_SMOKE_TEST=1']
+  receiver_filter = ['[smoke] ']
 elif ocarina_example == 'case-study-aerotech09'
   # The backend assigns pr2 partition ID zero (see pok_ports_by_partition).
   partition_sources = {'pr2': ['receive_temperature.c', 'send_order.c'],

@@ -16,6 +16,7 @@ package ardupilot_software
 public
 
 with poklib;
+with pok;
 
 -----------
 --  GPS  --
@@ -89,9 +90,9 @@ end spg_flt_mgmt_init;
 
 thread thr_mgmt extends poklib::thr_periodic
 features
-   altitude    : in data port poklib::integer;
-   latitude    : in data port poklib::float;
-   longitude   : in data port poklib::float;
+   altitude    : in data port poklib::integer {POK::Refresh_Time => 4000 ms;};
+   latitude    : in data port poklib::float {POK::Refresh_Time => 4000 ms;};
+   longitude   : in data port poklib::float {POK::Refresh_Time => 4000 ms;};
    speed       : out data port poklib::integer;
    angle       : out data port poklib::integer;
 properties
@@ -111,9 +112,9 @@ end thr_mgmt.i;
 
 process process_mgmt
 features
-   altitude    : in data port poklib::integer;
-   latitude    : in data port poklib::float;
-   longitude   : in data port poklib::float;
+   altitude    : in data port poklib::integer {POK::Refresh_Time => 4000 ms;};
+   latitude    : in data port poklib::float {POK::Refresh_Time => 4000 ms;};
+   longitude   : in data port poklib::float {POK::Refresh_Time => 4000 ms;};
    speed       : out data port poklib::integer;
    angle       : out data port poklib::integer;
 end process_mgmt;
@@ -143,7 +144,7 @@ end spg_throttle_simulation;
 
 thread thr_throttle_simulation extends poklib::thr_periodic
 features
-   speed : in data port poklib::integer;
+   speed : in data port poklib::integer {POK::Refresh_Time => 4000 ms;};
 end thr_throttle_simulation;
 
 thread implementation thr_throttle_simulation.i
@@ -155,7 +156,7 @@ end thr_throttle_simulation.i;
 
 process process_throttle
 features
-   speed : in data port poklib::integer;
+   speed : in data port poklib::integer {POK::Refresh_Time => 4000 ms;};
 end process_throttle;
 
 process implementation process_throttle.i
@@ -179,7 +180,7 @@ end spg_yaw_simulation;
 
 thread thr_yaw_simulation extends poklib::thr_periodic
 features
-   angle : in data port poklib::integer;
+   angle : in data port poklib::integer {POK::Refresh_Time => 4000 ms;};
 end thr_yaw_simulation;
 
 thread implementation thr_yaw_simulation.i
@@ -191,7 +192,7 @@ end thr_yaw_simulation.i;
 
 process process_yaw
 features
-   angle : in data port poklib::integer;
+   angle : in data port poklib::integer {POK::Refresh_Time => 4000 ms;};
 end process_yaw;
 
 process implementation process_yaw.i

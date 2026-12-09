@@ -1,0 +1,3 @@
+[smoke] received 0
+[smoke] received 1
+[smoke] received 2

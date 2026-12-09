@@ -14,4 +14,13 @@
 
 #include <libc/stdio.h>
 
-void user_hello_part1() { printf("[PART1] Hello World\n"); }
+#ifdef POK_DEBUGGING_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
+
+void user_hello_part1(void) {
+  printf("[PART1] Hello World\n");
+#ifdef POK_DEBUGGING_SMOKE_TEST
+  pok_shutdown();
+#endif
+}

@@ -3,7 +3,16 @@ example = meson.project_source_root() / 'examples' / ocarina_example
 base = compile_args + ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1']
 partitions = []
 extra_kernel = []
-if ocarina_example == 'data-arrays'
+if ocarina_example == 'debugging'
+  partition_sources = {'part1': ['appcode.c']}
+  smoke_flag = ['-DPOK_DEBUGGING_SMOKE_TEST=1']
+  receiver_filter = ['[PART1] ']
+elif ocarina_example == 'data-arrays2'
+  partition_sources = {'pr2': ['receive.c'], 'pr1': ['send.c']}
+  smoke_flag = []
+  receiver_filter = ['Received value: ']
+  extra_kernel += files('queueing-ports.c')
+elif ocarina_example == 'data-arrays'
   # The generated deployment schedules and routes pr2 before pr1.
   partition_sources = {'pr2': ['receive.c'], 'pr1': ['send.c']}
   smoke_flag = ['-DPOK_DATA_ARRAYS_SMOKE_TEST=1']
@@ -35,7 +44,10 @@ else
 endif
 foreach name, sources : partition_sources
   part = cpu / name
-  args = base + ['-include', part / 'deployment.h', '-DPOK_NEEDS_SHUTDOWN=1', '-DPOK_OCARINA_NANOSECONDS=1']
+  args = base + ['-include', part / 'deployment.h', '-DPOK_OCARINA_NANOSECONDS=1']
+  if not ppc
+    args += ['-DPOK_NEEDS_SHUTDOWN=1']
+  endif
   lib = static_library(scenario + '-' + name + '-pok', libpok_c,
     include_directories: libpok_includes, c_args: args)
   generated = files(part / 'main.c', part / 'activity.c', part / 'subprograms.c', part / 'gtypes.c')
@@ -54,15 +66,20 @@ foreach name, sources : partition_sources
     include_directories: libpok_includes,
     c_args: args + ['-I' + part, '-Wno-error'] + smoke_flag,
     link_with: lib,
-    link_args: link_args + extra_link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')],
+    link_args: link_args + extra_link_args + ['-T', ld_dir / 'partition.lds'],
     link_depends: partition_lds)
 endforeach
 
 kernel_header = files(cpu / 'kernel/deployment.h')
-kernel_args = ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1', '-include', cpu / 'kernel/deployment.h', '-DPOK_NEEDS_DEBUG=1', '-DPOK_NEEDS_SHUTDOWN=1']
+kernel_args = ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1', '-include', cpu / 'kernel/deployment.h', '-DPOK_NEEDS_DEBUG=1']
+if not ppc
+  kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1']
+endif
 extra_kernel += files(cpu / 'kernel/deployment.c')
 # The pinned Ocarina backend targets one CPU and omits processor settings.
 asm_header = files('../../kernel/include/core/processor-count.h')
 asm_args = ['-include', meson.project_source_root() / 'kernel/include/core/processor-count.h']
 kernel_args += asm_args
-expected = files(ocarina_example + '-expected.txt')
+if not ppc
+  expected = files(ocarina_example + '-expected.txt')
+endif

@@ -67,7 +67,7 @@ pok_arch_rfi:
         andi.   %r0,%r0,MSR_PR
         beq     1f
         addi    %r0,%r1,FRAME_SIZE
-        mtsprg  1,%r1
+        mtsprg  1,%r0
 1:      lwz     %r0,8(%r1)
         mtcr    %r0
         lwz     %r0,12(%r1)

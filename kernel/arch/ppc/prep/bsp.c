@@ -13,10 +13,14 @@
  */
 
 #include "cons.h"
+#include "ioports.h"
 #include <arch.h>
 #include <errno.h>
 
 int pok_bsp_init(void) {
+  /* External ISA interrupts are not handled by this BSP. */
+  outb(0x21, 0xff);
+  outb(0xa1, 0xff);
   pok_cons_init();
 
   return (POK_ERRNO_OK);

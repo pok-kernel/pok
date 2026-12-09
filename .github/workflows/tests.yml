@@ -87,6 +87,16 @@ jobs:
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"
+      - name: Test Ocarina data-arrays2 on PowerPC PReP
+        run: |
+          sudo apt-get -y install gcc-15-powerpc-linux-gnu qemu-system-ppc
+          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
+          build-aux/ocarina/generate-example data-arrays2 "$RUNNER_TEMP/gen-arrays2"
+          meson setup build-arrays2 --cross-file misc/powerpc-prep.cross \
+            -Docarina_example=data-arrays2 -Docarina_output="$RUNNER_TEMP/gen-arrays2"
+          meson compile -C build-arrays2
+          build-aux/test-ppc-prep build-arrays2 ocarina_data_arrays2 'Received value: Bonjour'
+
 
   powerpc-prep:
     name: PowerPC PReP hello-world

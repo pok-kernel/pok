@@ -18,6 +18,7 @@
 #include <assert.h>
 
 typedef unsigned int pok_spinlock_t;
+#define IS_LOCK(_spin_) ((_spin_) != 0)
 
 #define SPIN_UNLOCK(_spin_)                                                    \
   do {                                                                         \

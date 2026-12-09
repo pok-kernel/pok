@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -13,7 +13,7 @@ mkdir "$output"
 cd "$output"
 properties=()
 case "$example" in
-  arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling)
+  data-arrays2|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling)
     properties+=("$(ocarina-config --prefix)/share/ocarina/AADLv2/arinc653.aadl")
     ;;
 esac
@@ -54,11 +54,11 @@ for name, pattern in (
 path.write_text(text)
 PY
 
-if [[ $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
+if [[ $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
   # The generated receiver calls user code even on an empty poll, with an
   # uninitialized integer. Do not dispatch a callback for an empty poll.
   receiver=part1
-  if [[ $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling ]]; then receiver=pr2; fi
+  if [[ $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == data-arrays2 ]]; then receiver=pr2; fi
   python3 - "generated-code/cpu/$receiver/activity.c" <<'PYTHON'
 import sys
 from pathlib import Path

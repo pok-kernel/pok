@@ -24,7 +24,7 @@ import re
 import sys
 
 MARKER = "POK header"
-COPYRIGHT_YEAR = re.compile(r"(Copyright \(c\) 2007-)\d{4}( POK team)$")
+COPYRIGHT_YEAR = re.compile(r"(Copyright \(c\) )(?:\d{4}-)?\d{4}( POK team)$")
 
 HEADER = """
                               {marker}

@@ -481,7 +481,8 @@ foreach scenario : scenarios + example_directories.keys()
     receiver_filter = ['--' + scenario.replace('_', '-')]
   endif
   if not is_example and not ppc
-    test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter,
+    test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +
+      (scenario == 'spar_data_arrays' ? ['--icount'] : []),
       is_parallel: not scenario.startswith('smp_'), timeout: 60)
   endif
 endforeach

@@ -21,6 +21,10 @@ from pathlib import Path
 
 def main():
     qemu, image, expected_path, *options = sys.argv[1:]
+    # Give generated single-core deployments a virtual clock independent of
+    # runner load, so host scheduling does not decide when guest PIT IRQs fire.
+    timing = ['-icount', 'shift=3'] if '--icount' in options else []
+    options = [option for option in options if option != '--icount']
     smp = bool(options and options[0].startswith('--smp-'))
     # The legacy Intel MP table exposes sockets, not all cores in a socket.
     topology = ['-smp', '4,sockets=4,cores=1,threads=1'] if smp else []
@@ -28,7 +32,7 @@ def main():
     try:
         result = subprocess.run(
             [qemu, '-accel', accelerator, '-display', 'none', '-monitor', 'none',
-             '-serial', 'stdio', '-nic', 'none', *topology, '-kernel', image],
+             '-serial', 'stdio', '-nic', 'none', *timing, *topology, '-kernel', image],
             stdout=subprocess.PIPE, text=True, errors='replace', timeout=45,
         )
     except subprocess.TimeoutExpired as exc:

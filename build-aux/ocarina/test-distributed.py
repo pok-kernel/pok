@@ -21,7 +21,10 @@ from pathlib import Path
 
 
 def main():
-    qemu, sender, receiver = sys.argv[1:]
+    qemu, sender, receiver, *examples = sys.argv[1:]
+    if examples and examples not in (["network"], ["case-study-osadl11-distributed"], ["case-study-mils"]):
+        sys.exit("Unknown distributed example")
+    mils = examples == ["case-study-mils"]
     with tempfile.TemporaryDirectory(prefix="pok-net-", dir="/tmp") as tmp, ExitStack() as cleanup:
         socket = Path(tmp) / "lan"
 
@@ -53,17 +56,33 @@ def main():
             sys.exit(rxlog.read_text(errors="replace") + "\nReceiver did not open the QEMU link")
         tx, txlog = boot(sender, "off", "00:1f:c6:bf:74:06", "sender.log")
         while rx.poll() is None and tx.poll() is None and time.monotonic() < deadline:
-            sent = set(re.findall(r"^Sen[dt] value ([1-9]\d*)$", txlog.read_text(errors="replace"), re.M))
-            received = set(re.findall(r"^Received? value ([1-9]\d*)$", rxlog.read_text(errors="replace"), re.M))
-            if sent & received:
-                value = min(map(int, sent & received))
-                print(f"Verified payload {value} over the QEMU NE2000 link")
-                return
+            tx_text = txlog.read_text(errors="replace")
+            rx_text = rxlog.read_text(errors="replace")
+            if mils:
+                tx_lines = tx_text.splitlines()
+                rx_lines = rx_text.splitlines()
+                produced = {f"I produce integer {n}" for n in (101, 202, 303)}
+                expected = (
+                    "[TOPSECRET] I print first  integer 202",
+                    "[SECRET] I print second integer 101",
+                )
+                if (produced.issubset(tx_lines)
+                        and any(pair == expected for pair in zip(rx_lines, rx_lines[1:]))
+                        and "[UNCLASSIFIED] I print integer 303" in rx_lines):
+                    print("Verified MILS payloads on all three lanes over QEMU NE2000")
+                    return
+            else:
+                sent = set(re.findall(r"^Sen[dt] value ([1-9]\d*)$", tx_text, re.M))
+                received = set(re.findall(r"^Received? value ([1-9]\d*)$", rx_text, re.M))
+                if sent & received:
+                    value = min(map(int, sent & received))
+                    print(f"Verified payload {value} over the QEMU NE2000 link")
+                    return
             time.sleep(0.2)
         for log in (txlog, rxlog):
             print(f"--- {log.name} (tail) ---", file=sys.stderr)
             print(log.read_text(errors="replace")[-8000:], file=sys.stderr)
-        sys.exit("No matching nonzero payload reached the receiving partition")
+        sys.exit("Expected payloads did not reach the receiving partitions")
 
 
 if __name__ == "__main__":

@@ -406,7 +406,7 @@ if ramses_output != ''
 endif
 ocarina_output = get_option('ocarina_output')
 ocarina_example = get_option('ocarina_example')
-ocarina_distributed = ocarina_example in ['network', 'case-study-osadl11-distributed']
+ocarina_distributed = ocarina_example in ['network', 'case-study-osadl11-distributed', 'case-study-mils']
 ocarina_scenario = 'ocarina_' + ocarina_example.replace('-', '_')
 if ocarina_distributed
   ocarina_scenario += '_' + get_option('ocarina_node')

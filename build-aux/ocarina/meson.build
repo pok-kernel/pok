@@ -14,6 +14,19 @@ if ocarina_distributed
       node + '_partition_unclassified': [callback],
       node + '_netif': [],
     }
+  elif ocarina_example == 'case-study-mils'
+    role = get_option('ocarina_node')
+    node = role + '_processor'
+    partition_sources = sender ? {
+      'sender_partition_secret': ['usercode.c'],
+      'sender_partition_topsecret': ['usercode.c'],
+      'sender_partition_unclassified': ['usercode.c'],
+      'sender_netif': [],
+    } : {
+      'receiver_partition_topsecretandsecret': ['usercode.c'],
+      'receiver_partition_unclassified': ['usercode.c'],
+      'receiver_netif': [],
+    }
   else
     role = get_option('ocarina_node')
     node = role + '_cpu'
@@ -127,7 +140,24 @@ foreach name, sources : partition_sources
   if ocarina_example in ['esterel', 'lustre-academic'] and name == 'computer_partition'
     args += ['-DPOK_NEEDS_LIBC_STDIO=1']
   endif
-  lib = static_library(scenario + '-' + name + '-pok', libpok_c,
+  part_flags = smoke_flag
+  if ocarina_example == 'case-study-mils' and sender and not name.endswith('_netif')
+    # Distinct constant probes ensure a misrouted lane cannot pass.
+    probes = {'sender_partition_secret': 101, 'sender_partition_topsecret': 202,
+              'sender_partition_unclassified': 303}
+    part_flags = ['-DPOK_MILS_PROBE=' + probes[name].to_string()]
+  endif
+  part_lib = libpok_c
+  if ocarina_example == 'case-study-mils' and not name.endswith('_netif')
+    args += ['-DPOK_NEEDS_LIBC_STDIO=1']
+    protocols = meson.project_source_root() / 'libpok/protocols'
+    args += ['-I' + protocols / 'des', '-Wno-error=implicit-fallthrough']
+    part_lib += files(protocols / 'blowfish/blowfish.c', protocols / 'blowfish/bf_enc.c',
+      protocols / 'blowfish/bf_skey.c', protocols / 'des/des.c',
+      protocols / 'des/des_enc.c', protocols / 'des/set_key.c',
+      protocols / 'ceasar/ceasar.c')
+  endif
+  lib = static_library(scenario + '-' + name + '-pok', part_lib,
     include_directories: libpok_includes, c_args: args)
   generated = files(part / 'main.c', part / 'activity.c', part / 'subprograms.c', part / 'gtypes.c')
   if ocarina_example in ['middleware-blackboard', 'middleware-buffer', 'middleware-buffer-timed', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events']
@@ -179,7 +209,7 @@ foreach name, sources : partition_sources
   partitions += executable(scenario + '-' + name + '.elf', generated, user_sources,
     include_directories: libpok_includes,
     objects: partition_objects,
-    c_args: args + ['-I' + part, '-Wno-error'] + smoke_flag,
+    c_args: args + ['-I' + part, '-Wno-error'] + part_flags,
     link_with: lib,
     link_args: link_args + extra_link_args + ['-T', ld_dir / 'partition.lds'],
     link_depends: partition_lds)

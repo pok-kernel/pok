@@ -141,7 +141,7 @@ jobs:
       - run: build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-tests"
       - name: Test distributed Ocarina guests over NE2000
         run: |
-          for example in network case-study-osadl11-distributed; do
+          for example in network case-study-osadl11-distributed case-study-mils; do
             out="$RUNNER_TEMP/$example"
             mkdir -p "$out"
             build-aux/ocarina/generate-example "$example" "$out/gen"
@@ -151,7 +151,7 @@ jobs:
               meson compile -C "$out/$node"
             done
             python3 build-aux/ocarina/test-distributed.py "$(command -v qemu-system-i386)" \
-              "$out/sender/"*pok.elf "$out/receiver/"*pok.elf
+              "$out/sender/"*pok.elf "$out/receiver/"*pok.elf "$example"
           done
       - name: Test Ocarina Ada partition
         run: |

@@ -147,7 +147,7 @@ from its legacy Makefile, plus POK's AADL library and the pinned
 | ArduPilot, x86/QEMU | Ocarina + Meson pass for all four partitions. Receive ports have a nonzero refresh period, and callbacks skip empty, stale or incorrectly sized samples. | Verified replacement: GPS fix, throttle payload, yaw sample, and clean shutdown. |
 | FCC, two x86 nodes | Ocarina generates both nodes after aligning the inceptor position type with the AISLC input. | Not a Meson/QEMU replacement: the pilot processes contain no application threads, the pilot schedule specifies seven 500 ms slots in a 1000 ms frame, and the position schedule omits its network partition. The callbacks are stubs and do not produce a payload. No separate single-node model was found. |
 | Integrated, x86 and legacy PowerPC variant | AADL analysis rejects obsolete slot, memory-access and health-monitor properties. A disposable probe mapping slot properties and omitting unsupported annotations then hits `POK does not support a such scheduler in partitions`. | Blocked before generation; removing annotations is not a faithful replacement. The 100 ms major frame and six 20 ms slots also need reconciliation. |
-| MILS, two x86 nodes | Ocarina generates both `sender_processor` and `receiver_processor`, including network-interface partitions. No separate single-node model was found. Not built with the single-node adapter. | Pending separate multi-node work; no isolation or network behavior pass claimed. |
+| MILS, two x86 nodes | Ocarina + Meson build both nodes, retaining all partitions and their original windows. | Verified delivery of distinct integers on all three lanes in QEMU; no isolation claim. |
 | OSADL11, single-node x86/QEMU | Ocarina + Meson pass after supplying `Compute_Execution_Time` instead of `Recover_Execution_Time`. | Verified replacement: first queued payload and clean shutdown. The separate distributed model is outside this check. |
 | OSADL11, single-node PowerPC/PReP | Ocarina + Meson pass. | A 40p serial probe saw `Received value 1` and subsequent messages before timeout. No automated runtime or error recovery pass claimed. |
 | OSADL11, single-node SPARC/LEON3 | Generation passes; experimental Meson build fails with the same missing `IS_LOCK` as AeroTech09. | Blocked; not booted. |
@@ -163,8 +163,8 @@ Use the same Ocarina 2021.1 toolchain as the other generated examples, an
 x86 compiler and binutils with 32-bit ELF support, Meson, Ninja, Python with
 PyYAML, and QEMU with the `ne2k_pci` device and Unix `stream` backend.
 
-From the repository root, set `example=network` or
-`example=case-study-osadl11-distributed` and run:
+From the repository root, set `example` to `network`,
+`case-study-osadl11-distributed`, or `case-study-mils` and run:
 
 ```sh
 out=$(mktemp -d)
@@ -175,12 +175,17 @@ for node in sender receiver; do
   meson compile -C "$out/$node"
 done
 python3 build-aux/ocarina/test-distributed.py "$(command -v qemu-system-i386)" \
-  "$out/sender/"*pok.elf "$out/receiver/"*pok.elf
+  "$out/sender/"*pok.elf "$out/receiver/"*pok.elf "$example"
 ```
 
 The test boots both guest kernels, connects them over a private Unix socket,
 and checks that a nonzero integer logged by the sender arrives in the receiving
-application. No TAP device, root privileges, host IP configuration, or POK
+application. For MILS, the sender's test builds use distinct probes and the
+receiver must report 202 (TOPSECRET), 101 (SECRET), and 303 (UNCLASSIFIED).
+The test retains the legacy Blowfish, DES, and Caesar callbacks; it does not
+test confidentiality, partition isolation, or fault recovery. The periodic
+driver thread polls once per release rather than entering the legacy
+non-returning polling loop. No TAP device, root privileges, host IP configuration, or POK
 Makefiles are used. The runtime uses the existing broadcast fallback on this
 isolated link. This is a delivery check, not a verification of traffic isolation
 or the legacy case study's fault-recovery scenarios. The standalone

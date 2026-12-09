@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  case-study-aerotech09|case-study-osadl11|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -13,7 +13,7 @@ mkdir "$output"
 cd "$output"
 properties=()
 case "$example" in
-  data-arrays2|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling)
+  case-study-aerotech09|data-arrays2|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling)
     properties+=("$(ocarina-config --prefix)/share/ocarina/AADLv2/arinc653.aadl")
     ;;
 esac
@@ -28,7 +28,16 @@ if [[ $example == arinc653-queueing ]]; then
   sed -E '/^[[:space:]]*ARINC653::Memory_Kind =>/d; s/\{ARINC653::Memory_Kind => \(Memory_Code\);\};/;/' "$model" > model.aadl
   model="$output/model.aadl"
 fi
-ocarina -aadlv2 -f -g pok_c "$model" "$src/misc/aadl-library.aadl" "${properties[@]}"
+models=("$model")
+if [[ $example == case-study-aerotech09 ]]; then
+  # The pinned property set renamed the two slot properties.
+  sed -e 's/ARINC653::Partition_Slots/POK::Slots/' \
+      -e 's/ARINC653::Slots_Allocation/POK::Slots_Allocation/' "$model" > model.aadl
+  models=("$output/model.aadl")
+elif [[ $example == case-study-osadl11 ]]; then
+  models+=("$src/examples/$example/software.aadl")
+fi
+ocarina -aadlv2 -f -g pok_c "${models[@]}" "$src/misc/aadl-library.aadl" "${properties[@]}"
 test -s generated-code/cpu/kernel/deployment.h
 
 # The pinned backend emits these values in milliseconds; the kernel uses ns.
@@ -132,4 +141,49 @@ static volatile int smoke_timeout_seen;
 """ + text)
 PYTHON
   fi
+fi
+
+if [[ $example == case-study-aerotech09 || $example == case-study-osadl11 ]]; then
+  receivers=(receiver)
+  if [[ $example == case-study-aerotech09 ]]; then receivers=(pr1 pr2); fi
+  python3 - "${receivers[@]}" <<'PYTHON'
+import re
+import sys
+from pathlib import Path
+
+cpu = Path("generated-code/cpu")
+for receiver in sys.argv[1:]:
+    path = cpu / receiver / "activity.c"
+    text = path.read_text()
+    old = "    ASSERT_RET_WITH_EXCEPTION(ret, POK_ERRNO_EMPTY);"
+    if text.count(old) != 1:
+        sys.exit(f"Unexpected Ocarina receiver: {path}")
+    match = re.search(r"pok_port_sampling_read \(\w+, &\((\w+_dvalue)\), &\((\w+_length)\), &\((\w+_valid)\)\)", text)
+    skip = "ret == POK_ERRNO_EMPTY"
+    if not match:
+        skip += " || ret == POK_ERRNO_TIMEOUT"
+    new = f"""    if ({skip}) {{
+      pok_thread_period ();
+      continue;
+    }}
+    ASSERT_RET(ret);"""
+    if match:
+        value, length, valid = match.groups()
+        new += f"""
+    if (!{valid} || {length} != sizeof({value})) {{
+      pok_thread_period ();
+      continue;
+    }}"""
+    path.write_text(text.replace(old, new))
+
+path = cpu / "kernel/deployment.c"
+text = path.read_text()
+match = re.search(r'^char\* pok_ports_names\[POK_CONFIG_NB_PORTS\] = \{([^\n]+)\};$', text, re.M)
+if not match:
+    sys.exit("Unexpected Ocarina port name table")
+names = re.findall(r'"([a-zA-Z0-9_]+)"', match[1])
+if not names:
+    sys.exit("Empty Ocarina port name table")
+path.write_text(text + f"\nuint32_t pok_ports_names_max_len = {max(map(len, names))};\n")
+PYTHON
 fi

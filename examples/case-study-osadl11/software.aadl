@@ -47,7 +47,7 @@ features
    datain : in event data port integer;
 properties
    Dispatch_Protocol       => Periodic;
-   Recover_Execution_Time  => 10 ms .. 20 ms;
+   Compute_Execution_Time  => 10 ms .. 20 ms;
    Period                  => 500 Ms;
 end recv_thr;
 
@@ -57,7 +57,7 @@ features
 properties
    Dispatch_Protocol       => Periodic;
    Period                  => 1000 Ms;
-   Recover_Execution_Time  => 10 ms .. 20 ms;
+   Compute_Execution_Time  => 10 ms .. 20 ms;
 end send_thr;
 
 thread implementation send_thr.i

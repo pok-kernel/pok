@@ -158,7 +158,7 @@ end receive_order.i;
 process partition2_process
 features
    orderout : out event data port integer;
-	temperaturein : in data port integer;
+	temperaturein : in data port integer {POK::Refresh_Time => 2000 ms;};
 end partition2_process;
 
 process partition1_process

@@ -408,8 +408,8 @@ ocarina_output = get_option('ocarina_output')
 ocarina_example = get_option('ocarina_example')
 ocarina_scenario = 'ocarina_' + ocarina_example.replace('-', '_')
 if ocarina_output != ''
-  if (ocarina_example == 'data-arrays2' and not ppc) or (ocarina_example != 'data-arrays2' and cross_arch)
-    error('data-arrays2 requires PowerPC/PReP; other Ocarina examples require x86')
+  if sparc or (ocarina_example == 'data-arrays2' and not ppc) or (ppc and ocarina_example not in ['data-arrays2', 'case-study-aerotech09', 'case-study-osadl11'])
+    error('Unsupported architecture for Ocarina example ' + ocarina_example)
   endif
   scenarios += [ocarina_scenario]
 endif

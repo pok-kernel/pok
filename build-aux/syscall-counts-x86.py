@@ -10,7 +10,7 @@
 #
 #                                      Copyright (c) 2026 POK team
 
-"""Count ring-3 POK syscall entries in the x86 hello/shutdown fixture."""
+"""Count x86 hello/shutdown syscall entries and optionally hardware interrupts."""
 
 import argparse
 from collections import Counter
@@ -29,15 +29,33 @@ SYSCALL = re.compile(
 )
 
 
+# QEMU emits this standalone line when servicing a hardware interrupt.
+# Do not count the subsequent v= register dump as a second event.
+HARDWARE_INTERRUPT = re.compile(rb'^Servicing hardware INT=0x([0-9a-f]{2})\s*$')
+POK_TIMER_VECTOR = 0x20
+
+
+def write_report(path, headings, counts):
+    with path.open('w', newline='') as report:
+        writer = csv.writer(report)
+        writer.writerow(headings)
+        writer.writerows(sorted(counts.items()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('build', type=Path, help='Meson build with hello_world_shutdown_qemu')
     parser.add_argument('report', type=Path)
+    parser.add_argument('--hardware-report', type=Path,
+                        help='also write hardware-interrupt deliveries by vector')
     args = parser.parse_args()
+    if args.hardware_report and args.hardware_report.resolve() == args.report.resolve():
+        parser.error('syscall and hardware-interrupt reports must be different files')
     image = args.build / 'hello_world_shutdown_qemu-pok.elf'
     if not image.is_file():
         parser.error(f'fixture image not found: {image}')
     counts = Counter()
+    hardware_counts = Counter()
     with tempfile.TemporaryDirectory() as work:
         serial = Path(work) / 'serial.log'
         interrupts = Path(work) / 'interrupts.log'
@@ -61,14 +79,19 @@ def main():
                 match = SYSCALL.match(line)
                 if match:
                     counts[int(match[1], 16)] += 1
+                elif args.hardware_report:
+                    match = HARDWARE_INTERRUPT.match(line)
+                    if match:
+                        hardware_counts[int(match[1], 16)] += 1
         # Both entries must be visible for this fixture. In particular, a
         # reset that exits under -no-reboot is not sufficient.
         if not counts[10] or not counts[707]:
             parser.error('missing console-write or shutdown syscall in QEMU interrupt log')
-    with args.report.open('w', newline='') as report:
-        writer = csv.writer(report)
-        writer.writerow(['syscall_id', 'entries'])
-        writer.writerows(sorted(counts.items()))
+        if args.hardware_report and not hardware_counts[POK_TIMER_VECTOR]:
+            parser.error('missing POK timer delivery (vector 0x20) in QEMU interrupt log')
+    write_report(args.report, ['syscall_id', 'entries'], counts)
+    if args.hardware_report:
+        write_report(args.hardware_report, ['interrupt_vector', 'deliveries'], hardware_counts)
 
 
 if __name__ == '__main__':

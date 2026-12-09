@@ -8,7 +8,13 @@ if ocarina_example == 'data-arrays'
   partition_sources = {'pr2': ['receive.c'], 'pr1': ['send.c']}
   smoke_flag = '-DPOK_DATA_ARRAYS_SMOKE_TEST=1'
   receiver_filter = ['Received value: ']
-  extra_kernel += files('data-arrays-ports.c')
+  extra_kernel += files('queueing-ports.c')
+elif ocarina_example == 'exceptions-handled'
+  # As in data-arrays, the generator assigns partition 0 to pr2.
+  partition_sources = {'pr2': ['receive.c'], 'pr1': ['send.c']}
+  smoke_flag = '-DPOK_EXCEPTIONS_SMOKE_TEST=1'
+  receiver_filter = ['[smoke] ']
+  extra_kernel += files('queueing-ports.c')
 else
   partition_sources = {'part1': ['hello1.c', 'threadstart.c'], 'part2': ['hello2.c']}
   smoke_flag = '-DPOK_PARTITIONS_THREADS_SMOKE_TEST=1'
@@ -24,11 +30,15 @@ foreach name, sources : partition_sources
   foreach source : sources
     user_sources += files(example / source)
   endforeach
+  extra_link_args = []
+  if ocarina_example == 'exceptions-handled' and name == 'pr2'
+    extra_link_args = ['-Wl,--wrap=main']
+  endif
   partitions += executable(scenario + '-' + name + '.elf', generated, user_sources,
     include_directories: libpok_includes,
     c_args: args + ['-I' + part, smoke_flag, '-Wno-error'],
     link_with: lib,
-    link_args: link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')],
+    link_args: link_args + extra_link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')],
     link_depends: partition_lds)
 endforeach
 

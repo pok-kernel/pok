@@ -95,3 +95,8 @@ jobs:
           build-aux/ocarina/generate-example partitions-threads "$RUNNER_TEMP/ocarina-threads"
           meson setup build-ocarina-threads -Dpok_tests= -Docarina_example=partitions-threads -Docarina_output="$RUNNER_TEMP/ocarina-threads"
           meson test -C build-ocarina-threads --print-errorlogs ocarina_partitions_threads
+      - run: |
+          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
+          build-aux/ocarina/generate-example exceptions-handled "$RUNNER_TEMP/ocarina-exceptions"
+          meson setup build-ocarina-exceptions -Dpok_tests= -Docarina_example=exceptions-handled -Docarina_output="$RUNNER_TEMP/ocarina-exceptions"
+          meson test -C build-ocarina-exceptions --print-errorlogs ocarina_exceptions_handled

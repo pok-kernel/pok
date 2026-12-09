@@ -7,7 +7,8 @@ out=$(realpath -m "${1:?usage: test-examples NEW_OUTPUT_DIRECTORY [EXAMPLE ...]}
 shift
 if (( $# == 0 )); then
   set -- case-study-aerotech09 case-study-osadl11 data-arrays partitions-threads exceptions-handled \
-     arinc653-buffer arinc653-blackboard arinc653-events arinc653-queueing arinc653-sampling debugging libmath middleware-buffer-timed middleware-buffer middleware-queueing
+    arinc653-buffer arinc653-blackboard arinc653-events arinc653-queueing arinc653-sampling debugging libmath middleware-buffer-timed middleware-buffer middleware-queueing \
+    heterogeneous-partitions heterogeneous-partitions-second esterel lustre-academic simulink
 fi
 
 mkdir "$out"

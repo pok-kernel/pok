@@ -13,6 +13,16 @@
  */
 
 #include <libc/stdio.h>
+#ifdef POK_LANGUAGE_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
 #include <types.h>
 
-void add_waves(int i, int j) { printf("I receive %d and %d\n", i, j); }
+void add_waves(int i, int j) {
+  printf("I receive %d and %d\n", i, j);
+#ifdef POK_LANGUAGE_SMOKE_TEST
+  static unsigned int received;
+  if (++received == 3)
+    pok_shutdown();
+#endif
+}

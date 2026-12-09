@@ -11,11 +11,13 @@
 --                                      Copyright (c) 2007-2025 POK team
 
 package body Compute is
+   use type Interfaces.C.char_array;
+
    procedure Printf (String : in Interfaces.C.char_array);
    pragma Import (C, Printf, "printf");
 
    procedure Compute is
    begin
-      Printf ("beep ");
+      Printf ("beep" & Interfaces.C.char'Val (10) & Interfaces.C.nul);
    end Compute;
 end Compute;

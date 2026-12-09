@@ -32,6 +32,33 @@ elif ocarina_example == 'case-study-osadl11'
   partition_sources = {'sender': ['send.c'], 'receiver': ['receive.c']}
   smoke_flag = cross_arch ? [] : ['-DPOK_CASE_STUDY_SMOKE_TEST=1']
   receiver_filter = ['Received value ']
+elif ocarina_example == 'ada-runtime'
+  partition_sources = {'pr1': ['smoke.c']}
+  smoke_flag = []
+  receiver_filter = ['beep']
+elif ocarina_example in ['heterogeneous-partitions', 'heterogeneous-partitions-second']
+  example = meson.project_source_root() / 'examples/heterogeneous-partitions'
+  if ocarina_example == 'heterogeneous-partitions'
+    cpu = ocarina_output / 'generated-code/intel'
+    partition_sources = {'part21': ['hello1.c'], 'part22': ['hello2.c']}
+  else
+    cpu = ocarina_output / 'generated-code/powerpc'
+    partition_sources = {'part11': ['hello1.c'], 'part12': ['hello2.c']}
+  endif
+  smoke_flag = ['-DPOK_HETEROGENEOUS_SMOKE_TEST=1']
+  receiver_filter = ['P']
+elif ocarina_example in ['esterel', 'lustre-academic', 'simulink']
+  if ocarina_example == 'simulink'
+    partition_sources = {'pr2': ['add_waves.c'], 'pr1': ['handle_wave1.c', 'handle_wave2.c']}
+  else
+    cpu = ocarina_output / 'generated-code/pok_runtime'
+    algorithm = ocarina_example == 'esterel' ? 'esterel-code/test2.c' : 'lustre-code/inc.c'
+    partition_sources = {'producer_partition': ['send.c'],
+                         'computer_partition': [algorithm],
+                         'printer_partition': ['receive.c']}
+  endif
+  smoke_flag = ['-DPOK_LANGUAGE_SMOKE_TEST=1']
+  receiver_filter = ['I receive ']
 elif ocarina_example == 'libmath'
   partition_sources = {'pr1': ['applicationcode.c']}
   smoke_flag = ['-DPOK_LIBMATH_SMOKE_TEST=1']
@@ -84,22 +111,42 @@ foreach name, sources : partition_sources
   if not cross_arch
     args += ['-DPOK_NEEDS_SHUTDOWN=1']
   endif
+  # The generated activity uses libpok assertions even in the middle partition.
+  if ocarina_example in ['esterel', 'lustre-academic'] and name == 'computer_partition'
+    args += ['-DPOK_NEEDS_LIBC_STDIO=1']
+  endif
   lib = static_library(scenario + '-' + name + '-pok', libpok_c,
     include_directories: libpok_includes, c_args: args)
   generated = files(part / 'main.c', part / 'activity.c', part / 'subprograms.c', part / 'gtypes.c')
   if ocarina_example in ['middleware-buffer', 'middleware-buffer-timed', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events']
     generated += files(part / 'deployment.c')
   endif
+  if ocarina_example == 'esterel'
+    args += ['-I' + example / 'esterel-code']
+  elif ocarina_example == 'lustre-academic'
+    args += ['-I' + example / 'lustre-code']
+  endif
   user_sources = []
   foreach source : sources
     user_sources += files(example / source)
   endforeach
   extra_link_args = []
-  if ocarina_example == 'exceptions-handled' and name == 'pr2'
+  partition_objects = []
+  if ocarina_example == 'ada-runtime'
+    gnatmake = find_program('i686-linux-gnu-gnatmake-15', 'gnatmake')
+    partition_objects += [custom_target('ada-compute',
+      input: files(example / 'compute.adb'),
+      depend_files: files(example / 'compute.ads'),
+      output: ['compute.o', 'compute.ali'],
+      command: [gnatmake, '-c', '-m32', '-O1', '-fno-pie',
+                '-fno-stack-protector', '-D', '@OUTDIR@', '@INPUT@'])[0]]
+    extra_link_args = ['-Wl,--wrap=compute']
+  elif ocarina_example == 'exceptions-handled' and name == 'pr2'
     extra_link_args = ['-Wl,--wrap=main']
   endif
   partitions += executable(scenario + '-' + name + '.elf', generated, user_sources,
     include_directories: libpok_includes,
+    objects: partition_objects,
     c_args: args + ['-I' + part, '-Wno-error'] + smoke_flag,
     link_with: lib,
     link_args: link_args + extra_link_args + ['-T', ld_dir / 'partition.lds'],

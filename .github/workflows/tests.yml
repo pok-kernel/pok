@@ -102,6 +102,11 @@ jobs:
             python3 build-aux/ocarina/test-distributed.py "$(command -v qemu-system-i386)" \
               "$out/sender/"*pok.elf "$out/receiver/"*pok.elf
           done
+      - name: Test Ocarina Ada partition
+        run: |
+          sudo apt-get -y install gnat-15-i686-linux-gnu
+          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
+          build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-ada" ada-runtime
       - name: Test Ocarina data-arrays2 on PowerPC PReP
         run: |
           sudo apt-get -y install gcc-15-powerpc-linux-gnu qemu-system-ppc

@@ -15,10 +15,19 @@
 #include <libc/stdio.h>
 #include <types.h>
 
+#ifndef POK_LANGUAGE_SMOKE_TEST
 int toto = 0;
+#endif
 
 void user_send(int *t) {
+#ifdef POK_LANGUAGE_SMOKE_TEST
+  // Use a steady input so host timing cannot change the expected result
+  // if a producer release is skipped at a partition boundary.
+  *t = 2;
+  printf("I send value %d\n", *t);
+#else
   *t = toto;
   printf("I send value %d\n", toto);
   toto++;
+#endif
 }

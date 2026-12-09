@@ -9,10 +9,13 @@ if ocarina_example == 'data-arrays'
   smoke_flag = ['-DPOK_DATA_ARRAYS_SMOKE_TEST=1']
   receiver_filter = ['Received value: ']
   extra_kernel += files('queueing-ports.c')
-elif ocarina_example == 'exceptions-handled'
+elif ocarina_example in ['exceptions-handled', 'arinc653-queueing']
   # As in data-arrays, the generator assigns partition 0 to pr2.
   partition_sources = {'pr2': ['receive.c'], 'pr1': ['send.c']}
   smoke_flag = ['-DPOK_EXCEPTIONS_SMOKE_TEST=1']
+  if ocarina_example == 'arinc653-queueing'
+    smoke_flag = ['-DPOK_QUEUEING_SMOKE_TEST=1']
+  endif
   receiver_filter = ['[smoke] ']
   extra_kernel += files('queueing-ports.c')
 elif ocarina_example == 'arinc653-events'

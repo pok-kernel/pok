@@ -20,5 +20,7 @@ int toto = 3;
 void user_send(int *t) {
   *t = toto;
   printf("I send value %d\n", toto);
+#ifndef POK_SAMPLING_SMOKE_TEST
   toto++;
+#endif
 }

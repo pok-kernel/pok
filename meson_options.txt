@@ -14,3 +14,7 @@ option('ocarina_output', type: 'string',
 
 option('ocarina_example', type: 'combo', choices: ['data-arrays', 'partitions-threads', 'exceptions-handled', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'arinc653-queueing', 'arinc653-sampling'],
   description: 'Example corresponding to ocarina_output')
+option('spar_output', type: 'string',
+  description: 'Optional directory produced by the experimental Spar data-arrays backend')
+option('spar_example', type: 'combo', choices: ['data-arrays', 'arinc653-queueing', 'arinc653-sampling', 'ramses-queueing', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'partitions-threads', 'exceptions-handled'],
+  description: 'Example corresponding to spar_output')

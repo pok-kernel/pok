@@ -1,0 +1,8 @@
+[package]
+name = "pok-aadl"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+spar-hir = { git = "https://github.com/pulseengine/spar.git", rev = "f15b82b469698727d96e58dc74a3927af38b52a7" }

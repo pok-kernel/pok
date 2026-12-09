@@ -205,9 +205,38 @@ down after the expected amount of work.
 | `heterogeneous-partitions` | `intel` deployment, partitions `part21` and `part22`; both tasks in each partition run under the modeled RMS/RR schedulers. | The model binds both processor instances to `x86_qemu`; this is not a PowerPC boot. |
 | `heterogeneous-partitions-second` | The same model's `powerpc`-named deployment, partitions `part11` and `part12`; both tasks in each partition run. | Despite its instance name it also declares x86. No inter-processor connection is modeled. |
 | `esterel` | Compile the checked-in `esterel-code/test2.c`; producer → divider → printer delivers 4, 4, 4 from input 8. | The file identifies eicfastc v7_51i24; no Esterel source is retained here, so source regeneration is not verified. |
-| `lustre-academic` | Compile the checked-in `lustre-code/inc.c`; producer → accumulator → printer delivers 0, 2, 4 from input 2. | `test.lus` and `inc.ec` are retained, but the historical Lustre/ec2c regeneration path (generated C identifies ec2c 0.5) is not verified. The standalone host loop and checked-in binary are not build inputs. |
+| `lustre-academic` | Compile the checked-in `lustre-code/inc.c`; producer → accumulator → printer delivers 0, 2, 4 from input 2. | The maintained Verimag Lustre V4 distribution can regenerate compatible C for this fixture (see below). The original ec2c 0.5 output has not been reproduced. The standalone host loop and checked-in binary are not build inputs. |
 | `simulink` | Compile the model's three checked-in C callbacks; the receiving partition prints pairs (10, 20), (11, 21), (12, 22). | This verifies the C integration, not Simulink code generation: the tree has no Simulink model or generated Simulink component for this example. |
 | `ada-runtime` | Compile the retained Ada callback and GNAT's `Interfaces.C` runtime unit as i386 objects. The smoke wrapper requires an Ada probe to return the runtime's scalar conversion of a newline before it runs the unchanged callback and prints `beep`. | This links only the freestanding runtime code used here, not a full Ada runtime. |
+
+To check Lustre regeneration, use a disposable source worktree and put
+the [Verimag Lustre V4 Linux x86-64 distribution](https://www-verimag.imag.fr/DIST-TOOLS/SYNCHRONE/lustre-v4/distrib/index.html)
+on `PATH` together with the pinned Ocarina. Versions verified: Linux64
+`XX-v1.0.10` (Pollux 2.52, ec2c 0.68). Its Ubuntu-built binaries require a
+compatible glibc runtime. From the disposable worktree root:
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  sources=$PWD/examples/lustre-academic/lustre-code
+  cp "$sources/test.lus" "$work/"
+  cd "$work"
+  lus2ec test.lus inc
+  ec2c inc.ec
+  # Use freestanding POK libc headers instead of host headers.
+  sed -e 's@^#include <stdlib.h>@#include <libc/stdlib.h>@' \
+      -e 's@^#include <string.h>@#include <libc/string.h>@' inc.c > "$sources/inc.c"
+  cp inc.h "$sources/inc.h"
+)
+build-aux/ocarina/test-examples "$PWD/lustre-regeneration-test" lustre-academic
+```
+
+The generated expanded code matches the retained `inc.ec` apart from the
+final period after `tel`. The current compiler emits different C from ec2c
+0.5; the test verifies the same cross-partition output (0, 2, 4), not
+byte-identical regeneration or equivalence for all input sequences. The
+default Meson test still builds the checked-in C and does not need Lustre.
 
 Ada is opt-in so the default C-only suite does not require GNAT. On Ubuntu 26.04, install `gnat-15-i686-linux-gnu` for the i386 target:
 

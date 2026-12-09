@@ -38,6 +38,7 @@ jobs:
       - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86
       - run: meson setup build
       - run: meson test -C build --print-errorlogs
+      - run: python3 build-aux/profile-x86.py build/hello_world_shutdown_qemu-pok.elf build/kernel-profile.csv
 
   ramses-queueing:
     name: RAMSES queuing smoke test

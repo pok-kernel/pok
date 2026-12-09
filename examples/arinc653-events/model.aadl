@@ -27,6 +27,7 @@ end myint;
 virtual processor partition
 properties
    POK::Additional_Features => (console, libc_stdio);
+   POK::Scheduler => RR;
 end partition;
 
 virtual processor implementation partition.impl
@@ -42,6 +43,9 @@ properties
    POK::Architecture => x86;
    POK::BSP => x86_qemu;
    ARINC653::Module_Major_Frame => 500 ms;
+   POK::Scheduler => Static;
+   POK::Slots => (500ms);
+   POK::Slots_Allocation => (reference(part1));
    ARINC653::Module_Schedule => (
        	[Partition => reference(part1); Duration => 500ms; Periodic_Processing_Start => true;]
    );
@@ -67,7 +71,7 @@ end mythread1;
 
 thread mythread2
 features
-   input : in event port {Input_Time=>([Time => Start; Offset => 0 ns .. 0 ns;]);};
+   input : in event port {Compute_Entrypoint => classifier (arinc653_testevents::spg_receive_event); Input_Time=>([Time => Start; Offset => 0 ns .. 0 ns;]);};
 properties
    Priority => 1;
    Compute_Entrypoint => classifier (arinc653_testevents::spg_receive_event);
@@ -103,6 +107,7 @@ end spg_send_event;
 memory partitionmemory
 properties
    Memory_Size => 300000 Bytes;
+   Byte_Count => 300000;
 end partitionmemory;
 
 memory mainmemory

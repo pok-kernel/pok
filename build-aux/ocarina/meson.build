@@ -6,22 +6,26 @@ extra_kernel = []
 if ocarina_example == 'data-arrays'
   # The generated deployment schedules and routes pr2 before pr1.
   partition_sources = {'pr2': ['receive.c'], 'pr1': ['send.c']}
-  smoke_flag = '-DPOK_DATA_ARRAYS_SMOKE_TEST=1'
+  smoke_flag = ['-DPOK_DATA_ARRAYS_SMOKE_TEST=1']
   receiver_filter = ['Received value: ']
   extra_kernel += files('queueing-ports.c')
 elif ocarina_example == 'exceptions-handled'
   # As in data-arrays, the generator assigns partition 0 to pr2.
   partition_sources = {'pr2': ['receive.c'], 'pr1': ['send.c']}
-  smoke_flag = '-DPOK_EXCEPTIONS_SMOKE_TEST=1'
+  smoke_flag = ['-DPOK_EXCEPTIONS_SMOKE_TEST=1']
   receiver_filter = ['[smoke] ']
   extra_kernel += files('queueing-ports.c')
+elif ocarina_example == 'arinc653-events'
+  partition_sources = {'part1': ['ocarina/callbacks.c']}
+  smoke_flag = []
+  receiver_filter = ['[smoke] ']
 elif ocarina_example in ['arinc653-buffer', 'arinc653-blackboard']
   partition_sources = {'part1': ['send.c', 'receive.c']}
-  smoke_flag = '-DPOK_LOCAL_IPC_SMOKE_TEST=1'
+  smoke_flag = ['-DPOK_LOCAL_IPC_SMOKE_TEST=1']
   receiver_filter = ['[smoke] ']
 else
   partition_sources = {'part1': ['hello1.c', 'threadstart.c'], 'part2': ['hello2.c']}
-  smoke_flag = '-DPOK_PARTITIONS_THREADS_SMOKE_TEST=1'
+  smoke_flag = ['-DPOK_PARTITIONS_THREADS_SMOKE_TEST=1']
   receiver_filter = ['[smoke] ']
 endif
 foreach name, sources : partition_sources
@@ -30,7 +34,7 @@ foreach name, sources : partition_sources
   lib = static_library(scenario + '-' + name + '-pok', libpok_c,
     include_directories: libpok_includes, c_args: args)
   generated = files(part / 'main.c', part / 'activity.c', part / 'subprograms.c', part / 'gtypes.c')
-  if ocarina_example in ['arinc653-buffer', 'arinc653-blackboard']
+  if ocarina_example in ['arinc653-buffer', 'arinc653-blackboard', 'arinc653-events']
     generated += files(part / 'deployment.c')
   endif
   user_sources = []
@@ -43,7 +47,7 @@ foreach name, sources : partition_sources
   endif
   partitions += executable(scenario + '-' + name + '.elf', generated, user_sources,
     include_directories: libpok_includes,
-    c_args: args + ['-I' + part, smoke_flag, '-Wno-error'],
+    c_args: args + ['-I' + part, '-Wno-error'] + smoke_flag,
     link_with: lib,
     link_args: link_args + extra_link_args + ['-T', (meson.project_source_root() / 'misc/ldscripts/x86/x86-qemu/partition.lds')],
     link_depends: partition_lds)

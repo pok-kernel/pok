@@ -77,6 +77,15 @@ of 256 without another display, then deliver 257 and 258 before QEMU
 shuts down. The payloads also check that the callbacks use the model's
 integer width. This does not cover the separate `local_impl` demo.
 
+## Middleware sampling
+
+```sh
+build-aux/ocarina/test-examples "$PWD/ocarina-sampling" middleware-sampling
+```
+
+The smoke test checks delivery of value 3 and clean shutdown, not sample
+expiry or replacement.
+
 ## Integrated case studies (#164)
 
 Run the retained single-node smoke tests:

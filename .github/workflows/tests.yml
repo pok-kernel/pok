@@ -87,6 +87,12 @@ jobs:
       - run: |
           export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
           build-aux/ocarina/generate-data-arrays "$RUNNER_TEMP/ocarina-data-arrays"
+          # This runtime test must exercise the missing CPU count and affinity defaults.
+          deployment="$RUNNER_TEMP/ocarina-data-arrays/generated-code/cpu/kernel/deployment.h"
+          if grep -Eq '^#define POK_CONFIG_(NB_PROCESSORS|PROCESSOR_AFFINITY)[[:space:]]' "$deployment"; then
+            echo "Expected Ocarina to omit CPU count and affinity" >&2
+            exit 1
+          fi
       - run: meson setup build-ocarina -Dpok_tests= -Docarina_output="$RUNNER_TEMP/ocarina-data-arrays"
       - run: meson test -C build-ocarina --print-errorlogs ocarina_data_arrays
       - run: |

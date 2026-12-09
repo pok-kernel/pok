@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Generate the deployment without configuring or invoking Make.
+set -euo pipefail
+
+src=$(cd "$(dirname "$0")/../.." && pwd)
+output=$(realpath -m "${1:?usage: generate-data-arrays NEW_OUTPUT_DIRECTORY}")
+mkdir "$output"
+cd "$output"
+ocarina -aadlv2 -f -g pok_c "$src/examples/data-arrays/model.aadl" "$src/misc/aadl-library.aadl"
+test -s generated-code/cpu/kernel/deployment.h
+
+# The pinned backend emits these values in milliseconds; the kernel uses ns.
+python3 - generated-code/cpu/kernel/deployment.h <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+for name, pattern in (
+    ("SLOTS", r"\{\d+(?:,\s*\d+)*\}"),
+    ("MAJOR_FRAME", r"\d+"),
+):
+    text, count = re.subn(
+        rf"^(#define POK_CONFIG_SCHEDULING_{name} )({pattern})$",
+        lambda m: m[1] + re.sub(r"\d+", lambda n: str(int(n[0]) * 1_000_000), m[2]),
+        text,
+        flags=re.MULTILINE,
+    )
+    if count != 1:
+        sys.exit(f"Unexpected Ocarina schedule: {name}")
+path.write_text(text)
+PY

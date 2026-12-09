@@ -27,6 +27,7 @@ void user_send(arraytest__buffer *t) {
   memcpy(toto, MYSTRING, 7);
   toto[7] = bla;
   toto[8] = '\0';
+  toto[9] = '\0';
 
   bla++;
 

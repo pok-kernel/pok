@@ -41,6 +41,19 @@ meson test -C build-ocarina-threads --print-errorlogs ocarina_partitions_threads
 The smoke test checks the generated thread-start callback, execution in
 both partitions, and allocation, writes and frees in the second partition.
 
+### ARINC 653 threads (C model)
+
+```sh
+build-aux/ocarina/test-examples "$PWD/ocarina-arinc-threads" arinc653-threads
+```
+
+The x86/QEMU test checks that partition 1's initialization callback runs
+once, before the first of two alternating periodic activations of each
+partition, then requires a clean shutdown. Generation adapts a copy of
+the original model to Ocarina 2021.1, preserving its 500 ms partition slots
+and 1 s major frame. The old health-monitor and memory-access annotations
+are not exercised, and the separate `sample-ada` variant is unchanged.
+
 ## Exception recovery
 
 ```sh

@@ -105,6 +105,10 @@ elif ocarina_example in ['middleware-blackboard', 'middleware-buffer', 'middlewa
   partition_sources = {'part1': ['send.c', 'receive.c']}
   smoke_flag = ['-DPOK_LOCAL_IPC_SMOKE_TEST=1']
   receiver_filter = ['[smoke] ']
+elif ocarina_example == 'arinc653-threads'
+  partition_sources = {'part1': ['hello1.c', 'threadstart.c'], 'part2': ['hello2.c']}
+  smoke_flag = ['-DPOK_ARINC653_THREADS_SMOKE_TEST=1']
+  receiver_filter = ['[smoke] ']
 else
   partition_sources = {'part1': ['hello1.c', 'threadstart.c'], 'part2': ['hello2.c']}
   smoke_flag = ['-DPOK_PARTITIONS_THREADS_SMOKE_TEST=1']

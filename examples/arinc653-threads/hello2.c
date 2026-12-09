@@ -14,4 +14,18 @@
 
 #include <libc/stdio.h>
 
-void user_hello_part2() { printf("Hello from part2\n"); }
+#ifdef POK_ARINC653_THREADS_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
+
+void user_hello_part2(void) {
+#ifdef POK_ARINC653_THREADS_SMOKE_TEST
+  static unsigned int activations;
+  printf("[smoke] part2 periodic activation %u\n", ++activations);
+  if (activations == 2) {
+    pok_shutdown();
+  }
+#else
+  printf("Hello from part2\n");
+#endif
+}

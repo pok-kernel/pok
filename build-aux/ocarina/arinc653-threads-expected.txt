@@ -1,0 +1,5 @@
+[smoke] part1 initialized
+[smoke] part1 periodic activation 1
+[smoke] part2 periodic activation 1
+[smoke] part1 periodic activation 2
+[smoke] part2 periodic activation 2

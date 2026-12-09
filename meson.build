@@ -531,7 +531,7 @@ foreach scenario : scenarios + example_directories.keys()
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = scenario in [
     'spar_data_arrays', 'smp_events', 'ocarina_middleware_queueing_timed',
-    'ocarina_simulink',
+    'ocarina_simulink', 'ocarina_arinc653_threads',
   ]
   if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +

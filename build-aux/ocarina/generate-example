@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  network|case-study-osadl11-distributed|case-study-ardupilot|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-sampling|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  network|case-study-osadl11-distributed|case-study-ardupilot|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-sampling|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-threads|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -13,7 +13,7 @@ mkdir "$output"
 cd "$output"
 properties=()
 case "$example" in
-  case-study-aerotech09|data-arrays2|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling)
+  case-study-aerotech09|arinc653-threads|data-arrays2|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling)
     properties+=("$(ocarina-config --prefix)/share/ocarina/AADLv2/arinc653.aadl")
     ;;
 esac
@@ -27,6 +27,18 @@ fi
 if [[ $example == arinc653-queueing ]]; then
   # This property belongs to the RAMSES variant, not Ocarina 2021.1.
   sed -E '/^[[:space:]]*ARINC653::Memory_Kind =>/d; s/\{ARINC653::Memory_Kind => \(Memory_Code\);\};/;/' "$model" > model.aadl
+  model="$output/model.aadl"
+fi
+if [[ $example == arinc653-threads ]]; then
+  # The legacy error-table and access properties are not in Ocarina 2021.1.
+  sed -E -e '/^[[:space:]]*ARINC653::HM_/d' \
+      -e '/^[[:space:]]*ARINC653::Access_Type => read;$/d' \
+      -e 's/ARINC653::Access_Type => (read|write);};/};/' \
+      -e '/^virtual processor partition$/,/^end partition;$/ s/^properties$/properties\n   POK::Scheduler => RR;/' \
+      -e '/^processor implementation ppc.impl$/,/^end ppc.impl;$/ s/^properties$/properties\n   POK::Scheduler => static;/' \
+      -e 's/ARINC653::Module_Major_Frame/POK::Major_Frame/' \
+      -e 's/ARINC653::Partition_Slots/POK::Slots/' \
+      -e 's/ARINC653::Slots_Allocation/POK::Slots_Allocation/' "$model" > model.aadl
   model="$output/model.aadl"
 fi
 models=("$model")

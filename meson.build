@@ -358,8 +358,10 @@ if ramses_output != ''
   scenarios += ['ramses_queueing']
 endif
 ocarina_output = get_option('ocarina_output')
+ocarina_example = get_option('ocarina_example')
+ocarina_scenario = 'ocarina_' + ocarina_example.replace('-', '_')
 if ocarina_output != ''
-  scenarios += ['ocarina_data_arrays']
+  scenarios += [ocarina_scenario]
 endif
 example_directories = {}
 foreach example : get_option('pok_examples')
@@ -375,9 +377,8 @@ foreach scenario : scenarios + example_directories.keys()
   if scenario == 'ramses_queueing'
     subdir('build-aux/ramses')
     receiver_filter = ['Receive value ']
-  elif scenario == 'ocarina_data_arrays'
+  elif scenario == ocarina_scenario
     subdir('build-aux/ocarina')
-    receiver_filter = ['Received value: ']
   else
     config = files(directory / 'config.yaml')
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.

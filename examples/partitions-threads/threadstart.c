@@ -14,4 +14,10 @@
 
 #include <libc/stdio.h>
 
-void user_thread_starting() { printf("thread starts"); }
+void user_thread_starting() {
+#ifdef POK_PARTITIONS_THREADS_SMOKE_TEST
+  printf("[smoke] thread-start callback\n");
+#else
+  printf("thread starts\n");
+#endif
+}

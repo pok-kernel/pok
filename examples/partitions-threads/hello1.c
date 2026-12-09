@@ -14,4 +14,14 @@
 
 #include <libc/stdio.h>
 
-void user_hello_part1() { printf("[PART1] Hello World\n"); }
+void user_hello_part1() {
+#ifdef POK_PARTITIONS_THREADS_SMOKE_TEST
+  static int reported;
+  if (!reported) {
+    printf("[smoke] partition 1 ran\n");
+    reported = 1;
+  }
+#else
+  printf("[PART1] Hello World\n");
+#endif
+}

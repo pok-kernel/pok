@@ -90,3 +90,8 @@ jobs:
           build-aux/ocarina/generate-data-arrays "$RUNNER_TEMP/ocarina-data-arrays"
       - run: meson setup build-ocarina -Dpok_tests= -Docarina_output="$RUNNER_TEMP/ocarina-data-arrays"
       - run: meson test -C build-ocarina --print-errorlogs ocarina_data_arrays
+      - run: |
+          export PATH="$RUNNER_TEMP/ocarina/bin:$PATH"
+          build-aux/ocarina/generate-example partitions-threads "$RUNNER_TEMP/ocarina-threads"
+          meson setup build-ocarina-threads -Dpok_tests= -Docarina_example=partitions-threads -Docarina_output="$RUNNER_TEMP/ocarina-threads"
+          meson test -C build-ocarina-threads --print-errorlogs ocarina_partitions_threads

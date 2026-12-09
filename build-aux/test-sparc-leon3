@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The guest idles after printing; the runner stops QEMU.
+set -euo pipefail
+
+build=${1:?usage: test-sparc-leon3 BUILD_DIR}
+status=0
+timeout 10 qemu-system-sparc -M leon3_generic -kernel "$build/sparc_hello-pok.elf" \
+  -display none -monitor none -serial stdio >"$build/sparc_hello.log" 2>&1 || status=$?
+cat "$build/sparc_hello.log"
+[[ $status == 124 ]]
+grep -Fxq 'POK kernel initialized' "$build/sparc_hello.log"
+grep -Fxq 'Hello, World!' "$build/sparc_hello.log"
+! grep -Eq 'FATAL ERROR|Assertion .* failed' "$build/sparc_hello.log"

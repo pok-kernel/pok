@@ -34,7 +34,7 @@
  */
 #define unmask_irq(irq_nbr)                                                    \
   outw(IRQMP_BASE + IRQMP_MASK0_OFFSET,                                        \
-       inb(IRQMP_BASE + IRQMP_MASK0_OFFSET) | (1 << (irq_nbr)))
+       inw(IRQMP_BASE + IRQMP_MASK0_OFFSET) | (1 << (irq_nbr)))
 
 /**
  * @def ack_irq(irq_nbr)

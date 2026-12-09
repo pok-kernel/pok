@@ -35,7 +35,9 @@
 #define TIMER_RELOAD_OFFSET 0x14  /**< Counter reload register offset */
 #define TIMER_CTRL_OFFSET 0x18    /**< Control register offset */
 
-#define TIMER_IRQ 0x8U
+#define TIMER_CONFIG_OFFSET 0x08U
+#define TIMER_CONFIG_IRQ_SHIFT 3U
+#define TIMER_CONFIG_IRQ_MASK 0x1fU
 
 #define TIMER1 0x80000300 /**< first Leon3 TIMER IO adress */
 

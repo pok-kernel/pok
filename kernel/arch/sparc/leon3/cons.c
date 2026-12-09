@@ -30,6 +30,12 @@
     defined(POK_NEEDS_INSTRUMENTATION) || defined(POK_NEEDS_COVERAGE_INFOS) || \
     defined(POK_NEEDS_USER_DEBUG)
 
+void pok_cons_get_char(char *c) {
+  while (!(inw(UART1 + UART_STAT_OFFSET) & UART_STATUS_DR))
+    ;
+  *c = inw(UART1 + UART_DATA_OFFSET);
+}
+
 static void write_serial(char a) {
   while ((inw(UART1 + UART_STAT_OFFSET) & UART_STATUS_THE) == 0)
     continue;
@@ -48,7 +54,7 @@ pok_bool_t pok_cons_write(const char *s, size_t length) {
  * Keep default baud rate value (38400).
  */
 int pok_cons_init(void) {
-  outw(UART1 + UART_CTRL_OFFSET, UART_CTRL_TE); /* transmit enable */
+  outw(UART1 + UART_CTRL_OFFSET, UART_CTRL_TE | UART_CTRL_RE);
   outw(UART1 + UART_STAT_OFFSET, 0);
 
   pok_print_init(write_serial, NULL);

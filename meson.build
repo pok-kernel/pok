@@ -3,11 +3,18 @@ project('POK', 'c', meson_version: '>=1.3.0', default_options: ['buildtype=debug
 fs = import('fs')
 python = import('python').find_installation('python3', modules: ['yaml'])
 ppc = host_machine.cpu_family() == 'ppc'
-objcopy = ppc ? find_program('powerpc-linux-gnu-objcopy') : find_program('objcopy')
-bsp = ppc ? 'ppc/prep' : 'x86/x86-qemu'
+sparc = host_machine.cpu_family() == 'sparc'
+if sparc
+  objcopy = find_program('sparc64-linux-gnu-objcopy')
+  bsp = 'sparc/leon3'
+else
+  objcopy = ppc ? find_program('powerpc-linux-gnu-objcopy') : find_program('objcopy')
+  bsp = ppc ? 'ppc/prep' : 'x86/x86-qemu'
+endif
+cross_arch = ppc or sparc
 ld_dir = meson.project_source_root() / 'misc/ldscripts' / bsp
 
-qemu = find_program('qemu-system-i386', required: not ppc)
+qemu = find_program('qemu-system-i386', required: not cross_arch)
 gen_deployment = files('misc/gen_deployment')
 pack = files('build-aux/pack-partitions.py')
 runner = files('build-aux/test-image.py')
@@ -17,10 +24,14 @@ kernel_includes = include_directories('kernel/include')
 libpok_includes = include_directories('libpok/include')
 # Keep the legacy optimization level; higher levels can emit libgcc calls.
 compile_args = ['-m32', '-Wall', '-Wextra', '-Werror', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
-  (ppc ? '-DPOK_ARCH_PPC' : '-DPOK_ARCH_X86'), '-fno-stack-protector', '-ffreestanding', '-fno-pie']
+  ('-DPOK_ARCH_' + bsp.split('/')[0].to_upper()), '-fno-stack-protector', '-ffreestanding', '-fno-pie']
 link_args = ['-m32', '-nostdlib', '-static', '-no-pie']
-if ppc
+if cross_arch
   link_args += ['-Wl,--build-id=none']
+endif
+
+if sparc
+  compile_args += ['-mcpu=v8', '-mno-app-regs', '-I' + meson.project_source_root() / 'kernel/arch/sparc/leon3']
 endif
 
 kernel_c = files(
@@ -76,6 +87,13 @@ if ppc
     'kernel/arch/ppc/syscalls.c', 'kernel/arch/ppc/prep/bsp.c',
     'kernel/arch/ppc/prep/cons.c',
   )
+elif sparc
+  kernel_c += files(
+    'kernel/arch/sparc/arch.c', 'kernel/arch/sparc/space.c',
+    'kernel/arch/sparc/traps.c', 'kernel/arch/sparc/thread.c',
+    'kernel/arch/sparc/syscalls.c', 'kernel/arch/sparc/leon3/cons.c',
+    'kernel/arch/sparc/leon3/timer.c', 'kernel/arch/sparc/leon3/bsp.c',
+  )
 else
   kernel_c += files(
   'kernel/arch/x86/arch.c',
@@ -113,6 +131,10 @@ libpok_arch = ppc ? files('libpok/arch/ppc/arch.c', 'libpok/arch/ppc/syscall.S')
   'libpok/arch/x86/syscall.c',
   'libpok/arch/x86/divisionbyzeroerror.c',
 )
+if sparc
+  kernel_asm = files('kernel/arch/sparc/entry.S', 'kernel/arch/sparc/regwin.S')
+  libpok_arch = files('libpok/arch/sparc/arch.c', 'libpok/arch/sparc/syscall.S')
+endif
 libpok_c = libpok_arch + files(
   'libpok/core/allocator.c',
   'libpok/core/assert.c',
@@ -388,6 +410,9 @@ spar_output = get_option('spar_output')
 if spar_output != ''
   scenarios += ['spar_data_arrays']
 endif
+if sparc
+  scenarios = ['sparc_hello']
+endif
 example_directories = {}
 foreach example : get_option('pok_examples')
   example_directories += {'example-' + example: 'examples' / example}
@@ -395,7 +420,9 @@ endforeach
 foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
-  if ppc
+  if sparc
+    directory = 'testsuite/sparc/hello'
+  elif ppc
     directory = 'testsuite/powerpc/hello'
   elif scenario.startswith('smp_')
     directory = 'testsuite/multiprocessing_unitary_tests' / scenario.substring(4)
@@ -455,7 +482,7 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
-    if not is_example and not ppc
+    if not is_example and not cross_arch
       expected = files(directory / (scenario.startswith('smp_') ? 'meson-expected.txt' : 'expected.txt'))
     endif
   endif
@@ -467,9 +494,15 @@ foreach scenario : scenarios + example_directories.keys()
     include_directories: kernel_includes, c_args: compile_args)
   # Link the size table and partition blob as distinct inputs; the linker
   # script places .archive2 where the kernel loader expects it.
+  elf_format = ppc ? 'elf32-powerpc' : 'elf32-i386'
+  elf_arch = ppc ? 'powerpc' : 'i386'
+  if sparc
+    elf_format = 'elf32-sparc'
+    elf_arch = 'sparc'
+  endif
   archive = custom_target(scenario + '-archive', input: packed[1],
-    output: scenario + '-archive.o', command: [objcopy, '-I', 'binary', '-O', (ppc ? 'elf32-powerpc' : 'elf32-i386'),
-      '-B', (ppc ? 'powerpc' : 'i386'), '--rename-section', '.data=.archive2,alloc,load,data,contents',
+    output: scenario + '-archive.o', command: [objcopy, '-I', 'binary', '-O', elf_format,
+      '-B', elf_arch, '--rename-section', '.data=.archive2,alloc,load,data,contents',
       '@INPUT@', '@OUTPUT@'])
   asm = static_library(scenario + '-asm', kernel_asm, asm_header,
     include_directories: kernel_includes, c_args: compile_args + ['-DASM_SOURCE=1'] + asm_args)
@@ -480,7 +513,7 @@ foreach scenario : scenarios + example_directories.keys()
   if scenario.startswith('smp_')
     receiver_filter = ['--' + scenario.replace('_', '-')]
   endif
-  if not is_example and not ppc
+  if not is_example and not cross_arch
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +
       (scenario == 'spar_data_arrays' ? ['--icount'] : []),
       is_parallel: not scenario.startswith('smp_'), timeout: 60)

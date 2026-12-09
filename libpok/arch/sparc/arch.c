@@ -20,3 +20,7 @@ void pok_arch_idle(void) {
     asm volatile("wr %g0, %asr19");
   }
 }
+
+__attribute__((noreturn)) void pok_division_by_zero_error(void) {
+  __builtin_trap();
+}

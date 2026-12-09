@@ -163,6 +163,13 @@ jobs:
             -Docarina_example=data-arrays2 -Docarina_output="$RUNNER_TEMP/gen-arrays2"
           meson compile -C build-arrays2
           build-aux/test-ppc-prep build-arrays2 ocarina_data_arrays2 'Received value: Bonjour'
+      - name: Test single-node Ocarina OSADL11 on PowerPC PReP
+        run: |
+          build-aux/ocarina/generate-example case-study-osadl11 "$RUNNER_TEMP/gen-osadl11"
+          meson setup build-osadl11 --cross-file misc/powerpc-prep.cross \
+            -Docarina_example=case-study-osadl11 -Docarina_output="$RUNNER_TEMP/gen-osadl11"
+          meson compile -C build-osadl11 ocarina_case_study_osadl11-pok.elf
+          build-aux/test-ppc-prep build-osadl11 ocarina_case_study_osadl11 'Received value 1'
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  network|case-study-osadl11-distributed|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  network|case-study-osadl11-distributed|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -85,7 +85,7 @@ if [[ ${#nodes[@]} == 2 ]]; then
   python3 "$src/build-aux/ocarina/fix-distributed.py" generated-code "${nodes[@]}"
 fi
 
-if [[ $example == middleware-queueing || $example == middleware-queueing-timed || $example == middleware-buffer || $example == middleware-buffer-timed || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
+if [[ $example == middleware-queueing || $example == middleware-queueing-timed || $example == middleware-buffer || $example == middleware-buffer-timed || $example == middleware-blackboard || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
   # The generated receiver calls user code even on an empty poll, with an
   # uninitialized integer. Do not dispatch a callback for an empty poll.
   receiver=part1

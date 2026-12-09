@@ -1,0 +1,4 @@
+[smoke] read 256
+[smoke] reread 256
+[smoke] read 257
+[smoke] read 258

@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  network|case-study-osadl11-distributed|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  network|case-study-osadl11-distributed|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -85,12 +85,12 @@ if [[ ${#nodes[@]} == 2 ]]; then
   python3 "$src/build-aux/ocarina/fix-distributed.py" generated-code "${nodes[@]}"
 fi
 
-if [[ $example == middleware-queueing || $example == middleware-buffer || $example == middleware-buffer-timed || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
+if [[ $example == middleware-queueing || $example == middleware-queueing-timed || $example == middleware-buffer || $example == middleware-buffer-timed || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
   # The generated receiver calls user code even on an empty poll, with an
   # uninitialized integer. Do not dispatch a callback for an empty poll.
   receiver=part1
-  if [[ $example == middleware-queueing || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == data-arrays2 ]]; then receiver=pr2; fi
-  python3 - "generated-code/cpu/$receiver/activity.c" <<'PYTHON'
+  if [[ $example == middleware-queueing || $example == middleware-queueing-timed || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling ]]; then receiver=pr2; fi
+  python3 - "generated-code/cpu/$receiver/activity.c" "$example" <<'PYTHON'
 import sys
 from pathlib import Path
 
@@ -112,6 +112,19 @@ if "pok_port_sampling_read" in text:
       pok_thread_period ();
       continue;
     }"""
+if sys.argv[2] == "middleware-queueing-timed":
+    call = "ret = pok_port_queueing_receive ("
+    if text.count(call) != 1:
+        sys.exit("Unexpected Ocarina timed queueing receive call")
+    text = text.replace(call, "ret = POK_TIMED_QUEUEING_RECEIVE (")
+    text = """#include <middleware/port.h>
+#ifdef POK_TIMED_QUEUEING_SMOKE_TEST
+pok_ret_t smoke_receive(pok_port_id_t, uint64_t, pok_port_size_t, void *, pok_port_size_t *);
+#define POK_TIMED_QUEUEING_RECEIVE smoke_receive
+#else
+#define POK_TIMED_QUEUEING_RECEIVE pok_port_queueing_receive
+#endif
+""" + text
 path.write_text(text.replace(old, new))
 PYTHON
   if [[ $example == middleware-buffer ]]; then

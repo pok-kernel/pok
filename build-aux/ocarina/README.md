@@ -54,6 +54,18 @@ generated handler to restart the receiver partition and the restarted
 receiver to process message 3. Empty queue polls are skipped rather than
 dispatching the receiver callback with an uninitialized value.
 
+## Timed inter-partition queueing
+
+```sh
+build-aux/ocarina/test-examples "$PWD/ocarina-timed-queue" middleware-queueing-timed
+```
+
+The receive partition runs first. The smoke test checks that its first
+receive from an empty queue returns a timeout and no bytes, 4–8 ms after
+the call in guest time (a 4 ms model deadline plus scheduler tolerance).
+It then checks delivery of 0, 1, and 2 in order and clean QEMU shutdown.
+This does not test a sender timeout on a full queue.
+
 ## Integrated case studies (#164)
 
 Run the retained single-node smoke tests:

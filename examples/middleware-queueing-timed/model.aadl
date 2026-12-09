@@ -104,6 +104,7 @@ features
 properties
    Dispatch_Protocol => Periodic;
    Period => 1000 Ms;
+   Compute_Execution_Time => 0 ms .. 1 ms;
    Recover_Execution_Time => 10 ms .. 20 ms;
 end send_ping;
 
@@ -120,6 +121,7 @@ features
 properties
    Dispatch_Protocol => Periodic;
    Period => 500 Ms;
+   Compute_Execution_Time => 0 ms .. 1 ms;
 end receive_ping;
 
 thread implementation receive_ping.impl

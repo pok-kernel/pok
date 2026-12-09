@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get -y update
       - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86
-      - run: meson setup build-examples -Dpok_tests= -Dpok_examples=events,mutexes,semaphores
+      - run: meson setup build-examples -Dpok_tests= -Dpok_examples=events,mutexes,mutexes-timed,semaphores
       - run: meson compile -C build-examples
       # Keep the separate legacy deployment-header regression until the
       # generated Make path no longer needs it.

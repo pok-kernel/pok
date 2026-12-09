@@ -54,6 +54,7 @@ thread mythread
 properties
    Dispatch_Protocol => Periodic;
    Period => 1000 Ms;
+   Compute_Execution_Time => 0 ms .. 1 ms;
    Recover_Execution_Time => 10 ms .. 20 ms;
 end mythread;
 

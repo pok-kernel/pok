@@ -15,6 +15,9 @@
 #include <libc/stdio.h>
 #include <libc/stdlib.h>
 #include <libm.h>
+#ifdef POK_LIBMATH_SMOKE_TEST
+#include <core/shutdown.h>
+#endif
 
 void compute() {
   int r;
@@ -32,4 +35,7 @@ void compute() {
   printf("4.000001 = %f\n", test);
   test = 1.234567;
   printf("1.234567 = %f\n", test);
+#ifdef POK_LIBMATH_SMOKE_TEST
+  pok_shutdown();
+#endif
 }

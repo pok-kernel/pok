@@ -78,6 +78,7 @@ connections
 properties
    dispatch_protocol => periodic;
    period            => 1000ms;
+   Compute_Execution_Time => 0 ms .. 1 ms;
 end mythread1.impl;
 
 thread implementation mythread2.impl
@@ -88,6 +89,7 @@ connections
 properties
    dispatch_protocol => periodic;
    period            => 500ms;
+   Compute_Execution_Time => 0 ms .. 1 ms;
 end mythread2.impl;
 
 subprogram hello_part1
@@ -95,7 +97,7 @@ features
    output : out parameter myint;
 properties
    source_name => "user_send";
-   source_language => C;
+   source_language => (C);
    POK::Source_Location => "../../../send.o";
 end hello_part1;
 
@@ -104,7 +106,7 @@ features
    input : in parameter myint;
 properties
    POK::Source_Location => "../../../receive.o";
-   source_language => C;
+   source_language => (C);
    source_name => "user_receive";
 end hello_part2;
 

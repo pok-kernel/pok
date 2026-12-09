@@ -66,6 +66,17 @@ the call in guest time (a 4 ms model deadline plus scheduler tolerance).
 It then checks delivery of 0, 1, and 2 in order and clean QEMU shutdown.
 This does not test a sender timeout on a full queue.
 
+## Middleware blackboard
+
+```sh
+build-aux/ocarina/test-examples "$PWD/ocarina-blackboard" middleware-blackboard
+```
+
+The generated single-partition model must deliver 256, allow a second read
+of 256 without another display, then deliver 257 and 258 before QEMU
+shuts down. The payloads also check that the callbacks use the model's
+integer width. This does not cover the separate `local_impl` demo.
+
 ## Integrated case studies (#164)
 
 Run the retained single-node smoke tests:

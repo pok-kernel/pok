@@ -2,13 +2,15 @@
 # The PReP fixture idles after printing; QEMU does not shut down on its own.
 set -euo pipefail
 
-build=${1:?usage: test-ppc-prep BUILD_DIR}
-powerpc-linux-gnu-objcopy -O binary "$build/ppc_hello-pok.elf" "$build/ppc_hello.rom"
+build=${1:?usage: test-ppc-prep BUILD_DIR [SCENARIO [EXPECTED_LINE]]}
+scenario=${2:-ppc_hello}
+expected=${3:-Hello, World!}
+powerpc-linux-gnu-objcopy -O binary "$build/$scenario-pok.elf" "$build/$scenario.rom"
 status=0
-timeout 10 qemu-system-ppc -M 40p -bios "$build/ppc_hello.rom" \
-  -display none -monitor none -serial stdio -nic none > "$build/ppc_hello.log" 2>&1 || status=$?
-cat "$build/ppc_hello.log"
+timeout 10 qemu-system-ppc -M 40p -bios "$build/$scenario.rom" \
+  -display none -monitor none -serial stdio -nic none > "$build/$scenario.log" 2>&1 || status=$?
+cat "$build/$scenario.log"
 [[ $status == 124 ]]
-grep -Fxq 'POK kernel initialized' "$build/ppc_hello.log"
-grep -Fxq 'Hello, World!' "$build/ppc_hello.log"
-! grep -Eq 'FATAL ERROR|Assertion .* failed' "$build/ppc_hello.log"
+grep -Fxq 'POK kernel initialized' "$build/$scenario.log"
+grep -Fxq "$expected" "$build/$scenario.log"
+! grep -Eq 'FATAL ERROR|Assertion .* failed|ASSERTION FAILED' "$build/$scenario.log"

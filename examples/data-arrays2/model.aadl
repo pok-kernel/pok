@@ -17,6 +17,7 @@ public
 
 with Data_Model;
 with POK;
+with ARINC653;
 
 data myuint8
 properties
@@ -141,7 +142,7 @@ end receive_ping.impl;
 
 process receive_ping_process
 features
-   pdatain : in data port buffer {Allowed_Connection_Binding_Class => (classifier (arraytest::medium_bus));};
+   pdatain : in data port buffer {Allowed_Connection_Binding_Class => (classifier (arraytest::medium_bus)); ARINC653::Sampling_Refresh_Period => 1000 ms;};
 properties
    Time_Slot => ( 2 );
    POK::Needed_Memory_Size => 150 Kbyte;

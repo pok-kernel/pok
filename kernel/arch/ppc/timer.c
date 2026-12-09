@@ -17,10 +17,9 @@
 #include <core/time.h>
 #include <errno.h>
 
-/* From platform.  */
-#define BUS_FREQ (100 * 1000000U)
-
-#define FREQ_DIV 40
+/* QEMU's 40p machine supplies a 100 MHz PowerPC time base. */
+#define TIMEBASE_HZ 100000000U
+#define TICK_NS (1000000000U / POK_TIMER_QUANTUM)
 
 /* Last time when decr was set.  */
 static unsigned long long time_last;
@@ -34,13 +33,13 @@ static inline unsigned long long get_ppc_tb(void) {
   unsigned int l;
   unsigned int u1;
 
-  asm("1:\n\t"
-      "mftbu %0\n\t"
-      "mftb  %1\n\t"
-      "mftbu %2\n\t"
-      "cmpw  %2,%0\n\t"
-      "bne   1b\n"
-      : "=r"(u), "=r"(l), "=r"(u1));
+  asm volatile("1:\n\t"
+               "mftbu %0\n\t"
+               "mftb  %1\n\t"
+               "mftbu %2\n\t"
+               "cmpw  %2,%0\n\t"
+               "bne   1b\n"
+               : "=r"(u), "=r"(l), "=r"(u1));
   return (((unsigned long long)u) << 32) | l;
 }
 
@@ -68,14 +67,14 @@ void pok_arch_decr_int(void) {
   do {
     err = pok_arch_set_decr();
 
-    pok_tick_counter += FREQ_DIV;
+    pok_tick_counter += TICK_NS;
   } while (err != POK_ERRNO_OK);
 
   pok_global_sched();
 }
 
 pok_ret_t pok_bsp_time_init() {
-  time_inter = (BUS_FREQ * FREQ_DIV) / POK_TIMER_FREQUENCY;
+  time_inter = TIMEBASE_HZ / POK_TIMER_QUANTUM;
   time_last = get_ppc_tb();
   pok_arch_set_decr();
 

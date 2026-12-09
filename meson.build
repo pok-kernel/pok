@@ -30,6 +30,10 @@ if cross_arch
   link_args += ['-Wl,--build-id=none']
 endif
 
+if ppc
+  compile_args += ['-msoft-float', '-DPOK_PRINTF_INTEGER_ONLY']
+endif
+
 if sparc
   compile_args += ['-mcpu=v8', '-mno-app-regs', '-I' + meson.project_source_root() / 'kernel/arch/sparc/leon3']
 endif
@@ -404,6 +408,9 @@ ocarina_output = get_option('ocarina_output')
 ocarina_example = get_option('ocarina_example')
 ocarina_scenario = 'ocarina_' + ocarina_example.replace('-', '_')
 if ocarina_output != ''
+  if (ocarina_example == 'data-arrays2' and not ppc) or (ocarina_example != 'data-arrays2' and cross_arch)
+    error('data-arrays2 requires PowerPC/PReP; other Ocarina examples require x86')
+  endif
   scenarios += [ocarina_scenario]
 endif
 spar_output = get_option('spar_output')

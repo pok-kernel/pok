@@ -20,8 +20,8 @@
 #include <libc.h>
 #include <types.h>
 
-void pok_arch_sc_int(uint32_t num, uint32_t arg1, uint32_t arg2, uint32_t arg3,
-                     uint32_t arg4, uint32_t arg5) {
+pok_ret_t pok_arch_sc_int(uint32_t num, uint32_t arg1, uint32_t arg2,
+                          uint32_t arg3, uint32_t arg4, uint32_t arg5) {
   uint8_t part_id;
 
   pok_syscall_info_t syscall_info;
@@ -48,5 +48,5 @@ void pok_arch_sc_int(uint32_t num, uint32_t arg1, uint32_t arg2, uint32_t arg3,
   syscall_id = (pok_syscall_id_t)num;
 
   /* Perform the syscall baby ! */
-  pok_core_syscall(syscall_id, &syscall_args, &syscall_info);
+  return pok_core_syscall(syscall_id, &syscall_args, &syscall_info);
 }

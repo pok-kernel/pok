@@ -121,6 +121,7 @@ static int print_int(union u_arg *value, struct s_file *file, int flags) {
   return my_printnbr_base(value->uint, digits, 10, file) + sh;
 }
 
+#ifndef POK_PRINTF_INTEGER_ONLY
 static int print_float(union u_arg *value, struct s_file *file, int flags) {
   int floor = value->vdouble;
   unsigned long int fractional = 0;
@@ -142,6 +143,8 @@ static int print_float(union u_arg *value, struct s_file *file, int flags) {
 
   return res;
 }
+
+#endif
 
 static int print_str(union u_arg *value, struct s_file *file, int flags) {
   (void)flags;
@@ -167,7 +170,9 @@ static int print_base(union u_arg *value, struct s_file *file, int flags) {
 }
 
 static const struct s_format formats[] = {{'d', print_int, INT_SIGNED},
+#ifndef POK_PRINTF_INTEGER_ONLY
                                           {'f', print_float, FLOAT_SIGNED},
+#endif
                                           {'i', print_int, INT_SIGNED},
                                           {'u', print_int, INT_UNSIGNED},
                                           {'s', print_str, 0},
@@ -245,9 +250,11 @@ int vprintf(const char *format, va_list args) {
         union u_arg arg;
         integer_size_t size = check_size_modifier(&format);
         switch (*format) {
+#ifndef POK_PRINTF_INTEGER_ONLY
         case 'f':
           arg.vdouble = va_arg(args, double);
           break;
+#endif
 
         case 'd':
         case 'i':

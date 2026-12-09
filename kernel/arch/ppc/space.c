@@ -48,7 +48,10 @@ pok_ret_t pok_create_space(uint8_t partition_id, uint32_t addr, uint32_t size) {
 pok_ret_t pok_space_switch(uint8_t old_partition_id, uint8_t new_partition_id) {
   (void)old_partition_id;
   /* printf ("space_switch %u -> %u\n", old_partition_id, new_partition_id); */
-  asm volatile("mtsr %0,%1" : : "r"(0), "r"(PPC_SR_KP | new_partition_id));
+  asm volatile("mtsr 0,%0; isync"
+               :
+               : "r"(PPC_SR_KP | new_partition_id)
+               : "memory");
   return (POK_ERRNO_OK);
 }
 

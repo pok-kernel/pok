@@ -64,3 +64,18 @@ python3 build-aux/cheddar-trace.py build-trace/serial.log build-trace
 ```
 
 This writes `cheddar-events.xml` and `cheddar-archi.xml` without invoking Make.
+
+## Kernel execution profile
+
+With stock QEMU, GNU readelf and coreutils installed:
+
+```sh
+meson setup build-profile -Dpok_tests=hello_world_shutdown_qemu
+meson compile -C build-profile
+python3 build-aux/profile-x86.py build-profile/hello_world_shutdown_qemu-pok.elf build-profile/profile.csv
+```
+
+The CSV counts translation-block entries within the kernel ELF's text range.
+These are execution counts, not time measurements, instruction coverage or
+partition coverage. This does not read or replace the legacy XCOV trace format
+or reproduce SPOQ reports.

@@ -15,9 +15,9 @@
 #include <libc/stdio.h>
 #include <types.h>
 
-uint8_t toto = 1;
+int toto = 1;
 
-void user_send(uint8_t *t) {
+void user_send(int *t) {
   *t = toto;
   printf("I send value %d\n", toto);
   toto++;

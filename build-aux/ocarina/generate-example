@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  libmath|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -54,7 +54,7 @@ for name, pattern in (
 path.write_text(text)
 PY
 
-if [[ $example == middleware-buffer-timed || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
+if [[ $example == middleware-buffer || $example == middleware-buffer-timed || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
   # The generated receiver calls user code even on an empty poll, with an
   # uninitialized integer. Do not dispatch a callback for an empty poll.
   receiver=part1
@@ -83,6 +83,11 @@ if "pok_port_sampling_read" in text:
     }"""
 path.write_text(text.replace(old, new))
 PYTHON
+  if [[ $example == middleware-buffer ]]; then
+    # The local buffer API takes microseconds, not nanoseconds.
+    sed -i -e 's/pok_time_milliseconds (10)/10000ULL/' \
+      -e 's/pok_time_milliseconds (20)/20000ULL/' generated-code/cpu/part1/activity.c
+  fi
   if [[ $example == middleware-buffer-timed ]]; then
     python3 - generated-code/cpu/part1/activity.c <<'PYTHON'
 import sys

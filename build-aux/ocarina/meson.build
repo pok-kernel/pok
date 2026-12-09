@@ -3,7 +3,11 @@ example = meson.project_source_root() / 'examples' / ocarina_example
 base = compile_args + ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1']
 partitions = []
 extra_kernel = []
-if ocarina_example == 'data-arrays'
+if ocarina_example == 'debugging'
+  partition_sources = {'part1': ['appcode.c']}
+  smoke_flag = ['-DPOK_DEBUGGING_SMOKE_TEST=1']
+  receiver_filter = ['[PART1] ']
+elif ocarina_example == 'data-arrays'
   # The generated deployment schedules and routes pr2 before pr1.
   partition_sources = {'pr2': ['receive.c'], 'pr1': ['send.c']}
   smoke_flag = ['-DPOK_DATA_ARRAYS_SMOKE_TEST=1']

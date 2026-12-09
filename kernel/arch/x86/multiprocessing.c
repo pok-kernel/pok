@@ -280,6 +280,7 @@ void pok_multiprocessing_init() {
     }
 
     assert(proc_number <= POK_CONFIG_NB_PROCESSORS);
+    (void)proc_number;
     lapic_address = mp_float->conf_table->lapic_addr;
 
     multiprocessing_system = proc_enable_number;

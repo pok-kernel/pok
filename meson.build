@@ -506,6 +506,9 @@ foreach scenario : scenarios + example_directories.keys()
       '@INPUT@', '@OUTPUT@'])
   asm = static_library(scenario + '-asm', kernel_asm, asm_header,
     include_directories: kernel_includes, c_args: compile_args + ['-DASM_SOURCE=1'] + asm_args)
+  if get_option('cheddar_trace')
+    extra_kernel_args += ['-DPOK_NEEDS_INSTRUMENTATION']
+  endif
   image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive, extra_kernel,
     include_directories: kernel_includes, c_args: compile_args + kernel_args + extra_kernel_args,
     link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', ld_dir / 'kernel.lds'],

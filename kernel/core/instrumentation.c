@@ -48,12 +48,12 @@ void pok_instrumentation_task_archi(const uint32_t id) {
          "<address_space_name>partition%d</address_space_name>\n",
          pok_threads[id].partition);
   printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <name>task%d</name>\n", id);
-  printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <capacity>%d</capacity>\n",
-         pok_threads[id].time_capacity);
+  printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <capacity>%lld</capacity>\n",
+         (long long)pok_threads[id].time_capacity);
   printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <start_time>0</start_time>\n");
   printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <policy>SCHED_FIFO</policy>\n");
-  printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <deadline>%d</deadline>\n",
-         pok_threads[id].deadline);
+  printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <deadline>%llu</deadline>\n",
+         (unsigned long long)pok_threads[id].deadline);
   printf(
       "[INSTRUMENTATION][CHEDDAR][ARCHI]     <criticality>0</criticality>\n");
   printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     "
@@ -65,8 +65,8 @@ void pok_instrumentation_task_archi(const uint32_t id) {
          "<text_memory_size>0</text_memory_size>\n");
   printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     "
          "<stack_memory_size>0</stack_memory_size>\n");
-  printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <period>%d</period>\n",
-         pok_threads[id].period);
+  printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <period>%lld</period>\n",
+         (long long)pok_threads[id].period);
   printf("[INSTRUMENTATION][CHEDDAR][ARCHI]     <jitter>0</jitter>\n");
   printf("[INSTRUMENTATION][CHEDDAR][ARCHI] </task>\n");
 }
@@ -99,7 +99,7 @@ void pok_instrumentation_partition_archi(const uint8_t id) {
 
 void pok_instrumentation_running_task(const uint32_t id) {
   printf("[INSTRUMENTATION][CHEDDAR][EVENTS] <running_task>   ");
-  printf("%d", POK_GETTICK());
+  printf("%llu", (unsigned long long)POK_GETTICK());
   printf("  task%d", id);
   printf("</running_task>\n");
 }

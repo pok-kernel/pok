@@ -133,15 +133,21 @@ jobs:
       - run: build-aux/test-ppc-prep build-ppc
 
   spar-examples:
+    permissions:
+      contents: read
+      packages: read
     name: Spar x86 AADL regression tests
     runs-on: ubuntu-26.04
+    container:
+      image: ghcr.io/pok-kernel/pok-ci@sha256:b8c84a214552512f8aca791ad23235698279f80b8d351f45dae69973d7740045
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get -y update
-      - run: sudo apt-get -y install build-essential meson ninja-build python3-yaml qemu-system-x86
       - run: cargo build --locked --manifest-path tools/pok-aadl/Cargo.toml
       - run: build-aux/spar/test-examples tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/spar-tests"
 

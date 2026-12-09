@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  libmath|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  libmath|middleware-buffer-timed|data-arrays2|debugging|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -54,7 +54,7 @@ for name, pattern in (
 path.write_text(text)
 PY
 
-if [[ $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
+if [[ $example == middleware-buffer-timed || $example == data-arrays2 || $example == exceptions-handled || $example == arinc653-queueing || $example == arinc653-sampling || $example == arinc653-buffer || $example == arinc653-blackboard ]]; then
   # The generated receiver calls user code even on an empty poll, with an
   # uninitialized integer. Do not dispatch a callback for an empty poll.
   receiver=part1
@@ -83,4 +83,48 @@ if "pok_port_sampling_read" in text:
     }"""
 path.write_text(text.replace(old, new))
 PYTHON
+  if [[ $example == middleware-buffer-timed ]]; then
+    python3 - generated-code/cpu/part1/activity.c <<'PYTHON'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+# The buffer API takes microseconds, unlike the generated scheduling times.
+old_timeout = "pok_buffer_receive (input_id, pok_time_milliseconds (30),"
+if text.count(old_timeout) != 1:
+    sys.exit("Unexpected Ocarina timed-buffer timeout")
+text = text.replace(old_timeout, "pok_buffer_receive (input_id, 30 * 1000ULL,")
+sender = "  pok_ret_t ret;\n  while (1)"
+receiver = "  pok_port_size_t input_length;\n  while (1)"
+if text.count(sender) != 1 or text.count(receiver) != 1:
+    sys.exit("Unexpected Ocarina timed-buffer activity")
+text = text.replace(sender, """  pok_ret_t ret;
+#ifdef POK_LOCAL_IPC_SMOKE_TEST
+  while (!smoke_timeout_seen)
+    pok_thread_period ();
+#endif
+  while (1)""")
+text = text.replace(receiver, """  pok_port_size_t input_length;
+#ifdef POK_LOCAL_IPC_SMOKE_TEST
+  pok_time_t before, after;
+  if (pok_time_get (&before) != POK_ERRNO_OK ||
+      pok_buffer_receive (input_id, 30 * 1000ULL,
+                          &input_dvalue, &input_length) != POK_ERRNO_TIMEOUT ||
+      pok_time_get (&after) != POK_ERRNO_OK ||
+      after - before < pok_time_milliseconds (30) ||
+      after - before > pok_time_milliseconds (50))
+    pok_shutdown ();
+  printf ("[smoke] receive timed out in 30-50 ms\\n");
+  smoke_timeout_seen = 1;
+#endif
+  while (1)""")
+path.write_text("""#ifdef POK_LOCAL_IPC_SMOKE_TEST
+#include <core/shutdown.h>
+#include <libc/stdio.h>
+static volatile int smoke_timeout_seen;
+#endif
+""" + text)
+PYTHON
+  fi
 fi

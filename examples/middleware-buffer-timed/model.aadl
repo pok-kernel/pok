@@ -76,6 +76,7 @@ connections
    parameter pspg.output -> output;
 properties
    dispatch_protocol => periodic;
+   Compute_Execution_Time => 0 ms .. 1 ms;
    period            => 1000 ms;
 end mythread1.impl;
 
@@ -86,6 +87,7 @@ connections
    parameter input -> pspg.input;
 properties
    dispatch_protocol => periodic;
+   Compute_Execution_Time => 0 ms .. 1 ms;
    period            => 500 ms;
 end mythread2.impl;
 

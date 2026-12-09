@@ -14,4 +14,10 @@
 
 #include <libc/stdio.h>
 
-void user_thread_starting() { printf("thread starts"); }
+void user_thread_starting(void) {
+#ifdef POK_ARINC653_THREADS_SMOKE_TEST
+  printf("[smoke] part1 initialized\n");
+#else
+  printf("thread starts");
+#endif
+}

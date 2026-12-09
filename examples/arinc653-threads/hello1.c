@@ -14,4 +14,11 @@
 
 #include <libc/stdio.h>
 
-void user_hello_part1() { printf("Hello from part1\n"); }
+void user_hello_part1(void) {
+#ifdef POK_ARINC653_THREADS_SMOKE_TEST
+  static unsigned int activations;
+  printf("[smoke] part1 periodic activation %u\n", ++activations);
+#else
+  printf("Hello from part1\n");
+#endif
+}

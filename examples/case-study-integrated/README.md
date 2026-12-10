@@ -38,3 +38,21 @@ is authoritative and verify the resulting schedule. Preserve the observed
 partition scheduling and Flight Director recovery contract, and verify
 the memory-access policy rather than dropping the access annotations.
 Neither target has been built or booted on the basis of this probe.
+
+Apply the schedule preflight to each scratch target before attempting to
+build it (set `out` to the target's scratch directory):
+
+```sh
+python3 build-aux/ocarina/check-schedule.py "$out/generated-code/cpu/kernel/deployment.h"
+```
+
+The generated header currently fails with a slot total of 120 against
+a frame of 100 on both targets. The kernel itself rejects that mismatch
+in `pok_sched_init`. Preserving six 20 ms windows implies a 120 ms frame;
+preserving a 100 ms frame instead requires a revised allocation of the 100 ms
+budget. Neither should be selected without a timing contract. A passing
+schedule is only the first gate: the test
+for a port must observe the Flight Director's numeric fault, a warm (not
+cold) restart of that partition, and resumed work. Its code memory is
+declared read-only and its data memory read/write; the generation probe
+does not establish that either access policy is enforced.

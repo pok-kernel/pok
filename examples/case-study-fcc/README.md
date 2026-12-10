@@ -32,3 +32,16 @@ application thread bindings, and a sourced callback/data contract that
 specifies the expected request, feedback and error trace. Only then can a
 Make-free two-node build and a QEMU link test verify that contract; successful
 generation alone does not establish it.
+
+From the repository root, point the schedule preflight at the scratch
+output (set `out` to the scratch directory):
+
+```sh
+python3 build-aux/ocarina/check-schedule.py "$out/generated-code/pilot_kernel/kernel/deployment.h"
+python3 build-aux/ocarina/check-schedule.py "$out/generated-code/position_kernel/kernel/deployment.h" --require-partition 2
+```
+
+The current pilot fails the frame check. The current position fails the
+required-partition check: its generated network ports belong to partition
+ID 2 (see the port enum and `POK_CONFIG_PARTITIONS_PORTS`). Confirm that
+mapping again if the model's generated partition order changes.

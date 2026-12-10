@@ -142,7 +142,7 @@ from its legacy Makefile, plus POK's AADL library and the pinned
 | Case and architecture | Generator and build result | Runtime and disposition |
 | --- | --- | --- |
 | AeroTech09, x86/QEMU | Ocarina + Meson pass after mapping the legacy slot properties and setting a nonzero sampling refresh period. | Verified replacement: fresh temperature payload and clean shutdown. |
-| AeroTech09, PowerPC/PReP | Ocarina + Meson pass. | No automated behavior pass. A 40p boot probe printed temperature values but also reported `POK_ERRNO_FULL` on the separate order queue. |
+| AeroTech09, PowerPC/PReP | Ocarina + Meson pass. | The 40p smoke test checks temperature delivery and the first four orders in sequence, without guest assertions. Both order queues hold eight messages to buffer periodic releases between major-frame flushes; the runner stops QEMU at its timeout. |
 | AeroTech09, SPARC/LEON3 | Generation passes; experimental Meson build fails in `kernel/core/lockobj.c` because `IS_LOCK` is undefined for SPARC. | Blocked; not booted. |
 | ArduPilot, x86/QEMU | Ocarina + Meson pass for all four partitions. Receive ports have a nonzero refresh period, and callbacks skip empty, stale or incorrectly sized samples. | Verified replacement: GPS fix, throttle payload, yaw sample, and clean shutdown. |
 | FCC, two x86 nodes | Ocarina generates both nodes after aligning the inceptor position type with the AISLC input. | Not a Meson/QEMU replacement: the pilot processes contain no application threads, the pilot schedule specifies seven 500 ms slots in a 1000 ms frame, and the position schedule omits its network partition. The callbacks are stubs and do not produce a payload. No separate single-node model was found. |

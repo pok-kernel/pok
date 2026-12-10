@@ -214,6 +214,13 @@ down after the expected amount of work.
 | `simulink` | Compile the model's three checked-in C callbacks; the receiving partition prints pairs (10, 20), (11, 21), (12, 22). | This verifies the C integration, not Simulink code generation: the tree has no Simulink model or generated Simulink component for this example. |
 | `ada-runtime` | Compile the retained Ada callback and GNAT's `Interfaces.C` runtime unit as i386 objects. The smoke wrapper requires an Ada probe to return the runtime's scalar conversion of a newline before it runs the unchanged callback and prints `beep`. | This links only the freestanding runtime code used here, not a full Ada runtime. |
 
+The Esterel and Simulink regeneration inputs are also absent from the
+repository's initial import. The Esterel AADL model names the compiled
+`test2.o`, and the Simulink AADL model names C callbacks. Regeneration would
+first require locating the original Esterel source and the actual Simulink
+model (if one was used for this deployment); reconstructing them from the C
+would not verify the historical generator paths.
+
 To check Lustre regeneration, use a disposable source worktree and put
 the [Verimag Lustre V4 Linux x86-64 distribution](https://www-verimag.imag.fr/DIST-TOOLS/SYNCHRONE/lustre-v4/distrib/index.html)
 on `PATH` together with the pinned Ocarina. Versions verified: Linux64

@@ -426,6 +426,7 @@ if sparc
 endif
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
+  'standalone_mutexes_timed': ['examples/mutexes-timed', 'POK_TIMED_MUTEX_EXAMPLE_SMOKE_TEST', '[mutex] '],
   'standalone_semaphores': ['examples/semaphores', 'POK_SEMAPHORES_EXAMPLE_SMOKE_TEST', 'P1T'],
 }
 example_directories = {}
@@ -508,6 +509,10 @@ foreach scenario : scenarios + example_directories.keys()
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
     if is_standalone_test
       kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1']
+      # The timed mutex fixture measures guest time from its partition.
+      if scenario == 'standalone_mutexes_timed'
+        kernel_args += ['-DPOK_NEEDS_GETTICK=1']
+      endif
       receiver_filter = [standalone_tests[scenario][2]]
     endif
     if not is_example and not cross_arch

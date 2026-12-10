@@ -23,12 +23,12 @@ partition ELF files.
 
 ## Standalone examples
 
-The original events, mutexes and semaphores demos can also be built without
+The original events, mutexes, timed mutexes and semaphores demos can also be built without
 Make. These are separate from the automated tests and keep running until
 you stop QEMU:
 
 ```sh
-meson setup build-examples -Dpok_tests= -Dpok_examples=events,mutexes,semaphores
+meson setup build-examples -Dpok_tests= -Dpok_examples=events,mutexes,mutexes-timed,semaphores
 meson compile -C build-examples
 qemu-system-i386 -display none -monitor none -serial stdio -nic none \
     -kernel build-examples/example-events-pok.elf
@@ -50,6 +50,16 @@ slot; the interactive image retains its original timing.
 ```sh
 meson setup build-semaphores -Dpok_tests=standalone_semaphores
 meson test -C build-semaphores --print-errorlogs
+```
+
+The timed mutex test holds a mutex across a contender's 5 ms timed lock
+attempt. It checks the timeout status and elapsed guest time (5–20 ms),
+then verifies that a retry acquires the mutex and reads the owner's value
+after release. Only the test image shuts down automatically.
+
+```sh
+meson setup build-timed-mutex -Dpok_tests=standalone_mutexes_timed
+meson test -C build-timed-mutex --print-errorlogs
 ```
 
 ## Legacy Make build

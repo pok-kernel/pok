@@ -130,14 +130,16 @@ for the original tool's role.
 ## Hello-world instruction coverage
 
 For the single-partition x86 hello-world fixture, stock QEMU can produce an
-instruction-address coverage CSV without Make, an emulator patch, or XCOV.
+instruction-address coverage CSV and an optional standalone HTML report
+without Make, an emulator patch, or XCOV.
 In addition to the Meson build dependencies, use GNU binutils and coreutils
 and QEMU with the TCG `one-insn-per-tb` accelerator option (tested on 11.1.2):
 
 ```sh
 meson setup build-coverage -Dpok_tests=hello_world_shutdown_qemu -Dc_args=-DPOK_NEEDS_COVERAGE_INFOS
 meson test -C build-coverage --print-errorlogs
-python3 build-aux/coverage-x86.py build-coverage build-coverage/coverage.csv
+python3 build-aux/coverage-x86.py build-coverage build-coverage/coverage.csv \
+  --html build-coverage/coverage.html
 ```
 
 The first boot reads the partition's x86 code-segment base from the guest's
@@ -150,13 +152,15 @@ the traced boot, not necessarily that the instruction retired. The report
 gives both ELF-linked and guest-linear addresses so the partition's
 relocation is explicit. It excludes other sections (including kernel
 `.text.realmode`), and does not report source, branch, or timing coverage. Timer-dependent kernel
-paths can differ between runs.
+paths can differ between runs. The optional HTML uses the exact same rows
+from that run, with separate kernel and partition tables and observed/total
+counts for each.
 
 The legacy Couverture workflow still needs a compatible QEMU that writes
 the Couverture binary trace and an `xcov` supporting the legacy commands
 in `misc/mk/grub-floppy.mk`. On stock QEMU 11.1.2 the old
 `-trace pok.elf.trace` argument is interpreted as an event name, not a
 trace output filename; the binary trace and the XCOV HTML reports cannot
-be reproduced with that setup. The CSV is a fixture-scoped alternative,
+be reproduced with that setup. The CSV and HTML are fixture-scoped alternatives,
 not a reader or writer of Couverture traces. Cheddar scheduling trace export
 is a separate workflow.

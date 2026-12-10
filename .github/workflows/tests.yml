@@ -179,6 +179,17 @@ jobs:
             -Docarina_example=data-arrays2 -Docarina_output="$RUNNER_TEMP/gen-arrays2"
           meson compile -C build-arrays2
           build-aux/test-ppc-prep build-arrays2 ocarina_data_arrays2 'Received value: Bonjour'
+      - name: Test Ocarina AeroTech09 on PowerPC PReP
+        run: |
+          build-aux/ocarina/generate-example case-study-aerotech09 "$RUNNER_TEMP/gen-aerotech09"
+          meson setup build-aerotech09 --cross-file misc/powerpc-prep.cross \
+            -Docarina_example=case-study-aerotech09 -Docarina_output="$RUNNER_TEMP/gen-aerotech09"
+          meson compile -C build-aerotech09 ocarina_case_study_aerotech09-pok.elf
+          scenario=ocarina_case_study_aerotech09
+          build-aux/test-ppc-prep build-aerotech09 "$scenario" 'Receive order 3'
+          log="build-aerotech09/$scenario.log"
+          grep -Eq '^Receive temperature [0-9]+$' "$log"
+          diff -u <(seq 0 3) <(sed -n 's/^Receive order //p' "$log" | sed -n '1,4p')
       - name: Test single-node Ocarina OSADL11 on PowerPC PReP
         if: matrix.shard == 'extended'
         run: |

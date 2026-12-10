@@ -157,13 +157,13 @@ end receive_order.i;
 
 process partition2_process
 features
-   orderout : out event data port integer;
+   orderout : out event data port integer {Queue_Size => 8;};
 	temperaturein : in data port integer {POK::Refresh_Time => 2000 ms;};
 end partition2_process;
 
 process partition1_process
 features
-   orderin : in event data port integer;
+   orderin : in event data port integer {Queue_Size => 8;};
 	temperatureout : out data port integer;
 end partition1_process;
 

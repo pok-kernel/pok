@@ -1,0 +1,5 @@
+[mutex] owner acquired lock
+[mutex] contended trylock timed out in 5-20 ms
+[mutex] owner releasing value 42
+[mutex] contender acquired value 42
+[mutex] contender released lock

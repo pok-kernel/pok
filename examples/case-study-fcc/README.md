@@ -1,0 +1,34 @@
+# FCC: generation-only baseline
+
+The two-node model is retained as a historical example, not a runnable
+flight-control demo. See [#189](https://github.com/pok-kernel/pok/issues/189).
+
+With Ocarina 2021.1 on PATH, run the following in a scratch directory
+containing a copy of this example's AADL files. It generates both nodes
+without running either the example or the generated Makefiles:
+
+```sh
+ocarina -aadlv2 -f -g pok_c \
+  main.aadl types.aadl runtime_position.aadl partitions_position.aadl \
+  runtime.aadl threads_position.aadl threads.aadl subprograms_position.aadl \
+  runtime_pilot.aadl rtl8029.aadl pilot_partitions.aadl subprograms_pilot.aadl \
+  pilot_threads.aadl memories.aadl
+```
+
+Check `generated-code/{pilot_kernel,position_kernel}/kernel/deployment.h`:
+
+- Pilot emits seven 500 ms slots, allocating partitions 0 through 6, in a
+  declared 1,000 ms frame. The slots total 3,500 ms.
+- Position emits two 500 ms slots in a 1,000 ms frame. The AADL binds
+  `position_netif` to `partition_netif`, but neither slot is allocated to
+  it: the slots name only negotiation and device computation.
+- The six pilot application process implementations have no application
+  thread instances. The callbacks in `pilot.c` and `position.c` do not
+  produce output values. The modeled request, feedback and error ports
+  specify connectivity, not a representative application payload.
+
+A runnable port needs the intended allocation and timing of both schedules,
+application thread bindings, and a sourced callback/data contract that
+specifies the expected request, feedback and error trace. Only then can a
+Make-free two-node build and a QEMU link test verify that contract; successful
+generation alone does not establish it.

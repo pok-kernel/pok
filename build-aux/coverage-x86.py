@@ -14,6 +14,8 @@
 
 import argparse
 import csv
+from html import escape
+from itertools import groupby
 from pathlib import Path
 import re
 import subprocess
@@ -86,11 +88,41 @@ def collect(kernel, partition):
             yield label, elf.name, f'{pc:#x}', f'{segment + pc:#x}', int(pc in hits)
 
 
+def write_html(output, rows):
+    output.write("""<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>POK x86 hello-world instruction dispatch coverage</title>
+<h1>POK x86 hello-world instruction dispatch coverage</h1>
+<p>Stock QEMU TCG block entries for instructions decoded in .text.
+Observed means dispatched, not necessarily retired.
+This is not XCOV, source coverage, branch coverage, or timing data.</p>
+""")
+    for component, group in groupby(rows, key=lambda row: row[0]):
+        instructions = list(group)
+        elf = instructions[0][1]
+        hits = sum(row[4] for row in instructions)
+        output.write(f'<h2>{escape(component)}: {escape(elf)}</h2>\n')
+        output.write(f'<p>{hits} / {len(instructions)} instructions observed.</p>\n')
+        output.write('<table><thead><tr><th scope="col">ELF PC</th>'
+                     '<th scope="col">Guest linear PC</th>'
+                     '<th scope="col">Dispatch</th></tr></thead><tbody>\n')
+        for _, _, pc, linear, observed in instructions:
+            status = 'Observed' if observed else 'Not observed'
+            output.write(f'<tr><td>{pc}</td><td>{linear}</td><td>{status}</td></tr>\n')
+        output.write('</tbody></table>\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('builddir', type=Path)
     parser.add_argument('report', type=Path)
+    parser.add_argument('--html', type=Path, help='also write a standalone HTML report')
     args = parser.parse_args()
+    if args.html is not None and (args.html.resolve() == args.report.resolve()
+                                  or (args.html.exists() and args.report.exists()
+                                      and args.html.samefile(args.report))):
+        parser.error('CSV and HTML output paths must be different')
     fixture = 'hello_world_shutdown_qemu'
     try:
         rows = list(collect(args.builddir / f'{fixture}-pok.elf',
@@ -101,6 +133,9 @@ def main():
         writer = csv.writer(output)
         writer.writerow(['component', 'elf', 'elf_pc', 'guest_linear_pc', 'observed'])
         writer.writerows(rows)
+    if args.html is not None:
+        with args.html.open('w', encoding='utf-8') as output:
+            write_html(output, rows)
 
 
 if __name__ == '__main__':

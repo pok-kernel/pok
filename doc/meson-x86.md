@@ -42,6 +42,16 @@ meson setup build-events -Dpok_tests=standalone_events
 meson test -C build-events --print-errorlogs
 ```
 
+The standalone semaphore test verifies that the waiting thread completes
+each of its two waits after the corresponding signal, then shuts down QEMU.
+It uses a shorter sender delay to exercise both waits in the first partition
+slot; the interactive image retains its original timing.
+
+```sh
+meson setup build-semaphores -Dpok_tests=standalone_semaphores
+meson test -C build-semaphores --print-errorlogs
+```
+
 ## Legacy Make build
 
 Other targets and workflows (including AADL/XML-generated applications,

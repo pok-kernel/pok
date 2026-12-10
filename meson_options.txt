@@ -1,6 +1,6 @@
 option('pok_tests', type: 'array', choices: [
     'hello_world_shutdown_qemu', 'events', 'assert', 'limit_threads', 'mutexes',
-    'semaphore_sched', 'test_modulo_div_64', 'test_printf', 'arinc653_sampling', 'smp_events', 'smp_mutexes', 'smp_semaphore_sched', 'standalone_events',
+    'semaphore_sched', 'test_modulo_div_64', 'test_printf', 'arinc653_sampling', 'smp_events', 'smp_mutexes', 'smp_semaphore_sched', 'standalone_events', 'standalone_semaphores',
   ], description: 'x86/QEMU test images to build (all by default)')
 
 option('ramses_output', type: 'string',

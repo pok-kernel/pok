@@ -424,6 +424,10 @@ endif
 if sparc
   scenarios = ['sparc_hello']
 endif
+standalone_tests = {
+  'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
+  'standalone_semaphores': ['examples/semaphores', 'POK_SEMAPHORES_EXAMPLE_SMOKE_TEST', 'P1T'],
+}
 example_directories = {}
 foreach example : get_option('pok_examples')
   example_directories += {'example-' + example: 'examples' / example}
@@ -431,8 +435,9 @@ endforeach
 foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
-  if scenario == 'standalone_events'
-    directory = 'examples/events'
+  is_standalone_test = standalone_tests.has_key(scenario)
+  if is_standalone_test
+    directory = standalone_tests[scenario][0]
   elif sparc
     directory = 'testsuite/sparc/hello'
   elif ppc
@@ -469,7 +474,7 @@ foreach scenario : scenarios + example_directories.keys()
       header = configure_file(input: config, output: target + '.h',
         command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
       args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
-      if scenario == 'standalone_events'
+      if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif
       lib = static_library(target + '-pok', libpok_c, header,
@@ -484,8 +489,8 @@ foreach scenario : scenarios + example_directories.keys()
       relative_dir = fs.relative_to(source_dir, meson.current_build_dir())
       source_args = args + ['-fmacro-prefix-map=' + relative_dir + '/=',
         '-fmacro-prefix-map=' + source_dir + '/=']
-      if scenario == 'standalone_events'
-        source_args += ['-DPOK_EVENTS_EXAMPLE_SMOKE_TEST=1']
+      if is_standalone_test
+        source_args += ['-D' + standalone_tests[scenario][1] + '=1']
       endif
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
@@ -501,9 +506,9 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
-    if scenario == 'standalone_events'
+    if is_standalone_test
       kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1']
-      receiver_filter = ['I received a signal ']
+      receiver_filter = [standalone_tests[scenario][2]]
     endif
     if not is_example and not cross_arch
       expected = files(directory / (scenario.startswith('smp_') ? 'meson-expected.txt' : 'expected.txt'))
@@ -541,9 +546,9 @@ foreach scenario : scenarios + example_directories.keys()
   endif
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
-  use_icount = scenario in [
+  use_icount = is_standalone_test or scenario in [
     'spar_data_arrays', 'smp_events', 'ocarina_middleware_queueing_timed',
-    'ocarina_simulink', 'ocarina_arinc653_threads', 'standalone_events',
+    'ocarina_simulink', 'ocarina_arinc653_threads',
   ]
   if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +

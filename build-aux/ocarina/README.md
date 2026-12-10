@@ -15,6 +15,18 @@ partition/thread startup and allocation, exception recovery, buffer and
 blackboard payload delivery, event delivery, and inter-partition queuing and sampling. Each test has its own build
 directory; no generated Makefiles are invoked.
 
+## Schedule preflight for legacy model probes
+
+`python3 build-aux/ocarina/check-schedule.py path/to/kernel/deployment.h`
+checks the pinned Ocarina backend's decimal deployment macros without
+changing the header or running Make. It verifies slot counts, durations,
+allocation IDs and the major-frame sum. Pass `--require-partition ID` for
+each partition the model requires to run; an unused partition is not
+automatically an error. This opt-in check does not verify the order or
+intended duration of windows, intra-partition policies or application
+behavior. See the FCC, Integrated and SIGAda09 example READMEs for
+case-specific commands and expected outcomes.
+
 ## Data arrays, step by step
 
 ```sh

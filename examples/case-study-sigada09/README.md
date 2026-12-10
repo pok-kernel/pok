@@ -34,3 +34,18 @@ and preemptive FIFO with ordered buffer delivery for the third. Retain the
 window order and memory-access intent while implementing and testing these
 properties. Neither x86 nor PowerPC was built or booted by these probes.
 See [#192](https://github.com/pok-kernel/pok/issues/192).
+
+The scratch x86 and PowerPC headers both pass the schedule preflight
+(set `out` to the target's scratch directory):
+
+```sh
+python3 build-aux/ocarina/check-schedule.py "$out/generated-code/module/kernel/deployment.h"
+```
+
+That checks only the module windows. Changing the generated scheduler
+constant to `POK_SCHED_FIFO` would not fix dispatch:
+`pok_partition_setup_scheduler` has no FIFO branch and falls back to
+round robin. Likewise, the lock-object API stores the PCP selector at
+creation but does not use it to raise or restore priority on lock and
+unlock. A faithful port needs both kernel behavior and generator lowering,
+not just a property spelling change.

@@ -128,8 +128,9 @@ ArduPilot checks that flight management receives the simulated GPS fix,
 that throttle receives speed `45`, and that yaw receives a valid sample.
 This exercises sampling-port delivery, not flight-control correctness.
 OSADL11 checks that the receiver gets the first queued value (`1`).
-It shuts down before the intentional divide-by-zero case; this does not
-verify the legacy recovery configuration.
+The receiver logs and skips inputs for which the quotient is undefined,
+then continues with the next input. A separate hosted regression exercises
+this path. Neither test verifies the legacy health-monitor recovery policy.
 
 To reproduce the PowerPC/PReP compile checks, use the same generated
 directories (or generate each with `generate-example`):

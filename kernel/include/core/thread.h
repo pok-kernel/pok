@@ -59,6 +59,10 @@ typedef struct {
   uint8_t partition;
   uint32_t sp;
   uint32_t init_stack_addr;
+#ifdef POK_NEEDS_LOCKOBJECTS
+  struct pok_lockobj *ceiling_top;
+  struct pok_lockobj *ceiling_wait;
+#endif
   uint8_t base_priority;
   uint8_t processor_affinity;
   /* stack pointer

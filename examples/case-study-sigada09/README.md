@@ -49,3 +49,28 @@ round robin. Likewise, the lock-object API stores the PCP selector at
 creation but does not use it to raise or restore priority on lock and
 unlock. A faithful port needs both kernel behavior and generator lowering,
 not just a property spelling change.
+
+## Immediate ceiling regression
+
+The Meson/Ocarina x86 regression now lowers the Ravenscar data access
+connections after generation. Both generated callers share one mutex for
+`instancied_black`. Its ceiling is the maximum generated base priority of
+its callers (4). The unprotected synchronous partition is not rewritten.
+The compatibility pass retains the memory-access property; it does not
+claim to enforce that property or validate the complete case study.
+
+```sh
+build-aux/ocarina/test-examples /tmp/pok-sigada09 case-study-sigada09
+meson setup build-ceiling -Dpok_tests=mutex_ceiling
+meson test -C build-ceiling --print-errorlogs
+```
+
+The generated guest checks the effective priority inside the protected
+call and restoration after unlock. The separate kernel guest checks
+preemption, nested ceilings, misuse and contended handoff. The API
+(`pok_mutex_create_ceiling`) supports untimed, non-recursive mutexes on
+single-CPU static-priority deployments. Nested locks must be released in
+reverse order; a contended acquisition while holding another ceiling is
+rejected. Protected code must not block or terminate while holding a mutex.
+This does not implement the FIFO scheduling modes tracked in #210 or
+verify PowerPC.

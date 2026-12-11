@@ -256,6 +256,11 @@ pok_ret_t pok_thread_suspend(void) {
 }
 
 pok_ret_t pok_thread_restart(const uint32_t tid) {
+#ifdef POK_NEEDS_LOCKOBJECTS
+  if (pok_threads[tid].ceiling_top || pok_threads[tid].ceiling_wait)
+    return POK_ERRNO_MODE;
+#endif
+
   /**
    * Reinit timing values
    */
@@ -289,6 +294,11 @@ pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us) {
   if (POK_CURRENT_PARTITION.thread_index_low > id ||
       POK_CURRENT_PARTITION.thread_index_high < id)
     return POK_ERRNO_THREADATTR;
+#ifdef POK_NEEDS_LOCKOBJECTS
+  if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
+    return POK_ERRNO_MODE;
+#endif
+
   pok_threads[id].priority = pok_threads[id].base_priority;
   // reset stack
   pok_context_reset(POK_USER_STACK_SIZE, pok_threads[id].init_stack_addr);
@@ -346,6 +356,11 @@ pok_ret_t pok_thread_set_priority(const uint32_t id, const uint32_t priority) {
   if (POK_CURRENT_PARTITION.thread_index_low > id ||
       POK_CURRENT_PARTITION.thread_index_high < id)
     return POK_ERRNO_PARAM;
+#ifdef POK_NEEDS_LOCKOBJECTS
+  if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
+    return POK_ERRNO_MODE;
+#endif
+
   pok_threads[id].priority = priority;
   /* preemption is always enabled so ... */
   pok_global_sched();

@@ -1,7 +1,13 @@
-# FCC: generation-only baseline
+# FCC: archived two-node case study
 
-The two-node model is retained as a historical example, not a runnable
-flight-control demo. See [#189](https://github.com/pok-kernel/pok/issues/189).
+**Disposition: historical reference only for both x86 nodes.**
+The pilot and position AADL and C sources are preserved unchanged.
+`Makefile.legacy` records the former build inputs; it is not a supported
+build path. Neither node is part of the aggregate examples build, and there
+is no supported Meson build or QEMU payload test. See
+[#189](https://github.com/pok-kernel/pok/issues/189).
+
+## Generation evidence
 
 With Ocarina 2021.1 on PATH, run the following in a scratch directory
 containing a copy of this example's AADL files. It generates both nodes
@@ -26,6 +32,8 @@ Check `generated-code/{pilot_kernel,position_kernel}/kernel/deployment.h`:
   thread instances. The callbacks in `pilot.c` and `position.c` do not
   produce output values. The modeled request, feedback and error ports
   specify connectivity, not a representative application payload.
+
+## Requirements for reinstatement
 
 A runnable port needs the intended allocation and timing of both schedules,
 application thread bindings, and a sourced callback/data contract that

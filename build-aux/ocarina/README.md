@@ -158,7 +158,7 @@ from its legacy Makefile, plus POK's AADL library and the pinned
 | AeroTech09, PowerPC/PReP | Ocarina + Meson pass. | The 40p smoke test checks temperature delivery and the first four orders in sequence, without guest assertions. Both order queues hold eight messages to buffer periodic releases between major-frame flushes; the runner stops QEMU at its timeout. |
 | AeroTech09, SPARC/LEON3 | Generation passes; experimental Meson build fails in `kernel/core/lockobj.c` because `IS_LOCK` is undefined for SPARC. | Blocked; not booted. |
 | ArduPilot, x86/QEMU | Ocarina + Meson pass for all four partitions. Receive ports have a nonzero refresh period, and callbacks skip empty, stale or incorrectly sized samples. | Verified replacement: GPS fix, throttle payload, yaw sample, and clean shutdown. |
-| FCC, two x86 nodes | Ocarina generates both nodes after aligning the inceptor position type with the AISLC input. | Not a Meson/QEMU replacement: the pilot processes contain no application threads, the pilot schedule specifies seven 500 ms slots in a 1000 ms frame, and the position schedule omits its network partition. The callbacks are stubs and do not produce a payload. No separate single-node model was found. |
+| [FCC](../../examples/case-study-fcc/README.md), two x86 nodes | Ocarina generates both nodes after aligning the inceptor position type with the AISLC input. | Both nodes are archived as model references. Pilot has no application threads and schedules 3500 ms of slots in a 1000 ms frame; position does not schedule its network partition. No application payload contract was recovered or verified in QEMU. |
 | [Integrated](../../examples/case-study-integrated/README.md), x86 and PowerPC/PReP | Stock Ocarina rejects legacy properties on both targets. With declaration-only additions, ARINC653 generation succeeds, but the schedule preflight rejects 120 ms of slots in a 100 ms frame. | Both variants are archived as model references, with no supported build or boot. Warm restart and memory permissions remain unverified. |
 | MILS, two x86 nodes | Ocarina + Meson build both nodes, retaining all partitions and their original windows. | Verified delivery of distinct integers on all three lanes in QEMU; no isolation claim. |
 | OSADL11, single-node x86/QEMU | Ocarina + Meson pass after supplying `Compute_Execution_Time` instead of `Recover_Execution_Time`. | Verified replacement: first queued payload and clean shutdown. The separate distributed model is outside this check. |
@@ -166,7 +166,7 @@ from its legacy Makefile, plus POK's AADL library and the pinned
 | OSADL11, single-node SPARC/LEON3 | Generation passes; experimental Meson build fails with the same missing `IS_LOCK` as AeroTech09. | Blocked; not booted. |
 | SIGAda09 | The x86 regression checks generated FIFO scheduling and immediate-ceiling calls in Ravenscar; `test-sigada09-schedule` checks scheduler and window metadata on x86 and PowerPC. | Full case-study behavior and PowerPC runtime remain unverified. |
 
-The disposition above retires only the two Integrated build variants.
+The disposition above retires the two Integrated build variants and the two-node FCC build.
 
 [baseline]: https://github.com/pok-kernel/pok/issues/120#issuecomment-7520141045
 

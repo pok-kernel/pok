@@ -32,7 +32,10 @@
 #include <dependencies.h>
 #include <errno.h>
 
+#if defined(POK_NEEDS_DEBUG) || defined(POK_NEEDS_INSTRUMENTATION) ||          \
+    defined(POK_NEEDS_COVERAGE_INFOS)
 #include <libc.h>
+#endif
 
 /**
  * \brief The array that contains ALL partitions in the system.
@@ -61,7 +64,10 @@ void pok_partition_setup_scheduler(const uint8_t pid) {
 #else
   case POK_SCHED_FIFO:
   case POK_SCHED_FIFO_NONPREEMPTIVE:
+#if defined(POK_NEEDS_DEBUG) || defined(POK_NEEDS_INSTRUMENTATION) ||          \
+    defined(POK_NEEDS_COVERAGE_INFOS)
     printf("FIFO selected without FIFO scheduler support\n");
+#endif
     for (;;)
       pok_arch_idle();
 #endif

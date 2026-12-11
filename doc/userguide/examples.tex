@@ -71,14 +71,6 @@ These examples are available in each release of POK.
       \texttt{http://code.google.com/p/ardupilot/} for documentation about this
       application code.
    \item
-      \textbf{case-study-integrated}: a case-study that shows we can use POK for
-      real avionics architecture. For that, we define an avionics architecture
-      using AADL and generates code for POK using Ocarina. The initial model is
-      defined by the Software Engineering Instute (SEI). See
-      \texttt{http://www.aadl.info/aadl/currentsite/examplemodel.html\#Family}
-      for more information about this initial model. Note that we convert this
-      model from AADLv1 to AADLv2 to make it working with Ocarina/POK.
-   \item
       \textbf{data-arrays}
          Test the use of array types and their use
          in communication with queuing ports. Use AADL
@@ -185,5 +177,7 @@ These examples are available in each release of POK.
          runtime.
 \end{itemize}
 
-
-
+The original Integrated avionics case study (adapted from the SEI AADL
+example) is retained in \texttt{examples/case-study-integrated} as a
+historical model, not a runnable x86 or PowerPC/PReP example. See the
+example README for the unresolved schedule and recovery requirements.

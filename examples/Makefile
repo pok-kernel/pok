@@ -11,7 +11,6 @@ SUBDIRS= \
 	arinc653-threads			\
 	case-study-aerotech09			\
 	case-study-ardupilot			\
-	case-study-integrated			\
 	case-study-mils				\
 	case-study-sigada09			\
 	case-study-osadl11			\

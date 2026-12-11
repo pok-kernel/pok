@@ -34,7 +34,6 @@ SUBDIRS= \
 #	mutexes				\ ### deprecated Makefile
 #	mutexes-timed			\ ### deprecated Makefile
 #	semaphores			\ ### deprecated Makefile
-#	case-study-fcc      \ ### deprecated Makefile
 #	debugging			\ ### was not used
 #	integrated			\ ### was not used
 #	middleware-buffer-timed		\ ### was not used

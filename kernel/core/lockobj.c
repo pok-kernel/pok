@@ -86,11 +86,15 @@ pok_ret_t pok_lockobj_create(pok_lockobj_t *obj,
   }
 
   if (attr->locking_policy == POK_LOCKOBJ_POLICY_PCP) {
-#if defined(POK_NEEDS_LOCKOBJECTS) && defined(POK_NEEDS_SCHED_STATIC)
+#if defined(POK_NEEDS_LOCKOBJECTS) &&                                          \
+    (defined(POK_NEEDS_SCHED_STATIC) || defined(POK_NEEDS_SCHED_FIFO))
+    bool_t priority_scheduler = POK_CURRENT_PARTITION.sched == POK_SCHED_STATIC;
+#ifdef POK_NEEDS_SCHED_FIFO
+    priority_scheduler |= POK_CURRENT_PARTITION.sched == POK_SCHED_FIFO;
+#endif
     if (attr->kind != POK_LOCKOBJ_KIND_MUTEX ||
         attr->queueing_policy != POK_QUEUEING_DISCIPLINE_FIFO ||
-        POK_CONFIG_NB_PROCESSORS != 1 ||
-        POK_CURRENT_PARTITION.sched != POK_SCHED_STATIC)
+        POK_CONFIG_NB_PROCESSORS != 1 || !priority_scheduler)
       return POK_ERRNO_LOCKOBJ_POLICY;
     obj->priority_ceiling = attr->priority_ceiling;
 #else

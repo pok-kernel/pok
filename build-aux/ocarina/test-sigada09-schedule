@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# The full application remains blocked on faithful priority-ceiling locking.
+set -euo pipefail
+
+src=$(cd "$(dirname "$0")" && pwd)
+out=$(realpath -m "${1:?usage: test-sigada09-schedule NEW_OUTPUT_DIRECTORY}")
+mkdir "$out"
+for arch in x86 ppc; do
+  "$src/generate-sigada09-schedule" "$out/$arch" "$arch"
+  module="$out/$arch/generated-code/module"
+  deployment="$module/kernel/deployment.h"
+  python3 "$src/check-schedule.py" "$deployment" \
+    --require-partition 0 --require-partition 1 --require-partition 2
+  grep -Fx '#define POK_NEEDS_SCHED_FIFO 1' "$deployment"
+  grep -Fx '#define POK_NEEDS_SCHED_FIFO_NONPREEMPTIVE 1' "$deployment"
+  grep -Fx '#define POK_CONFIG_PARTITIONS_SCHEDULER {POK_SCHED_FIFO_NONPREEMPTIVE,POK_SCHED_FIFO,POK_SCHED_FIFO}' "$deployment"
+  grep -Fx '#define POK_CONFIG_SCHEDULING_SLOTS {200000000,200000000,100000000}' "$deployment"
+  grep -Fx '#define POK_CONFIG_SCHEDULING_SLOTS_ALLOCATION {0,1,2}' "$deployment"
+  grep -Fx '#define POK_CONFIG_SCHEDULING_MAJOR_FRAME 500000000' "$deployment"
+  for pair in 'part1 4 3 1' 'part2 4 3 1' 'part3 2 2 1'; do
+    read -r part expected <<< "$pair"
+    actual=$(sed -nE 's/^[[:space:]]*tattr.BASE_PRIORITY = ([0-9]+);$/\1/p' "$module/$part/main.c" | paste -sd ' ')
+    test "$actual" = "$expected"
+  done
+done

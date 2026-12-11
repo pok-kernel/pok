@@ -32,7 +32,10 @@
 #include <dependencies.h>
 #include <errno.h>
 
+#if defined(POK_NEEDS_DEBUG) || defined(POK_NEEDS_INSTRUMENTATION) ||          \
+    defined(POK_NEEDS_COVERAGE_INFOS)
 #include <libc.h>
+#endif
 
 /**
  * \brief The array that contains ALL partitions in the system.
@@ -51,6 +54,23 @@ extern uint64_t partition_processor_affinity[];
 void pok_partition_setup_scheduler(const uint8_t pid) {
 #ifdef POK_CONFIG_PARTITIONS_SCHEDULER
   switch (((pok_sched_t[])POK_CONFIG_PARTITIONS_SCHEDULER)[pid]) {
+#ifdef POK_HAS_FIFO_SCHEDULER
+  case POK_SCHED_FIFO:
+    pok_partitions[pid].sched_func = &pok_sched_part_fifo;
+    break;
+  case POK_SCHED_FIFO_NONPREEMPTIVE:
+    pok_partitions[pid].sched_func = &pok_sched_part_fifo_nonpreemptive;
+    break;
+#else
+  case POK_SCHED_FIFO:
+  case POK_SCHED_FIFO_NONPREEMPTIVE:
+#if defined(POK_NEEDS_DEBUG) || defined(POK_NEEDS_INSTRUMENTATION) ||          \
+    defined(POK_NEEDS_COVERAGE_INFOS)
+    printf("FIFO selected without FIFO scheduler support\n");
+#endif
+    for (;;)
+      pok_arch_idle();
+#endif
 #ifdef POK_NEEDS_SCHED_RMS
   case POK_SCHED_RMS:
     pok_partitions[pid].sched_func = &pok_sched_part_rms;
@@ -281,7 +301,7 @@ pok_ret_t pok_partition_set_mode(const uint8_t pid,
             POK_STATE_DELAYED_START) { // delayed start, the delay is in the
                                        // wakeup time
           if (!thread->wakeup_time) {
-            thread->state = POK_STATE_RUNNABLE;
+            pok_sched_unlock_thread(pok_partitions[pid].thread_index_low + i);
           } else {
             thread->state = POK_STATE_WAITING;
           }
@@ -294,7 +314,7 @@ pok_ret_t pok_partition_set_mode(const uint8_t pid,
             POK_STATE_DELAYED_START) { // delayed start, the delay is in the
                                        // wakeup time
           if (!thread->wakeup_time) {
-            thread->state = POK_STATE_RUNNABLE;
+            pok_sched_unlock_thread(pok_partitions[pid].thread_index_low + i);
             thread->wakeup_time += POK_GETTICK();
             if (thread->time_capacity > 0)
               thread->end_time = thread->wakeup_time + thread->time_capacity;

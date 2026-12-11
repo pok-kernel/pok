@@ -60,7 +60,8 @@ if [[ $example == case-study-sigada09 ]]; then
   sed '/^end ARINC653;/i Access_Type : enumeration (read, write, read_write) applies to (memory);' \
       "$(ocarina-config --prefix)/share/ocarina/AADLv2/arinc653.aadl" > arinc653.aadl
   models=("$output/model.aadl")
-  properties=("$output/arinc653.aadl")
+  properties=("$output/arinc653.aadl" "$src/build-aux/ocarina/pok_fifo.aadl")
+  ocarina -aadlv2 -f -g aadl_min "${models[@]}" "$src/misc/aadl-library.aadl" "${properties[@]}" > normalized.aadl
 fi
 root=()
 nodes=(cpu)
@@ -91,30 +92,10 @@ ocarina -aadlv2 -f -g pok_c "${root[@]}" "${models[@]}" "$src/misc/aadl-library.
 for node in "${nodes[@]}"; do
   test -s "generated-code/$node/kernel/deployment.h"
 
-# The pinned backend emits these values in milliseconds; the kernel uses ns.
-python3 - "generated-code/$node/kernel/deployment.h" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-text = path.read_text()
-for name, pattern in (
-    ("SLOTS", r"\{\d+(?:,\s*\d+)*\}"),
-    ("MAJOR_FRAME", r"\d+"),
-):
-    text, count = re.subn(
-        rf"^(#define POK_CONFIG_SCHEDULING_{name} )({pattern})$",
-        lambda m: m[1] + re.sub(r"\d+", lambda n: str(int(n[0]) * 1_000_000), m[2]),
-        text,
-        flags=re.MULTILINE,
-    )
-    if count != 1:
-        sys.exit(f"Unexpected Ocarina schedule: {name}")
-path.write_text(text)
-PY
+  python3 "$src/build-aux/ocarina/schedule-to-ns.py" "generated-code/$node/kernel/deployment.h"
 done
 if [[ $example == case-study-sigada09 ]]; then
+  python3 "$src/build-aux/ocarina/lower-fifo.py" normalized.aadl generated-code/module/kernel/deployment.h pok_kernel.i
   python3 "$src/build-aux/ocarina/lower-sigada09-ceiling.py" model.aadl generated-code/module
 fi
 if [[ ${#nodes[@]} == 2 ]]; then

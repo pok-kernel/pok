@@ -108,12 +108,11 @@ void sigada09_check_restored(unsigned int base, unsigned int ceiling);
          "POK_CONFIG_PARTITIONS_SIZE {131072,131072,131072}"),
         ("POK_CONFIG_NB_LOCKOBJECTS 1", "POK_CONFIG_NB_LOCKOBJECTS 2"),
         ("POK_CONFIG_PARTITIONS_NLOCKOBJECTS {0,0,1}", "POK_CONFIG_PARTITIONS_NLOCKOBJECTS {0,1,1}"),
-        ("POK_NEEDS_SCHED_RR 1", "POK_NEEDS_SCHED_RR 1\n#define POK_NEEDS_SCHED_STATIC 1"
-         "\n#define POK_NEEDS_THREAD_ID 1\n#define POK_NEEDS_THREAD_SLEEP 1"),
-        ("POK_CONFIG_PARTITIONS_SCHEDULER {POK_SCHED_RR,POK_SCHED_RR,POK_SCHED_RR}",
-         "POK_CONFIG_PARTITIONS_SCHEDULER {POK_SCHED_RR,POK_SCHED_STATIC,POK_SCHED_RR}"),
     ]:
         config = replace_once(config, f"#define {old}\n", f"#define {new}\n")
+    config = replace_once(config, "#define POK_NEEDS_SCHED_FIFO 1\n",
+                          "#define POK_NEEDS_SCHED_FIFO 1\n"
+                          "#define POK_NEEDS_THREAD_ID 1\n#define POK_NEEDS_THREAD_SLEEP 1\n")
     header = replace_once(deployment.read_text(), "\n#endif",
                           "\n#define POK_NEEDS_MUTEXES 1\n\n#endif")
     for path, contents in ((activity, code), (main, init), (kernel, config), (deployment, header)):

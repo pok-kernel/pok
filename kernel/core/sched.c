@@ -189,6 +189,82 @@ uint8_t pok_elect_partition() {
   return next_partition;
 }
 
+#ifdef POK_HAS_FIFO_SCHEDULER
+#if POK_CONFIG_NB_PROCESSORS != 1
+#error "FIFO partition scheduling currently requires a single processor"
+#endif
+
+static uint64_t ready_order;
+
+static bool_t uses_fifo(uint8_t partition) {
+  pok_sched_t policy = pok_partitions[partition].sched;
+  return policy == POK_SCHED_FIFO || policy == POK_SCHED_FIFO_NONPREEMPTIVE;
+}
+
+static void pok_sched_make_ready(uint32_t id, uint64_t ready_time) {
+  pok_thread_t *thread = &pok_threads[id];
+  if (thread->state != POK_STATE_RUNNABLE && uses_fifo(thread->partition)) {
+    thread->ready_time = ready_time;
+    thread->ready_order = ++ready_order;
+  }
+  thread->state = POK_STATE_RUNNABLE;
+}
+
+void pok_sched_requeue_ready(uint32_t id) {
+  pok_thread_t *thread = &pok_threads[id];
+  if (thread->state == POK_STATE_RUNNABLE &&
+      pok_partitions[thread->partition].sched == POK_SCHED_FIFO) {
+    thread->ready_time = POK_GETTICK();
+    thread->ready_order = ++ready_order;
+  }
+}
+
+/* A sleeping partition may discover several due releases together. Their
+ * scheduled ready times order them; the ticket breaks ties in insertion order.
+ */
+static bool_t ready_before(const pok_thread_t *a, const pok_thread_t *b) {
+  return a->ready_time < b->ready_time ||
+         (a->ready_time == b->ready_time && a->ready_order < b->ready_order);
+}
+
+uint32_t pok_sched_part_fifo(uint32_t low, uint32_t high, uint32_t prev,
+                             uint32_t current) {
+  (void)prev;
+  (void)current;
+  uint32_t best = IDLE_THREAD;
+  for (uint32_t id = low; id < high; ++id) {
+    const pok_thread_t *candidate = &pok_threads[id];
+    const pok_thread_t *head = &pok_threads[best];
+    if (candidate->state == POK_STATE_RUNNABLE &&
+        (best == IDLE_THREAD || candidate->priority > head->priority ||
+         (candidate->priority == head->priority &&
+          ready_before(candidate, head)))) {
+      best = id;
+    }
+  }
+  return best;
+}
+
+uint32_t pok_sched_part_fifo_nonpreemptive(uint32_t low, uint32_t high,
+                                           uint32_t prev, uint32_t current) {
+  (void)prev;
+  if (current >= low && current < high &&
+      pok_threads[current].state == POK_STATE_RUNNABLE)
+    return current;
+
+  uint32_t best = IDLE_THREAD;
+  for (uint32_t id = low; id < high; ++id) {
+    const pok_thread_t *candidate = &pok_threads[id];
+    const pok_thread_t *head = &pok_threads[best];
+    if (candidate->state == POK_STATE_RUNNABLE &&
+        (best == IDLE_THREAD || ready_before(candidate, head))) {
+      best = id;
+    }
+  }
+  return best;
+}
+#endif
+
 uint32_t pok_elect_thread(uint8_t new_partition_id) {
   uint64_t now = POK_GETTICK();
   pok_partition_t *new_partition = &(pok_partitions[new_partition_id]);
@@ -207,17 +283,31 @@ uint32_t pok_elect_thread(uint8_t new_partition_id) {
     if (thread->processor_affinity == pok_get_proc_id()) {
 
 #if defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING) ||     \
-    defined(POK_NEEDS_PORTS_SAMPLING)
-      if ((thread->state == POK_STATE_WAITING) &&
-          (thread->wakeup_time <= now)) {
+    defined(POK_NEEDS_PORTS_SAMPLING) || defined(POK_HAS_FIFO_SCHEDULER)
+      if ((thread->state == POK_STATE_WAITING) && (thread->wakeup_time <= now)
+#if defined(POK_HAS_FIFO_SCHEDULER) && !defined(POK_NEEDS_LOCKOBJECTS) &&      \
+    !defined(POK_NEEDS_PORTS_QUEUEING) && !defined(POK_NEEDS_PORTS_SAMPLING)
+          && uses_fifo(new_partition_id)
+#endif
+      ) {
+#ifdef POK_HAS_FIFO_SCHEDULER
+        pok_sched_make_ready(new_partition->thread_index_low + i,
+                             thread->wakeup_time);
+#else
         thread->state = POK_STATE_RUNNABLE;
+#endif
       }
 #endif
 
       if ((thread->state == POK_STATE_WAIT_NEXT_ACTIVATION) &&
           (thread->next_activation <= now)) {
         assert(thread->time_capacity);
+#ifdef POK_HAS_FIFO_SCHEDULER
+        pok_sched_make_ready(new_partition->thread_index_low + i,
+                             thread->next_activation);
+#else
         thread->state = POK_STATE_RUNNABLE;
+#endif
         thread->remaining_time_capacity = thread->time_capacity;
         thread->next_activation = thread->next_activation + thread->period;
       }
@@ -254,7 +344,13 @@ uint32_t pok_elect_thread(uint8_t new_partition_id) {
     }
     if ((POK_SCHED_CURRENT_THREAD != IDLE_THREAD) &&
         (POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_main) &&
-        (POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)) {
+        (POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)
+#ifdef POK_HAS_FIFO_SCHEDULER
+        && (!uses_fifo(POK_CURRENT_THREAD.partition) ||
+            (POK_CURRENT_THREAD.state == POK_STATE_RUNNABLE &&
+             POK_CURRENT_THREAD.partition == new_partition_id))
+#endif
+    ) {
       if (POK_CURRENT_THREAD.remaining_time_capacity > 0) {
         POK_CURRENT_THREAD.remaining_time_capacity =
             POK_CURRENT_THREAD.remaining_time_capacity - 1;
@@ -685,12 +781,13 @@ uint32_t pok_sched_part_rr(const uint32_t index_low, const uint32_t index_high,
   return elected;
 }
 
-#if defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING) ||     \
-    defined(POK_NEEDS_PORTS_SAMPLING)
 void pok_sched_unlock_thread(const uint32_t thread_id) {
+#ifdef POK_HAS_FIFO_SCHEDULER
+  pok_sched_make_ready(thread_id, POK_GETTICK());
+#else
   pok_threads[thread_id].state = POK_STATE_RUNNABLE;
-}
 #endif
+}
 
 #if defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING) ||     \
     defined(POK_NEEDS_PORTS_SAMPLING) || defined(POK_NEEDS_THREAD_SLEEP) ||    \
@@ -735,7 +832,7 @@ void pok_sched_activate_error_thread(void) {
     pok_threads[error_thread].period = 100;
     pok_threads[error_thread].next_activation = 0;
 
-    pok_threads[error_thread].state = POK_STATE_RUNNABLE;
+    pok_sched_unlock_thread(error_thread);
     pok_sched_context_switch(error_thread, TRUE);
   }
 }

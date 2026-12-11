@@ -13,42 +13,45 @@ the design this example aims to illustrate:
 The windows match the model's 500 ms frame. They are not a substitute
 for the dispatch and mutual-exclusion policies *within* the partitions.
 
-On both x86 and the legacy PowerPC/PReP variant (architecture/BSP
-substitution only), Ocarina 2021.1 rejects the old slot and memory-access
-property declarations before generation. Restoring those declarations in a
-scratch copy of the tool's ARINC653 property set, without removing the
-model's memory-access annotation, exposes the next failure: the backend
-rejects the `priority_ceiling_protocol` enumerator.
+## Dispatch semantics
 
-Changing only that enumerator to `IMMEDIATE_PRIORITY_CEILING_PROTOCOL` in
-the scratch model allows ARINC653-flavored generation for both targets, but
-does **not** implement the paper's design. Generated kernel metadata selects
-round robin for all three partitions, and generated Ravenscar task bodies
-call their subprograms with the address of the shared data directly, without
-ceiling lock/unlock operations. The syntax change was therefore not applied
-to the retained model.
+- **Synchronous:** `POK_SCHED_FIFO_NONPREEMPTIVE` dispatches the oldest
+  ready process, regardless of priority. It keeps the running process
+  until that process blocks, stops, completes its period, or exhausts
+  its budget. The module can still switch partitions at a slot boundary;
+  on reentry an unfinished runnable process resumes.
+- **Ravenscar and Queued-Buffer:** `POK_SCHED_FIFO` dispatches the highest
+  effective priority first. Equal-priority processes run in arrival order
+  without time slicing. A strictly higher priority preempts; the
+  preempted process retains its position among its peers.
+- A blocked process reenters at the tail when it becomes ready; resuming
+  an already-ready process does not move it. Changing a ready process's
+  priority in the preemptive policy places it at the tail of the new
+  priority. Deferred releases are ordered by scheduled release time, with
+  simultaneous releases discovered in the same scan ordered by thread ID.
 
-A faithful port must demonstrate non-preemptive dispatch for the first
-partition, effective ceiling locking and preemptive FIFO for the second,
-and preemptive FIFO with ordered buffer delivery for the third. Retain the
-window order and memory-access intent while implementing and testing these
-properties. Neither x86 nor PowerPC was built or booted by these probes.
-See [#192](https://github.com/pok-kernel/pok/issues/192).
+These policies are currently available on single-processor deployments.
+The QEMU `sched_fifo` test checks ordering, preemption at resume and at
+timed and periodic releases, and non-preemptive continuation across
+partition-window boundaries.
 
-The scratch x86 and PowerPC headers both pass the schedule preflight
-(set `out` to the target's scratch directory):
+## Ocarina deployment regression
+
+The model declares a `POK_FIFO::Policy` for each partition and supplies
+the runtime `Priority` values alongside the simulation annotations.
+The pinned Ocarina 2021.1 ARINC653 backend always writes RR, so the
+generation wrapper lowers the explicit annotations from normalized AADL
+and cross-checks the header's slot-to-partition mapping before replacing
+its scheduler entries.
 
 ```sh
-python3 build-aux/ocarina/check-schedule.py "$out/generated-code/module/kernel/deployment.h"
+build-aux/ocarina/test-sigada09-schedule /tmp/pok-sigada09-regression
 ```
 
-That checks only the module windows. Changing the generated scheduler
-constant to `POK_SCHED_FIFO` would not fix dispatch:
-`pok_partition_setup_scheduler` has no FIFO branch and falls back to
-round robin. Likewise, the lock-object API stores the PCP selector at
-creation but does not use it to raise or restore priority on lock and
-unlock. A faithful port needs both kernel behavior and generator lowering,
-not just a property spelling change.
+This checks generated x86 and legacy PowerPC/PReP deployments, including
+the scheduler table, priorities, and the 200/200/100 ms windows. It uses
+a scratch compatibility copy for old slot and memory-access properties;
+it checks deployment metadata, not execution on PowerPC.
 
 ## Immediate ceiling regression
 
@@ -72,5 +75,6 @@ preemption, nested ceilings, misuse and contended handoff. The API
 single-CPU static-priority deployments. Nested locks must be released in
 reverse order; a contended acquisition while holding another ceiling is
 rejected. Protected code must not block or terminate while holding a mutex.
-This does not implement the FIFO scheduling modes tracked in #210 or
-verify PowerPC.
+The generated x86 regression runs with both FIFO scheduling and immediate
+ceiling locking. Follow [#192](https://github.com/pok-kernel/pok/issues/192)
+for full case-study validation.

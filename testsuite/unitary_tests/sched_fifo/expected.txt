@@ -1,0 +1,2 @@
+Priority FIFO: equal-priority order and timed/periodic preemption
+Nonpreemptive FIFO: ready order and slot reentry

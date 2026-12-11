@@ -47,6 +47,10 @@
 
 typedef struct {
   uint8_t priority;
+#ifdef POK_HAS_FIFO_SCHEDULER
+  uint64_t ready_time;
+  uint64_t ready_order;
+#endif
   int64_t period;
   uint64_t deadline;
   int64_t time_capacity;

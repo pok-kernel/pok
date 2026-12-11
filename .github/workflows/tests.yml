@@ -191,6 +191,9 @@ jobs:
             -Docarina_example=case-study-osadl11 -Docarina_output="$RUNNER_TEMP/gen-osadl11"
           meson compile -C build-osadl11 ocarina_case_study_osadl11-pok.elf
           build-aux/test-ppc-prep build-osadl11 ocarina_case_study_osadl11 'Received value 1'
+      - name: Test Ocarina SIGAda09 on PowerPC PReP
+        if: matrix.shard == 'extended'
+        run: build-aux/ocarina/test-sigada09-prep "$RUNNER_TEMP/pok-sigada09-prep"
       - name: Test Ocarina case studies on SPARC LEON3
         if: matrix.shard == 'extended'
         run: |

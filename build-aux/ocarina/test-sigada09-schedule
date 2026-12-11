@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The full application remains blocked on faithful priority-ceiling locking.
+# Verify generated metadata separately from the runtime smoke tests.
 set -euo pipefail
 
 src=$(cd "$(dirname "$0")" && pwd)

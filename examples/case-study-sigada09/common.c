@@ -16,7 +16,6 @@
 #include <libc/stdio.h>
 
 #ifdef POK_SIGADA09_CEILING_SMOKE_TEST
-#include <core/shutdown.h>
 #include <core/thread.h>
 
 static unsigned int in_operation;
@@ -31,16 +30,17 @@ static unsigned int get_priority(void) {
 }
 
 void sigada09_check_restored(unsigned int base, unsigned int ceiling) {
+  static int verified;
   if (in_operation != ceiling || get_priority() != base) {
-    printf("[ceiling] SIGAda09 priority check failed\n");
-    pok_shutdown();
+    printf("[sigada09] priority check failed\n");
+    __builtin_trap();
   }
   /* The highest-priority caller cannot demonstrate a boost. Wait for the
    * lower-priority caller to execute and return from its protected operation.
    */
-  if (base < ceiling) {
-    printf("[ceiling] SIGAda09 shared-data call boosted and restored\n");
-    pok_shutdown();
+  if (base < ceiling && !verified) {
+    printf("[sigada09] shared-data call boosted and restored\n");
+    verified = 1;
   }
 }
 #endif

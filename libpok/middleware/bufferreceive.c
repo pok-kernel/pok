@@ -48,6 +48,7 @@ pok_ret_t pok_buffer_receive(const pok_buffer_id_t id, const uint64_t timeout,
   while (pok_buffers[id].empty == TRUE) {
     if (timeout == 0) {
       pok_event_unlock(pok_buffers[id].lock);
+      return POK_ERRNO_EMPTY;
     } else {
       ret = pok_event_wait(pok_buffers[id].lock, timeout);
       if (ret != POK_ERRNO_OK) {

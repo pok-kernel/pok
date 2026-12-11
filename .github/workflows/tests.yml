@@ -235,6 +235,8 @@ jobs:
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ matrix.shard }}-
       - name: Test Ocarina AeroTech09 on PowerPC PReP
+        env:
+          POK_PREP_TIMEOUT_DIAGNOSTICS: "1"
         run: |
           build-aux/ocarina/generate-example case-study-aerotech09 "$RUNNER_TEMP/gen-aerotech09"
           meson setup build-aerotech09 --cross-file misc/powerpc-prep.cross \

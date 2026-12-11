@@ -27,6 +27,8 @@ typedef unsigned int pok_spinlock_t;
     (_spin_) = 0;                                                              \
   } while (0)
 
+#define IS_LOCK(_spin_) ((_spin_) != 0)
+
 #define SPIN_LOCK(_spin_)                                                      \
   do {                                                                         \
     asm volatile("1:              \n"                                          \

@@ -421,7 +421,7 @@ if ocarina_distributed
   ocarina_scenario += '_' + get_option('ocarina_node')
 endif
 if ocarina_output != ''
-  if sparc or (ocarina_example == 'data-arrays2' and not ppc) or (ppc and ocarina_example not in ['data-arrays2', 'case-study-aerotech09', 'case-study-osadl11'])
+  if (sparc and ocarina_example not in ['case-study-aerotech09', 'case-study-osadl11']) or (ocarina_example == 'data-arrays2' and not ppc) or (ppc and ocarina_example not in ['data-arrays2', 'case-study-aerotech09', 'case-study-osadl11'])
     error('Unsupported architecture for Ocarina example ' + ocarina_example)
   endif
   scenarios += [ocarina_scenario]
@@ -431,7 +431,7 @@ if spar_output != ''
   scenarios += ['spar_data_arrays']
 endif
 if sparc
-  scenarios = ['sparc_hello']
+  scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
 endif
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],

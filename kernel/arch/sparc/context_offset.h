@@ -21,6 +21,9 @@
 #ifndef __POK_SPARC_CONTEXT_OFFSET_H__
 #define __POK_SPARC_CONTEXT_OFFSET_H__
 
+/* SPARC V8 ABI: register spill area plus outgoing argument slots. */
+#define SPARC_STACK_FRAME 0x60
+
 /*
  * registers saved "over" the stack
  * st %xx, [%sp + OFFSET]

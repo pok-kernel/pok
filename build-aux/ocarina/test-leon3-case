@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# The guests are periodic and are not expected to exit on their own.
+set -euo pipefail
+
+example=${1:?usage: test-leon3-case EXAMPLE BUILD_DIR}
+build=${2:?usage: test-leon3-case EXAMPLE BUILD_DIR}
+case "$example" in
+  case-study-osadl11|case-study-aerotech09) ;;
+  *) echo "Unsupported LEON3 case study: $example" >&2; exit 2 ;;
+esac
+scenario=ocarina_${example//-/_}
+log="$build/$scenario.log"
+
+# Use virtual time so that a busy host doesn't change the guest's schedule.
+status=0
+timeout 20 qemu-system-sparc -M leon3_generic -icount shift=3,align=off,sleep=off \
+  -kernel "$build/$scenario-pok.elf" -display none -monitor none -serial stdio \
+  >"$log" 2>&1 || status=$?
+cat "$log"
+[[ $status == 124 ]]
+grep -Fxq 'POK kernel initialized' "$log"
+if grep -Eq 'FATAL ERROR|Unhandled trap|Assertion .* failed' "$log"; then
+  exit 1
+fi
+
+case "$example" in
+  case-study-osadl11)
+    diff -u <(seq 1 4) <(sed -n 's/^Received value //p' "$log" | sed -n '1,4p')
+    ;;
+  case-study-aerotech09)
+    diff -u <(seq 0 3) <(sed -n 's/^Receive order //p' "$log" | sed -n '1,4p')
+    # Temperature is sampled, not queued; check that a later value arrives too.
+    grep -Fxq 'Receive temperature 3' "$log"
+    grep -Eq '^Receive temperature ([4-9]|[1-9][0-9]+)$' "$log"
+    ;;
+esac

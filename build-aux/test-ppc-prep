@@ -7,8 +7,14 @@ scenario=${2:-ppc_hello}
 expected=${3:-Hello, World!}
 powerpc-linux-gnu-objcopy -O binary "$build/$scenario-pok.elf" "$build/$scenario.rom"
 status=0
-timeout 10 qemu-system-ppc -M 40p -bios "$build/$scenario.rom" \
-  -display none -monitor none -serial stdio -nic none > "$build/$scenario.log" 2>&1 || status=$?
+qemu=(qemu-system-ppc -M 40p -bios "$build/$scenario.rom"
+  -display none -monitor none -serial stdio -nic none)
+if [[ ${POK_PREP_TIMEOUT_DIAGNOSTICS:-0} == 1 ]]; then
+  python3 "$(dirname "$0")/ppc-prep-diagnostics.py" \
+    "$build/$scenario.log" "$expected" "${qemu[@]}" || status=$?
+else
+  timeout 10 "${qemu[@]}" > "$build/$scenario.log" 2>&1 || status=$?
+fi
 cat "$build/$scenario.log"
 [[ $status == 124 ]]
 grep -Fxq 'POK kernel initialized' "$build/$scenario.log"

@@ -421,7 +421,7 @@ if ocarina_distributed
   ocarina_scenario += '_' + get_option('ocarina_node')
 endif
 if ocarina_output != ''
-  if (sparc and ocarina_example not in ['case-study-aerotech09', 'case-study-osadl11']) or (ocarina_example == 'data-arrays2' and not ppc) or (ppc and ocarina_example not in ['data-arrays2', 'case-study-aerotech09', 'case-study-osadl11'])
+  if (sparc and ocarina_example not in ['case-study-aerotech09', 'case-study-osadl11']) or (ocarina_example == 'data-arrays2' and not ppc) or (ppc and ocarina_example not in ['data-arrays2', 'case-study-aerotech09', 'case-study-osadl11', 'case-study-sigada09'])
     error('Unsupported architecture for Ocarina example ' + ocarina_example)
   endif
   scenarios += [ocarina_scenario]

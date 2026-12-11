@@ -1,4 +1,4 @@
-# SIGAda09: scheduling and locking prerequisites
+# SIGAda09: x86 and PowerPC/PReP
 
 Section 6 of [*Validate, Simulate, and Implement ARINC653 Systems using
 the AADL*](https://www.lip6.fr/Fabrice.Kordon/pdf/2009-sigada.pdf) documents
@@ -59,8 +59,9 @@ The Meson/Ocarina x86 regression now lowers the Ravenscar data access
 connections after generation. Both generated callers share one mutex for
 `instancied_black`. Its ceiling is the maximum generated base priority of
 its callers (4). The unprotected synchronous partition is not rewritten.
-The compatibility pass retains the memory-access property; it does not
-claim to enforce that property or validate the complete case study.
+The compatibility pass retains the legacy read-only memory annotation for
+model analysis. The generated POK deployment does not enforce that AADL
+property; neither retained target is a memory-protection demonstration.
 
 ```sh
 build-aux/ocarina/test-examples /tmp/pok-sigada09 case-study-sigada09
@@ -75,6 +76,19 @@ preemption, nested ceilings, misuse and contended handoff. The API
 single-CPU static-priority deployments. Nested locks must be released in
 reverse order; a contended acquisition while holding another ceiling is
 rejected. Protected code must not block or terminate while holding a mutex.
-The generated x86 regression runs with both FIFO scheduling and immediate
-ceiling locking. Follow [#192](https://github.com/pok-kernel/pok/issues/192)
-for full case-study validation.
+## Runtime coverage
+
+Both retained variants build without POK Makefiles. The QEMU smoke tests
+require a Ravenscar priority boost and restoration, followed by receipt of
+the first two queued integers (`0`, then `1`). The x86 guest shuts down
+after the second receipt; the PowerPC/PReP runner stops the periodic guest
+at its timeout.
+
+```sh
+build-aux/ocarina/test-sigada09-prep /tmp/pok-sigada09-prep
+```
+
+The two producers can fill the three-element queue before the next consumer
+release. Generated nonblocking sends drop new samples when full rather
+than overwriting queued data; empty polls do not dispatch the consumer.
+These are behavioral smoke tests, not exhaustive timing or isolation tests.

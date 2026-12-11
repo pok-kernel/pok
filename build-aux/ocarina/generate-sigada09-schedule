@@ -1,30 +1,6 @@
 #!/usr/bin/env bash
-# Generate a deployment for scheduler validation only, not a runnable port.
+# Use the same generation path for the metadata check and runtime builds.
 set -euo pipefail
 
-src=$(cd "$(dirname "$0")/../.." && pwd)
-out=$(realpath -m "${1:?usage: generate-sigada09-schedule NEW_OUTPUT_DIRECTORY [ppc]}")
-arch=${2:-x86}
-mkdir "$out"
-cd "$out"
-arch_args=()
-case "$arch" in
-  x86) ;;
-  ppc) arch_args=(-e 's/POK::Architecture => x86;/POK::Architecture => ppc;/' -e 's/POK::BSP => x86_qemu;/POK::BSP => prep;/') ;;
-  *) echo "Unsupported SIGAda09 architecture: $arch" >&2; exit 2 ;;
-esac
-# Keep the application's locking policy and memory-access annotations in
-# the source model. This copy works around the pinned backend's unsupported
-# enumerator only to exercise schedule generation (see #192 and #211).
-sed -e 's/ARINC653::Partition_Slots/POK::Slots/' \
-    -e 's/ARINC653::Slots_Allocation/POK::Slots_Allocation/' \
-    -e 's/=> PRIORITY_CEILING_PROTOCOL;/=> IMMEDIATE_PRIORITY_CEILING_PROTOCOL;/' \
-    "${arch_args[@]}" "$src/examples/case-study-sigada09/model.aadl" > model.aadl
-sed '/^end ARINC653;/i Access_Type : enumeration (read, write, read_write) applies to (memory);' \
-   "$(ocarina-config --prefix)/share/ocarina/AADLv2/arinc653.aadl" > arinc653.aadl
-models=(model.aadl "$src/misc/aadl-library.aadl" arinc653.aadl "$src/build-aux/ocarina/pok_fifo.aadl")
-ocarina -aadlv2 -f -g aadl_min "${models[@]}" > normalized.aadl
-ocarina -aadlv2 -f -g pok_c -k arinc653 "${models[@]}"
-deployment=generated-code/module/kernel/deployment.h
-python3 "$src/build-aux/ocarina/lower-fifo.py" normalized.aadl "$deployment" pok_kernel.i
-python3 "$src/build-aux/ocarina/schedule-to-ns.py" "$deployment"
+src=$(cd "$(dirname "$0")" && pwd)
+exec "$src/generate-example" case-study-sigada09 "${1:?usage: generate-sigada09-schedule NEW_OUTPUT_DIRECTORY [ppc]}" "${2:-x86}"

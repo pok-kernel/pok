@@ -70,7 +70,7 @@ void RECEIVE_BUFFER(
     /*out*/ MESSAGE_SIZE_TYPE *LENGTH,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
-  pok_port_size_t core_size;
+  pok_port_size_t core_size = 0;
   core_ret = pok_buffer_receive(BUFFER_ID, TIME_OUT, MESSAGE_ADDR, &core_size);
   *LENGTH = (APEX_INTEGER)core_size;
   *RETURN_CODE = core_ret;

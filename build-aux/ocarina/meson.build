@@ -39,7 +39,7 @@ elif ocarina_example == 'case-study-sigada09'
   cpu = ocarina_output / 'generated-code/module'
   partition_sources = {'part1': ['common.c'], 'part2': ['common.c'], 'part3': ['queued-buffer.c']}
   smoke_flag = []
-  receiver_filter = ['[ceiling] ']
+  receiver_filter = ['[sigada09] ']
 elif ocarina_example == 'case-study-ardupilot'
   cpu = ocarina_output / 'generated-code/kernel'
   partition_sources = {'prs_gps': ['gps.c'], 'prs_mgmt': ['flt-mgmt.c'],
@@ -136,7 +136,7 @@ foreach name, sources : partition_sources
   part = cpu / name
   args = base + ['-include', part / 'deployment.h', '-DPOK_OCARINA_NANOSECONDS=1']
   if ocarina_example == 'case-study-sigada09'
-    args += ['-DPOK_NEEDS_TIME=1', '-Wno-enum-conversion', '-Wno-sign-compare', '-Wno-error=incompatible-pointer-types']
+    args += ['-DPOK_NEEDS_TIME=1', '-DPOK_CONFIG_NEEDS_FUNC_MEMSET=1', '-Wno-enum-conversion', '-Wno-sign-compare', '-Wno-error=incompatible-pointer-types']
   endif
   if ocarina_distributed and name.endswith('_netif')
     args += ['-DPOK_NEEDS_LIBC_STDIO=1', '-include', meson.project_source_root() / 'libpok/drivers/rtl8029.h']
@@ -151,6 +151,8 @@ foreach name, sources : partition_sources
   part_flags = smoke_flag
   if ocarina_example == 'case-study-sigada09' and name == 'part2'
     part_flags += ['-DPOK_SIGADA09_CEILING_SMOKE_TEST=1']
+  elif ocarina_example == 'case-study-sigada09' and name == 'part3'
+    part_flags += ['-DPOK_SIGADA09_BUFFER_SMOKE_TEST=1']
   endif
   if ocarina_example == 'case-study-mils' and sender and not name.endswith('_netif')
     # Distinct constant probes ensure a misrouted lane cannot pass.
@@ -214,6 +216,9 @@ foreach name, sources : partition_sources
       command: [ada_cc] + ada_args + ['-gnatg', '-gnatyN', '-ffunction-sections',
                 '-fdata-sections', '@INPUT@', '-o', '@OUTPUT0@'])[0]]
     extra_link_args = ['-Wl,--wrap=compute,--gc-sections']
+  elif ocarina_example == 'case-study-sigada09' and ppc
+    # The POK loader counts the entire packed ELF against partition capacity.
+    extra_link_args = ['-Wl,--strip-debug']
   elif ocarina_example == 'exceptions-handled' and name == 'pr2'
     extra_link_args = ['-Wl,--wrap=main']
   endif

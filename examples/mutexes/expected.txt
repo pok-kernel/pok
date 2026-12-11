@@ -1,0 +1,5 @@
+[mutex] owner acquired lock
+[mutex] contender attempting lock
+[mutex] owner releasing lock
+[mutex] contender acquired value 42
+[mutex] contender released lock

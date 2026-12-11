@@ -52,6 +52,16 @@ meson setup build-semaphores -Dpok_tests=standalone_semaphores
 meson test -C build-semaphores --print-errorlogs
 ```
 
+The untimed mutex test verifies that a contender blocks while the owner
+holds the mutex, then acquires it and reads the protected value after
+handoff. The interactive image continues to loop; the test shuts down.
+
+```sh
+meson setup build-mutex -Dpok_tests=standalone_mutexes -Dpok_examples=mutexes
+meson test -C build-mutex --print-errorlogs
+meson compile -C build-mutex example-mutexes-pok.elf
+```
+
 The timed mutex test holds a mutex across a contender's 5 ms timed lock
 attempt. It checks the timeout status and elapsed guest time (5–20 ms),
 then verifies that a retry acquires the mutex and reads the owner's value

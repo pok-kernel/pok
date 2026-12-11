@@ -12,6 +12,15 @@ else
   bsp = ppc ? 'ppc/prep' : 'x86/x86-qemu'
 endif
 cross_arch = ppc or sparc
+
+if not cross_arch
+  osadl11_receiver = executable('osadl11-receiver-test',
+    'testsuite/unitary_tests/osadl11-receiver.c',
+    'examples/case-study-osadl11/receive.c',
+    include_directories: include_directories('libpok/include'))
+  test('OSADL11 receiver skips zero divisor', python,
+    args: [files('testsuite/unitary_tests/check-osadl11-receiver.py'), osadl11_receiver])
+endif
 ld_dir = meson.project_source_root() / 'misc/ldscripts' / bsp
 
 qemu = find_program('qemu-system-i386', required: not cross_arch)

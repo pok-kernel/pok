@@ -435,6 +435,7 @@ if sparc
 endif
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
+  'standalone_mutexes': ['examples/mutexes', 'POK_MUTEX_EXAMPLE_SMOKE_TEST', '[mutex] '],
   'standalone_mutexes_timed': ['examples/mutexes-timed', 'POK_TIMED_MUTEX_EXAMPLE_SMOKE_TEST', '[mutex] '],
   'standalone_semaphores': ['examples/semaphores', 'POK_SEMAPHORES_EXAMPLE_SMOKE_TEST', 'P1T'],
 }

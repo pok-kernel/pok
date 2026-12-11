@@ -191,6 +191,19 @@ jobs:
             -Docarina_example=case-study-osadl11 -Docarina_output="$RUNNER_TEMP/gen-osadl11"
           meson compile -C build-osadl11 ocarina_case_study_osadl11-pok.elf
           build-aux/test-ppc-prep build-osadl11 ocarina_case_study_osadl11 'Received value 1'
+      - name: Test Ocarina case studies on SPARC LEON3
+        if: matrix.shard == 'extended'
+        run: |
+          for example in case-study-osadl11 case-study-aerotech09; do
+            scenario="ocarina_${example//-/_}"
+            out="build-leon3-$example"
+            gen="$RUNNER_TEMP/leon3-$example"
+            build-aux/ocarina/generate-example "$example" "$gen"
+            meson setup "$out" --cross-file misc/sparc-leon3.cross \
+              -Docarina_example="$example" -Docarina_output="$gen"
+            meson compile -C "$out" "$scenario-pok.elf"
+            build-aux/ocarina/test-leon3-case "$example" "$out"
+          done
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

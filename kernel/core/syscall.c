@@ -370,7 +370,7 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
     if (args->arg2 == NULL) {
       return pok_lockobj_partition_wrapper((const uint8_t)args->arg1, NULL);
     } else {
-      CHECK_PTR((void *)args->arg2, sizeof(pok_lockobj_attr_t));
+      CHECK_PTR((void *)args->arg2, sizeof(pok_lockobj_lockattr_t));
 
       return pok_lockobj_partition_wrapper(
           (const uint8_t)args->arg1,

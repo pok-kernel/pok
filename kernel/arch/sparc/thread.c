@@ -33,9 +33,11 @@ extern char _idlestack;
  */
 uint32_t pok_context_create(uint32_t id, uint32_t stack_size, uint32_t entry) {
   (void)stack_size;
-  char *ctx = (char *)(&_idlestack - 0x40);
+  char *ctx = (char *)(&_idlestack - SPARC_STACK_FRAME);
 
   *(uint32_t *)(ctx - RESTORE_CNT_OFFSET) = 1;
+  *(uint32_t *)(ctx - PSR_OFFSET) = 0;
+  *(uint32_t *)(ctx - Y_OFFSET) = 0;
   *(uint32_t *)(ctx - PC_OFFSET) = entry;
   *(uint32_t *)(ctx - NPC_OFFSET) = entry + 4;
   *(uint32_t *)(ctx - I1_OFFSET) = id;
@@ -69,12 +71,14 @@ void pok_context_reset(uint32_t stack_size, uint32_t stack_addr) {
   uint32_t id;
   uint32_t entry;
 
-  char *ctx = (char *)(&_idlestack - 0x40);
+  char *ctx = (char *)(&_idlestack - SPARC_STACK_FRAME);
 
   id = *(uint32_t *)(ctx - PC_OFFSET);
   entry = *(uint32_t *)(ctx - I1_OFFSET);
 
   *(uint32_t *)(ctx - RESTORE_CNT_OFFSET) = 1;
+  *(uint32_t *)(ctx - PSR_OFFSET) = 0;
+  *(uint32_t *)(ctx - Y_OFFSET) = 0;
   *(uint32_t *)(ctx - PC_OFFSET) = entry;
   *(uint32_t *)(ctx - NPC_OFFSET) = entry + 4;
   *(uint32_t *)(ctx - I1_OFFSET) = id;

@@ -421,7 +421,7 @@ if ocarina_distributed
   ocarina_scenario += '_' + get_option('ocarina_node')
 endif
 if ocarina_output != ''
-  if sparc or (ocarina_example == 'data-arrays2' and not ppc) or (ppc and ocarina_example not in ['data-arrays2', 'case-study-aerotech09', 'case-study-osadl11'])
+  if (sparc and ocarina_example not in ['case-study-aerotech09', 'case-study-osadl11']) or (ocarina_example == 'data-arrays2' and not ppc) or (ppc and ocarina_example not in ['data-arrays2', 'case-study-aerotech09', 'case-study-osadl11'])
     error('Unsupported architecture for Ocarina example ' + ocarina_example)
   endif
   scenarios += [ocarina_scenario]
@@ -431,7 +431,7 @@ if spar_output != ''
   scenarios += ['spar_data_arrays']
 endif
 if sparc
-  scenarios = ['sparc_hello']
+  scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
 endif
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
@@ -453,6 +453,9 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'testsuite/sparc/hello'
   elif ppc
     directory = 'testsuite/powerpc/hello'
+  if scenario == 'mutex_ceiling'
+    receiver_filter = ['[ceiling] ']
+  endif
   elif scenario.startswith('smp_')
     directory = 'testsuite/multiprocessing_unitary_tests' / scenario.substring(4)
   endif
@@ -503,6 +506,9 @@ foreach scenario : scenarios + example_directories.keys()
       if is_standalone_test
         source_args += ['-D' + standalone_tests[scenario][1] + '=1']
       endif
+  if scenario == 'mutex_ceiling'
+    receiver_filter = ['[ceiling] ']
+  endif
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
       endif
@@ -559,6 +565,9 @@ foreach scenario : scenarios + example_directories.keys()
     include_directories: kernel_includes, c_args: compile_args + kernel_args + extra_kernel_args,
     link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', ld_dir / 'kernel.lds'],
     link_depends: kernel_lds)
+  if scenario == 'mutex_ceiling'
+    receiver_filter = ['[ceiling] ']
+  endif
   if scenario.startswith('smp_')
     receiver_filter = ['--' + scenario.replace('_', '-')]
   endif
@@ -566,7 +575,7 @@ foreach scenario : scenarios + example_directories.keys()
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = is_standalone_test or scenario in [
     'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
-    'ocarina_simulink', 'ocarina_arinc653_threads',
+    'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
   if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +

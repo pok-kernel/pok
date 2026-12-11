@@ -1,0 +1,109 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2007-2026 POK team
+ */
+
+#include <core/mutex.h>
+#include <core/partition.h>
+#include <core/shutdown.h>
+#include <core/thread.h>
+#include <libc/stdio.h>
+
+static pok_mutex_id_t mutex, inner;
+static uint32_t owner_id, waiter_id, witness_id;
+static volatile unsigned int stage;
+
+#define CHECK(test)                                                            \
+  do {                                                                         \
+    if (!(test)) {                                                             \
+      printf("[ceiling] failed at line %u\n", __LINE__);                       \
+      pok_shutdown();                                                          \
+    }                                                                          \
+  } while (0)
+
+static unsigned int priority(uint32_t tid) {
+  pok_thread_attr_t attr;
+  CHECK(pok_thread_status(tid, &attr) == POK_ERRNO_OK);
+  return attr.priority;
+}
+
+static void owner(void) {
+  CHECK(pok_mutex_trylock(mutex, 1000) == POK_ERRNO_EINVAL);
+  CHECK(pok_mutex_lock(mutex) == POK_ERRNO_OK);
+  CHECK(priority(owner_id) == 10);
+  CHECK(pok_mutex_lock(mutex) == POK_ERRNO_EINVAL);
+  CHECK(pok_mutex_lock(inner) == POK_ERRNO_OK);
+  CHECK(priority(owner_id) == 12);
+  CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_EINVAL);
+  CHECK(pok_mutex_unlock(inner) == POK_ERRNO_OK);
+  CHECK(priority(owner_id) == 10);
+
+  /* Make the medium-priority witness ready. It must not preempt the
+   * boosted holder, but must run as soon as the uncontended lock drops. */
+  CHECK(pok_thread_delayed_start(witness_id, 0) == POK_ERRNO_OK);
+  CHECK(stage == 0);
+  CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
+  CHECK(stage == 1 && priority(owner_id) == 1);
+
+  CHECK(pok_mutex_lock(mutex) == POK_ERRNO_OK);
+  CHECK(pok_thread_delayed_start(waiter_id, 0) == POK_ERRNO_OK);
+  CHECK(stage == 1);
+  /* Force contention for this test; generated protected calls do not
+   * sleep. The owner still holds the lock when the waiter runs. */
+  CHECK(pok_thread_sleep(5000) == POK_ERRNO_OK);
+  CHECK(stage == 2 && priority(owner_id) == 10);
+  stage = 3;
+  CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
+  CHECK(stage == 4 && priority(owner_id) == 1);
+  printf(
+      "[ceiling] boost, nesting, preemption, contended handoff and restoration "
+      "OK\n");
+  pok_shutdown();
+}
+
+static void waiter(void) {
+  CHECK(stage == 1 && priority(waiter_id) == 4);
+  CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_EINVAL);
+  stage = 2;
+  CHECK(pok_mutex_lock(mutex) == POK_ERRNO_OK);
+  CHECK(stage == 3 && priority(waiter_id) == 10);
+  stage = 4;
+  CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
+  CHECK(priority(waiter_id) == 4);
+  pok_thread_suspend();
+}
+
+static void witness(void) {
+  CHECK(stage == 0 && priority(owner_id) == 1);
+  stage = 1;
+  pok_thread_suspend();
+}
+
+static void create(uint32_t *id, void (*entry)(void), uint8_t prio) {
+  pok_thread_attr_t attr = {0};
+  attr.priority = prio;
+  attr.entry = entry;
+  CHECK(pok_thread_create(id, &attr) == POK_ERRNO_OK);
+}
+
+int main(void) {
+  CHECK(pok_mutex_create_ceiling(&mutex, 10) == POK_ERRNO_OK);
+  CHECK(pok_mutex_create_ceiling(&inner, 12) == POK_ERRNO_OK);
+  create(&owner_id, owner, 1);
+  create(&waiter_id, waiter, 4);
+  create(&witness_id, witness, 6);
+  CHECK(pok_thread_delayed_start(owner_id, 0) == POK_ERRNO_OK);
+  CHECK(pok_thread_delayed_start(waiter_id, 1000000) == POK_ERRNO_OK);
+  CHECK(pok_thread_delayed_start(witness_id, 1000000) == POK_ERRNO_OK);
+  CHECK(pok_partition_set_mode(POK_PARTITION_MODE_NORMAL) == POK_ERRNO_OK);
+  return 0;
+}

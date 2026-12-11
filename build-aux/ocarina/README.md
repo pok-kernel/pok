@@ -164,7 +164,7 @@ from its legacy Makefile, plus POK's AADL library and the pinned
 | OSADL11, single-node x86/QEMU | Ocarina + Meson pass after supplying `Compute_Execution_Time` instead of `Recover_Execution_Time`. | Verified replacement: first queued payload and clean shutdown. The separate distributed model is outside this check. |
 | OSADL11, single-node PowerPC/PReP | Ocarina + Meson pass. | The 40p smoke test asserts `Received value 1` and stops QEMU at the configured timeout. It does not assert error recovery. |
 | OSADL11, single-node SPARC/LEON3 | Generation passes; experimental Meson build fails with the same missing `IS_LOCK` as AeroTech09. | Blocked; not booted. |
-| SIGAda09, x86 and legacy PowerPC variant | `test-sigada09-schedule` verifies FIFO scheduler and window metadata using a scratch compatibility model. | Deployment regression only; full execution remains blocked on faithful priority-ceiling locking. |
+| SIGAda09 | The x86 regression checks generated FIFO scheduling and immediate-ceiling calls in Ravenscar; `test-sigada09-schedule` checks scheduler and window metadata on x86 and PowerPC. | Full case-study behavior and PowerPC runtime remain unverified. |
 
 No existing case study or architecture variant is retired by these checks.
 

@@ -69,9 +69,14 @@ typedef struct {
   pok_queueing_discipline_t queueing_policy;
   pok_sem_value_t initial_value;
   pok_sem_value_t max_value;
+  uint8_t priority_ceiling; /* Only used by PCP mutexes. */
 } pok_lockobj_attr_t;
 
-typedef struct {
+typedef struct pok_lockobj {
+  struct pok_lockobj *previous_ceiling;
+  uint32_t owner;
+  uint8_t priority_ceiling;
+  uint8_t saved_priority;
   pok_spinlock_t spin;
   pok_spinlock_t eventspin;
   /* spinlock to enfoce mutual exclusion */

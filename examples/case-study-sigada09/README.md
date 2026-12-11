@@ -50,11 +50,31 @@ build-aux/ocarina/test-sigada09-schedule /tmp/pok-sigada09-regression
 
 This checks generated x86 and legacy PowerPC/PReP deployments, including
 the scheduler table, priorities, and the 200/200/100 ms windows. It uses
-a scratch compatibility copy for old slot and memory-access properties
-and for the backend's unsupported ceiling enumerator. This does **not**
-make the resulting application a faithful runnable port: generated
-Ravenscar calls still pass the shared address without the required
-lock/unlock operations. The source model retains its locking policy.
-Follow [#211](https://github.com/pok-kernel/pok/issues/211) for immediate
-ceiling locking and [#192](https://github.com/pok-kernel/pok/issues/192)
+a scratch compatibility copy for old slot and memory-access properties;
+it checks deployment metadata, not execution on PowerPC.
+
+## Immediate ceiling regression
+
+The Meson/Ocarina x86 regression now lowers the Ravenscar data access
+connections after generation. Both generated callers share one mutex for
+`instancied_black`. Its ceiling is the maximum generated base priority of
+its callers (4). The unprotected synchronous partition is not rewritten.
+The compatibility pass retains the memory-access property; it does not
+claim to enforce that property or validate the complete case study.
+
+```sh
+build-aux/ocarina/test-examples /tmp/pok-sigada09 case-study-sigada09
+meson setup build-ceiling -Dpok_tests=mutex_ceiling
+meson test -C build-ceiling --print-errorlogs
+```
+
+The generated guest checks the effective priority inside the protected
+call and restoration after unlock. The separate kernel guest checks
+preemption, nested ceilings, misuse and contended handoff. The API
+(`pok_mutex_create_ceiling`) supports untimed, non-recursive mutexes on
+single-CPU static-priority deployments. Nested locks must be released in
+reverse order; a contended acquisition while holding another ceiling is
+rejected. Protected code must not block or terminate while holding a mutex.
+The generated x86 regression runs with both FIFO scheduling and immediate
+ceiling locking. Follow [#192](https://github.com/pok-kernel/pok/issues/192)
 for full case-study validation.

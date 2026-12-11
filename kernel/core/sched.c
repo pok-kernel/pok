@@ -838,8 +838,6 @@ void pok_sched_activate_error_thread(void) {
 }
 
 uint32_t pok_sched_get_current(uint32_t *thread_id) {
-  if (pok_partitions[pok_current_partition].thread_error == 0)
-    return POK_ERRNO_THREAD;
   if (KERNEL_THREAD == POK_SCHED_CURRENT_THREAD ||
       IDLE_THREAD == POK_SCHED_CURRENT_THREAD) {
     return POK_ERRNO_THREAD;

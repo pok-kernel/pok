@@ -18,6 +18,7 @@ examples_2=(
 examples_3=(
   simulink middleware-queueing exceptions-handled arinc653-threads
   middleware-sampling arinc653-blackboard middleware-buffer-timed partitions-threads
+  case-study-sigada09
 )
 if (( $# == 0 )); then
   set -- "${examples_1[@]}" "${examples_2[@]}" "${examples_3[@]}"

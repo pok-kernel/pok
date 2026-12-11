@@ -85,6 +85,22 @@ pok_ret_t pok_lockobj_create(pok_lockobj_t *obj,
     return POK_ERRNO_LOCKOBJ_KIND;
   }
 
+  if (attr->locking_policy == POK_LOCKOBJ_POLICY_PCP) {
+#if defined(POK_NEEDS_LOCKOBJECTS) &&                                          \
+    (defined(POK_NEEDS_SCHED_STATIC) || defined(POK_NEEDS_SCHED_FIFO))
+    bool_t priority_scheduler = POK_CURRENT_PARTITION.sched == POK_SCHED_STATIC;
+#ifdef POK_NEEDS_SCHED_FIFO
+    priority_scheduler |= POK_CURRENT_PARTITION.sched == POK_SCHED_FIFO;
+#endif
+    if (attr->kind != POK_LOCKOBJ_KIND_MUTEX ||
+        attr->queueing_policy != POK_QUEUEING_DISCIPLINE_FIFO ||
+        POK_CONFIG_NB_PROCESSORS != 1 || !priority_scheduler)
+      return POK_ERRNO_LOCKOBJ_POLICY;
+    obj->priority_ceiling = attr->priority_ceiling;
+#else
+    return POK_ERRNO_LOCKOBJ_POLICY;
+#endif
+  }
   pok_lockobj_fifo_init(&obj->fifo);
   pok_lockobj_fifo_init(&obj->event_fifo);
 
@@ -248,12 +264,97 @@ pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj) {
   return POK_ERRNO_OK;
 }
 
+#ifdef POK_NEEDS_LOCKOBJECTS
+/* Called with the object spinlock held, before the owner can run. */
+static void ceiling_acquire(pok_lockobj_t *obj, uint32_t tid) {
+  pok_thread_t *thread = &pok_threads[tid];
+  obj->owner = tid;
+  obj->current_value = 0;
+  obj->saved_priority = thread->priority;
+  obj->previous_ceiling = thread->ceiling_top;
+  thread->ceiling_top = obj;
+  if (thread->priority < obj->priority_ceiling)
+    thread->priority = obj->priority_ceiling;
+}
+
+static pok_ret_t ceiling_lock(pok_lockobj_t *obj,
+                              const pok_lockobj_lockattr_t *attr) {
+  uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  uint8_t unboosted = POK_CURRENT_THREAD.priority;
+  for (const pok_lockobj_t *held = POK_CURRENT_THREAD.ceiling_top; held;
+       held = held->previous_ceiling)
+    unboosted = held->saved_priority;
+  if ((attr && attr->timeout) || (!obj->current_value && obj->owner == tid) ||
+      unboosted > obj->priority_ceiling) {
+    SPIN_UNLOCK(obj->spin);
+    return POK_ERRNO_EINVAL;
+  }
+
+  if (obj->current_value) {
+    ceiling_acquire(obj, tid);
+    SPIN_UNLOCK(obj->spin);
+    return POK_ERRNO_OK;
+  }
+
+  /* Generated protected operations never block voluntarily or nest across
+   * threads. Do not wait while holding another ceiling mutex. */
+  if (POK_CURRENT_THREAD.ceiling_top) {
+    SPIN_UNLOCK(obj->spin);
+    return POK_ERRNO_MODE;
+  }
+
+  pok_ret_t ret =
+      pok_lockobj_enqueue(&obj->fifo, tid, POK_QUEUEING_DISCIPLINE_FIFO);
+  if (ret != POK_ERRNO_OK) {
+    SPIN_UNLOCK(obj->spin);
+    return ret;
+  }
+  POK_CURRENT_THREAD.ceiling_wait = obj;
+  do {
+    pok_sched_lock_current_thread();
+    SPIN_UNLOCK(obj->spin);
+    pok_sched_thread(TRUE);
+    SPIN_LOCK(obj->spin);
+  } while (POK_CURRENT_THREAD.ceiling_wait);
+  SPIN_UNLOCK(obj->spin);
+  return POK_ERRNO_OK;
+}
+
+static pok_ret_t ceiling_unlock(pok_lockobj_t *obj) {
+  if (POK_CURRENT_THREAD.ceiling_top != obj) {
+    SPIN_UNLOCK(obj->spin);
+    return POK_ERRNO_EINVAL;
+  }
+
+  POK_CURRENT_THREAD.priority = obj->saved_priority;
+  POK_CURRENT_THREAD.ceiling_top = obj->previous_ceiling;
+  if (pok_lockobj_fifo_is_empty(&obj->fifo)) {
+    obj->current_value = 1;
+  } else {
+    uint32_t next = pok_lockobj_get_head(&obj->fifo);
+    pok_lockobj_dequeue(&obj->fifo);
+    ceiling_acquire(obj, next);
+    pok_threads[next].ceiling_wait = NULL;
+    pok_sched_unlock_thread(next);
+  }
+  SPIN_UNLOCK(obj->spin);
+  /* Dropping the ceiling can make another runnable thread eligible even
+   * when nobody was waiting for this mutex. */
+  pok_sched_thread(TRUE);
+  return POK_ERRNO_OK;
+}
+#endif
+
 pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
                            const pok_lockobj_lockattr_t *attr) {
   if (obj->initialized == FALSE) {
     return POK_ERRNO_LOCKOBJ_NOTREADY;
   }
   SPIN_LOCK(obj->spin);
+#ifdef POK_NEEDS_LOCKOBJECTS
+  if (obj->locking_policy == POK_LOCKOBJ_POLICY_PCP)
+    return ceiling_lock(obj, attr);
+#endif
 
   if (obj->current_value > 0) {
     // Short path: object is available right now
@@ -296,6 +397,10 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
   }
   // Take the lock object internal lock
   SPIN_LOCK(obj->spin);
+#ifdef POK_NEEDS_LOCKOBJECTS
+  if (obj->locking_policy == POK_LOCKOBJ_POLICY_PCP)
+    return ceiling_unlock(obj);
+#endif
 
   /*
    * There exist three scenarios:
@@ -383,6 +488,9 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
    * If not, we return an error
    */
   pok_ret_t ret;
+
+  if (!attr)
+    return POK_ERRNO_EINVAL;
 
   if (id < pok_partitions[POK_SCHED_CURRENT_PARTITION].lockobj_index_low) {
     return POK_ERRNO_EINVAL;

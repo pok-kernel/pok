@@ -35,6 +35,11 @@ if ocarina_distributed
   endif
   cpu = ocarina_output / 'generated-code' / node
   smoke_flag = []
+elif ocarina_example == 'case-study-sigada09'
+  cpu = ocarina_output / 'generated-code/module'
+  partition_sources = {'part1': ['common.c'], 'part2': ['common.c'], 'part3': ['queued-buffer.c']}
+  smoke_flag = []
+  receiver_filter = ['[ceiling] ']
 elif ocarina_example == 'case-study-ardupilot'
   cpu = ocarina_output / 'generated-code/kernel'
   partition_sources = {'prs_gps': ['gps.c'], 'prs_mgmt': ['flt-mgmt.c'],
@@ -130,6 +135,9 @@ endif
 foreach name, sources : partition_sources
   part = cpu / name
   args = base + ['-include', part / 'deployment.h', '-DPOK_OCARINA_NANOSECONDS=1']
+  if ocarina_example == 'case-study-sigada09'
+    args += ['-DPOK_NEEDS_TIME=1', '-Wno-enum-conversion', '-Wno-sign-compare', '-Wno-error=incompatible-pointer-types']
+  endif
   if ocarina_distributed and name.endswith('_netif')
     args += ['-DPOK_NEEDS_LIBC_STDIO=1', '-include', meson.project_source_root() / 'libpok/drivers/rtl8029.h']
   endif
@@ -141,6 +149,9 @@ foreach name, sources : partition_sources
     args += ['-DPOK_NEEDS_LIBC_STDIO=1']
   endif
   part_flags = smoke_flag
+  if ocarina_example == 'case-study-sigada09' and name == 'part2'
+    part_flags += ['-DPOK_SIGADA09_CEILING_SMOKE_TEST=1']
+  endif
   if ocarina_example == 'case-study-mils' and sender and not name.endswith('_netif')
     # Distinct constant probes ensure a misrouted lane cannot pass.
     probes = {'sender_partition_secret': 101, 'sender_partition_topsecret': 202,
@@ -160,7 +171,7 @@ foreach name, sources : partition_sources
   lib = static_library(scenario + '-' + name + '-pok', part_lib,
     include_directories: libpok_includes, c_args: args)
   generated = files(part / 'main.c', part / 'activity.c', part / 'subprograms.c', part / 'gtypes.c')
-  if ocarina_example in ['middleware-blackboard', 'middleware-buffer', 'middleware-buffer-timed', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events']
+  if (ocarina_example == 'case-study-sigada09' and name == 'part3') or ocarina_example in ['middleware-blackboard', 'middleware-buffer', 'middleware-buffer-timed', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events']
     generated += files(part / 'deployment.c')
   endif
   if ocarina_example == 'esterel'

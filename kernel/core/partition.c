@@ -492,7 +492,9 @@ pok_ret_t pok_partition_restart_thread(const uint32_t tid) {
    * thread can stop other threads.
    */
 
-  pok_thread_restart(id);
+  pok_ret_t ret = pok_thread_restart(id);
+  if (ret != POK_ERRNO_OK)
+    return ret;
   pok_global_sched();
   return (POK_ERRNO_OK);
 }

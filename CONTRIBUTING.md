@@ -16,3 +16,8 @@ Use a separate Meson build directory for each configuration. Include the
 commands and results in your pull request. For changes to legacy Make or
 an architecture-specific path, say which toolchain and examples you tried;
 a passing x86 test does not verify other targets.
+
+The `Ocarina regression tests` check reports the combined result of the
+four Ocarina matrix shards. The separate `AeroTech09 PowerPC PReP delivery`
+check is advisory while the intermittent guest timeout in
+[#214](https://github.com/pok-kernel/pok/issues/214) is investigated.

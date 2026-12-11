@@ -2,8 +2,8 @@
 #include "context_offset.h"
 
 # define PSR_ET         0x20  /* enable traps */
-# define PSR_PS         0x40  /* previous supervisor */
-# define PSR_S          0x80  /* supervisor */
+# define PSR_PIL_MASK   0xF00 /* interrupt priority level */
+# define PSR_ICC        0x00F00000 /* integer condition codes */
 # define PSR_CWP_MASK   0x1F  /* Current Window Pointer */
 
 # define trap_handle(trap_nbr)  \
@@ -164,7 +164,7 @@ reset_prehandler:
 
         /* set SP : Stack pointer and FP : Frame pointer */
         set   _kstack,%l1
-        sub   %l1, 0x40, %l1
+        sub   %l1, SPARC_STACK_FRAME, %l1
         andn  %l1, 0x0f, %l1  /* align stack on 16-byte boundary */
         mov   %l1, %sp        /* Set Stack pointer */
         mov   %l1, %fp        /* Set Frame pointer */
@@ -185,24 +185,22 @@ trap_prehandler:
         *   %l3 = %psr
         *   %l4 = trap_nbr
         */
-        sub   %fp, 0x40, %sp
-
-        rd    %psr, %l6
-        or    %l6, 0xFE0, %l5 // disable interrupts enable traps
-        wr    %l5, %psr
+        /*
+         * Trap entry can land in the invalid window. In that case the
+         * previous physical window is still live, and its inputs alias
+         * our outputs. In particular, setting %sp or using call (which
+         * writes %o7) would corrupt its saved frame pointer or return PC.
+         */
+        ba    context_save
         nop
-        nop
-        nop
-
-        call  context_save
-        nop // delay slot
+context_saved:
         /* %g6 = restore counter from context_save */
         mov   %fp, %l6
 
         /* return on kernel stack */
 
         set   _kstack, %l7
-        sub   %l7, 0x40, %l7
+        sub   %l7, SPARC_STACK_FRAME, %l7
         andn  %l7, 0x0f, %l7    /* align stack on 16-byte boundary */
 
         mov   %l7, %sp  // Set Stack pointer
@@ -229,15 +227,7 @@ trap_prehandler:
         *   %l4 = npc
         */
 
-        /* Disable Traps and enable interrupts before rett */
-        mov   %psr, %l0
-        andn  %l0, 0xF20, %l0
-        mov   %l0, %psr
-        nop
-        nop
-        nop
-
-        /* RTFM */
+        /* Resume at the saved PC and nPC. */
         jmpl  %l3, %g0  // pc
         rett  %l4       // npc
 
@@ -252,7 +242,7 @@ context_save:
         *   %l3 = %psr
         *   %l4 = trap_nbr
         * output:
-        *   %l5 = restore counter
+        *   %g6 = restore counter
         *
         *
         *   little reminder of the register windows concept
@@ -275,14 +265,6 @@ context_save:
         *   walk through windows until we reach the invalid one.
         */
 
-        /* Disable Traps */
-        mov   %psr, %o0
-        andn  %o0, PSR_ET, %o0
-        mov   %o0, %psr
-        nop
-        nop
-        nop
-
         /* save the global and input registers "under" the stack */
         st    %g1, [%fp - G1_OFFSET]
         st    %g2, [%fp - G2_OFFSET]
@@ -300,11 +282,10 @@ context_save:
         st    %i6, [%fp - I6_OFFSET]
         st    %i7, [%fp - I7_OFFSET]
 
-        and   %o0, PSR_CWP_MASK, %g3 // %g3 = CWP
+        and   %l3, PSR_CWP_MASK, %g3 // %g3 = CWP
         mov   1, %g2
         sll   %g2, %g3, %g2 // %g2 = Windows current mask
         mov   %wim, %g1
-        mov   %o7, %g7
         clr   %g6 // restore counter
 save_loop:
        /*  The loop with our example.
@@ -346,7 +327,7 @@ end_of_save_loop:
         mov   %psr, %g5
         andn  %g5, PSR_CWP_MASK, %g5  // clear the CWP
         or    %g5, %g3, %g5           // set the CWP saved in %g3 before loop
-        or    %g5, PSR_ET, %g5        // enable traps
+        or    %g5, PSR_PIL_MASK, %g5       // mask interrupts
         mov   %g5, %psr
         nop
         nop
@@ -364,14 +345,22 @@ end_of_save_loop:
         /* save the others registers "under" the stack */
         st    %l0, [%fp - WIM_OFFSET]
         st    %l3, [%fp - PSR_OFFSET]
-        mov   %y, %o3
-        st    %o3, [%fp - Y_OFFSET]
+        mov   %y, %l5
+        st    %l5, [%fp - Y_OFFSET]
         st    %l1, [%fp - PC_OFFSET]
         st    %l2, [%fp - NPC_OFFSET]
         st    %g6, [%fp - RESTORE_CNT_OFFSET]
 
-        jmpl  %g7 + 8, %g0
-        nop   // delay slot
+        /* WIM is now ready for the kernel's own windows. */
+        mov   %psr, %l5
+        or    %l5, PSR_ET, %l5
+        mov   %l5, %psr
+        nop
+        nop
+        nop
+
+        ba    context_saved
+        nop
 
 context_restore:
         /*
@@ -402,8 +391,7 @@ context_restore:
         /* Disable Traps and set CWP */
         mov   %psr, %l0
 
-        //andn  %l0, 0x3F, %l0
-        andn  %l0, 0xF, %l0
+        andn  %l0, (PSR_CWP_MASK | PSR_ET), %l0
 
         or    %l0, WINDOWS_NBR - 1, %l0 // CWP = 7
         mov   %l0, %psr
@@ -419,6 +407,8 @@ context_restore:
         mov   1, %l0
         sll   %l0, %g1 ,%l0
         mov   %l0, %wim
+
+        nop; nop; nop
 
         tst   %g1
         bz    end_of_restore_loop
@@ -474,6 +464,22 @@ end_of_restore_loop:
         ld    [%l2 - I5_OFFSET], %i5
         ld    [%l2 - I6_OFFSET], %i6
         ld    [%l2 - I7_OFFSET], %i7
+
+        ld    [%l2 - Y_OFFSET], %l5
+        mov   %l5, %y
+
+        /* Preserve the interrupted ICC; keep the existing privilege policy. */
+        ld    [%l2 - PSR_OFFSET], %l5
+        set   PSR_ICC, %l6
+        and   %l5, %l6, %l5
+        mov   %psr, %l0
+        andn  %l0, %l6, %l0
+        or    %l0, %l5, %l0
+        andn  %l0, (PSR_PIL_MASK | PSR_ET), %l0
+        mov   %l0, %psr
+        nop
+        nop
+        nop
 
         mov   %l2, %fp
         jmpl  %l7 + 8, %g0

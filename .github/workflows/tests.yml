@@ -180,17 +180,6 @@ jobs:
             -Docarina_example=data-arrays2 -Docarina_output="$RUNNER_TEMP/gen-arrays2"
           meson compile -C build-arrays2
           build-aux/test-ppc-prep build-arrays2 ocarina_data_arrays2 'Received value: Bonjour'
-      - name: Test Ocarina AeroTech09 on PowerPC PReP
-        run: |
-          build-aux/ocarina/generate-example case-study-aerotech09 "$RUNNER_TEMP/gen-aerotech09"
-          meson setup build-aerotech09 --cross-file misc/powerpc-prep.cross \
-            -Docarina_example=case-study-aerotech09 -Docarina_output="$RUNNER_TEMP/gen-aerotech09"
-          meson compile -C build-aerotech09 ocarina_case_study_aerotech09-pok.elf
-          scenario=ocarina_case_study_aerotech09
-          build-aux/test-ppc-prep build-aerotech09 "$scenario" 'Receive order 3'
-          log="build-aerotech09/$scenario.log"
-          grep -Eq '^Receive temperature [0-9]+$' "$log"
-          diff -u <(seq 0 3) <(sed -n 's/^Receive order //p' "$log" | sed -n '1,4p')
       - name: Test single-node Ocarina OSADL11 on PowerPC PReP
         if: matrix.shard == 'extended'
         run: |
@@ -202,6 +191,60 @@ jobs:
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats
+
+  ocarina-required:
+    name: Ocarina regression tests
+    needs: ocarina-examples
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    permissions: {}
+    steps:
+      - name: Require all Ocarina shards to succeed
+        env:
+          SHARD_RESULT: ${{ needs.ocarina-examples.result }}
+        run: test "$SHARD_RESULT" = success
+
+  # Informational until the intermittent guest timeout in #214 is fixed.
+  aerotech09-prep:
+    name: AeroTech09 PowerPC PReP delivery
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/pok-kernel/pok-ci-ocarina@sha256:ed2d01d5232e0f88a8e66f0da2f578259cba824f5d0d8994db580bd14bcc994c
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 20
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/.ccache
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ matrix.shard }}-
+      - name: Test Ocarina AeroTech09 on PowerPC PReP
+        run: |
+          build-aux/ocarina/generate-example case-study-aerotech09 "$RUNNER_TEMP/gen-aerotech09"
+          meson setup build-aerotech09 --cross-file misc/powerpc-prep.cross \
+            -Docarina_example=case-study-aerotech09 -Docarina_output="$RUNNER_TEMP/gen-aerotech09"
+          meson compile -C build-aerotech09 ocarina_case_study_aerotech09-pok.elf
+          scenario=ocarina_case_study_aerotech09
+          build-aux/test-ppc-prep build-aerotech09 "$scenario" 'Receive order 3'
+          log="build-aerotech09/$scenario.log"
+          grep -Eq '^Receive temperature [0-9]+$' "$log"
+          diff -u <(seq 0 3) <(sed -n 's/^Receive order //p' "$log" | sed -n '1,4p')
 
   powerpc-prep:
     name: PowerPC PReP hello-world

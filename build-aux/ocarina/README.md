@@ -159,14 +159,14 @@ from its legacy Makefile, plus POK's AADL library and the pinned
 | AeroTech09, SPARC/LEON3 | Generation passes; experimental Meson build fails in `kernel/core/lockobj.c` because `IS_LOCK` is undefined for SPARC. | Blocked; not booted. |
 | ArduPilot, x86/QEMU | Ocarina + Meson pass for all four partitions. Receive ports have a nonzero refresh period, and callbacks skip empty, stale or incorrectly sized samples. | Verified replacement: GPS fix, throttle payload, yaw sample, and clean shutdown. |
 | FCC, two x86 nodes | Ocarina generates both nodes after aligning the inceptor position type with the AISLC input. | Not a Meson/QEMU replacement: the pilot processes contain no application threads, the pilot schedule specifies seven 500 ms slots in a 1000 ms frame, and the position schedule omits its network partition. The callbacks are stubs and do not produce a payload. No separate single-node model was found. |
-| Integrated, x86 and legacy PowerPC variant | AADL analysis rejects obsolete slot, memory-access and health-monitor properties. A disposable probe mapping slot properties and omitting unsupported annotations then hits `POK does not support a such scheduler in partitions`. | Blocked before generation; removing annotations is not a faithful replacement. The 100 ms major frame and six 20 ms slots also need reconciliation. |
+| [Integrated](../../examples/case-study-integrated/README.md), x86 and PowerPC/PReP | Stock Ocarina rejects legacy properties on both targets. With declaration-only additions, ARINC653 generation succeeds, but the schedule preflight rejects 120 ms of slots in a 100 ms frame. | Both variants are archived as model references, with no supported build or boot. Warm restart and memory permissions remain unverified. |
 | MILS, two x86 nodes | Ocarina + Meson build both nodes, retaining all partitions and their original windows. | Verified delivery of distinct integers on all three lanes in QEMU; no isolation claim. |
 | OSADL11, single-node x86/QEMU | Ocarina + Meson pass after supplying `Compute_Execution_Time` instead of `Recover_Execution_Time`. | Verified replacement: first queued payload and clean shutdown. The separate distributed model is outside this check. |
 | OSADL11, single-node PowerPC/PReP | Ocarina + Meson pass. | The 40p smoke test asserts `Received value 1` and stops QEMU at the configured timeout. It does not assert error recovery. |
 | OSADL11, single-node SPARC/LEON3 | Generation passes; experimental Meson build fails with the same missing `IS_LOCK` as AeroTech09. | Blocked; not booted. |
 | SIGAda09, x86 and legacy PowerPC variant | AADL analysis rejects obsolete slot and memory-access properties. Mapping slots and omitting the access annotation in a probe exposes an unsupported `priority_ceiling_protocol` enumerator in `pok_c`. | Blocked before generation; do not substitute a different locking protocol without verification. |
 
-No existing case study or architecture variant is retired by these checks.
+The disposition above retires only the two Integrated build variants.
 
 [baseline]: https://github.com/pok-kernel/pok/issues/120#issuecomment-7520141045
 

@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  network|case-study-mils|case-study-osadl11-distributed|case-study-ardupilot|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-sampling|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-threads|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  case-study-sigada09|network|case-study-mils|case-study-osadl11-distributed|case-study-ardupilot|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-sampling|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-threads|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")
@@ -50,9 +50,22 @@ if [[ $example == case-study-aerotech09 ]]; then
 elif [[ $example == case-study-osadl11 ]]; then
   models+=("$src/examples/$example/software.aadl")
 fi
+if [[ $example == case-study-sigada09 ]]; then
+  # The old property spelling is not accepted by pinned Ocarina. Keep the
+  # memory-access annotation and restore its property definition locally.
+  sed -e 's/ARINC653::Partition_Slots/POK::Slots/' \
+      -e 's/ARINC653::Slots_Allocation/POK::Slots_Allocation/' \
+      -e 's/=> PRIORITY_CEILING_PROTOCOL/=> IMMEDIATE_PRIORITY_CEILING_PROTOCOL/' \
+      "$model" > model.aadl
+  sed '/^end ARINC653;/i Access_Type : enumeration (read, write, read_write) applies to (memory);' \
+      "$(ocarina-config --prefix)/share/ocarina/AADLv2/arinc653.aadl" > arinc653.aadl
+  models=("$output/model.aadl")
+  properties=("$output/arinc653.aadl")
+fi
 root=()
 nodes=(cpu)
 case "$example" in
+  case-study-sigada09) root=(-k arinc653); nodes=(module) ;;
   heterogeneous-partitions) nodes=(intel) ;;
   heterogeneous-partitions-second) nodes=(powerpc) ;;
   case-study-ardupilot)
@@ -101,6 +114,9 @@ for name, pattern in (
 path.write_text(text)
 PY
 done
+if [[ $example == case-study-sigada09 ]]; then
+  python3 "$src/build-aux/ocarina/lower-sigada09-ceiling.py" model.aadl generated-code/module
+fi
 if [[ ${#nodes[@]} == 2 ]]; then
   python3 "$src/build-aux/ocarina/fix-distributed.py" generated-code "${nodes[@]}"
 fi

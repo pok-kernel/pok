@@ -40,6 +40,7 @@ typedef struct {
   pok_queueing_discipline_t queueing_policy;
   pok_sem_value_t initial_value;
   pok_sem_value_t max_value;
+  uint8_t priority_ceiling; /* Only used by PCP mutexes. */
 } pok_lockobj_attr_t;
 
 typedef enum {

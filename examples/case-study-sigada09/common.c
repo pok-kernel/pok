@@ -15,6 +15,36 @@
 #include <gtypes.h>
 #include <libc/stdio.h>
 
+#ifdef POK_SIGADA09_CEILING_SMOKE_TEST
+#include <core/shutdown.h>
+#include <core/thread.h>
+
+static unsigned int in_operation;
+
+static unsigned int get_priority(void) {
+  uint32_t tid;
+  pok_thread_attr_t attr;
+  if (pok_thread_id(&tid) != POK_ERRNO_OK ||
+      pok_thread_status(tid, &attr) != POK_ERRNO_OK)
+    __builtin_trap();
+  return attr.priority;
+}
+
+void sigada09_check_restored(unsigned int base, unsigned int ceiling) {
+  if (in_operation != ceiling || get_priority() != base) {
+    printf("[ceiling] SIGAda09 priority check failed\n");
+    pok_shutdown();
+  }
+  /* The highest-priority caller cannot demonstrate a boost. Wait for the
+   * lower-priority caller to execute and return from its protected operation.
+   */
+  if (base < ceiling) {
+    printf("[ceiling] SIGAda09 shared-data call boosted and restored\n");
+    pok_shutdown();
+  }
+}
+#endif
+
 /*
 
 void user_increment_shaded  (sigada09__shaded_i* mydata)
@@ -26,6 +56,9 @@ void user_increment_shaded  (sigada09__shaded_i* mydata)
 */
 
 void user_increment_black(sigada09__black_i *mydata) {
+#ifdef POK_SIGADA09_CEILING_SMOKE_TEST
+  in_operation = get_priority();
+#endif
   printf("Increment black, value before increment    : %d\n", *mydata);
   *mydata = *mydata + 1;
   printf("Increment black, value after  increment    : %d\n", *mydata);
@@ -48,5 +81,8 @@ sigada09__black_i* black_data)
 */
 
 void user_play_black(sigada09__black_i *mydata) {
+#ifdef POK_SIGADA09_CEILING_SMOKE_TEST
+  in_operation = get_priority();
+#endif
   printf("Play with black data, value before         : %d\n", *mydata);
 }

@@ -23,6 +23,7 @@
 #include <bsp.h>
 
 #include <core/boot.h>
+#include <core/lockobj.h>
 #include <core/partition.h>
 #include <core/sched.h>
 #include <core/thread.h>
@@ -40,7 +41,7 @@ void pok_boot() {
   pok_thread_init();
   pok_sched_init();
 
-#if (defined POK_NEEDS_LOCKOBJ) || defined(POK_NEEDS_PORTS_QUEUEING) ||        \
+#if (defined POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING) ||    \
     defined(POK_NEEDS_PORTS_SAMPLING)
   pok_lockobj_init();
 #endif

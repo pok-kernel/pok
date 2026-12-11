@@ -78,28 +78,7 @@ ocarina -aadlv2 -f -g pok_c "${root[@]}" "${models[@]}" "$src/misc/aadl-library.
 for node in "${nodes[@]}"; do
   test -s "generated-code/$node/kernel/deployment.h"
 
-# The pinned backend emits these values in milliseconds; the kernel uses ns.
-python3 - "generated-code/$node/kernel/deployment.h" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-text = path.read_text()
-for name, pattern in (
-    ("SLOTS", r"\{\d+(?:,\s*\d+)*\}"),
-    ("MAJOR_FRAME", r"\d+"),
-):
-    text, count = re.subn(
-        rf"^(#define POK_CONFIG_SCHEDULING_{name} )({pattern})$",
-        lambda m: m[1] + re.sub(r"\d+", lambda n: str(int(n[0]) * 1_000_000), m[2]),
-        text,
-        flags=re.MULTILINE,
-    )
-    if count != 1:
-        sys.exit(f"Unexpected Ocarina schedule: {name}")
-path.write_text(text)
-PY
+  python3 "$src/build-aux/ocarina/schedule-to-ns.py" "generated-code/$node/kernel/deployment.h"
 done
 if [[ ${#nodes[@]} == 2 ]]; then
   python3 "$src/build-aux/ocarina/fix-distributed.py" generated-code "${nodes[@]}"

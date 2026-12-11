@@ -193,7 +193,8 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   stack_vaddr = pok_thread_stack_addr(
       partition_id, pok_partitions[partition_id].thread_index);
 
-  pok_threads[id].state = POK_STATE_RUNNABLE;
+  pok_threads[id].partition = partition_id;
+  pok_sched_unlock_thread(id);
   pok_threads[id].wakeup_time = 0;
   pok_threads[id].sp = pok_space_context_create(
       partition_id, (uint32_t)attr->entry, pok_threads[id].processor_affinity,
@@ -203,7 +204,6 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   printf ("thread sp=0x%x\n", pok_threads[id].sp);
   printf ("thread stack vaddr=0x%x\n", stack_vaddr);
   */
-  pok_threads[id].partition = partition_id;
   pok_threads[id].entry = attr->entry;
   pok_threads[id].init_stack_addr = stack_vaddr;
   *thread_id = id;
@@ -296,7 +296,7 @@ pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us) {
     if (pok_partitions[pok_threads[id].partition].mode ==
         POK_PARTITION_MODE_NORMAL) {
       if (ns == 0) {
-        pok_threads[id].state = POK_STATE_RUNNABLE;
+        pok_sched_unlock_thread(id);
         if (pok_threads[id].time_capacity > 0)
           pok_threads[id].end_time =
               POK_GETTICK() + pok_threads[id].time_capacity;
@@ -346,7 +346,14 @@ pok_ret_t pok_thread_set_priority(const uint32_t id, const uint32_t priority) {
   if (POK_CURRENT_PARTITION.thread_index_low > id ||
       POK_CURRENT_PARTITION.thread_index_high < id)
     return POK_ERRNO_PARAM;
+#ifdef POK_HAS_FIFO_SCHEDULER
+  bool_t changed = pok_threads[id].priority != (uint8_t)priority;
+#endif
   pok_threads[id].priority = priority;
+#ifdef POK_HAS_FIFO_SCHEDULER
+  if (changed)
+    pok_sched_requeue_ready(id);
+#endif
   /* preemption is always enabled so ... */
   pok_global_sched();
   return POK_ERRNO_OK;
@@ -357,7 +364,7 @@ pok_ret_t pok_thread_resume(const uint32_t id) {
       POK_CURRENT_PARTITION.thread_index_high < id)
     return POK_ERRNO_THREADATTR;
   pok_threads[id].wakeup_time = POK_GETTICK();
-  pok_threads[id].state = POK_STATE_RUNNABLE;
+  pok_sched_unlock_thread(id);
   /* preemption is always enabled */
   pok_global_sched();
   return POK_ERRNO_OK;

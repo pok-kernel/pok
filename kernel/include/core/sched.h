@@ -61,6 +61,18 @@ uint32_t pok_sched_part_static(const uint32_t, const uint32_t,
                                const uint32_t prev_thread,
                                const uint32_t current_thread);
 
+#if defined(POK_NEEDS_SCHED_FIFO) || defined(POK_NEEDS_SCHED_FIFO_NONPREEMPTIVE)
+#define POK_HAS_FIFO_SCHEDULER 1
+#endif
+
+#ifdef POK_HAS_FIFO_SCHEDULER
+uint32_t pok_sched_part_fifo(uint32_t low, uint32_t high, uint32_t prev,
+                             uint32_t current);
+uint32_t pok_sched_part_fifo_nonpreemptive(uint32_t low, uint32_t high,
+                                           uint32_t prev, uint32_t current);
+void pok_sched_requeue_ready(uint32_t id);
+#endif
+
 /* Context switch functions */
 void pok_global_sched_context_switch(const uint32_t elected_id,
                                      bool_t is_source_processor);

@@ -340,8 +340,8 @@ def gen_kernel_deployment_h(fd, config):
     configs["PARTITIONS_NTHREADS"] = c_list(get_option_or(config, "partitions.threads.count", 1))
     configs["PARTITIONS_NLOCKOBJECTS"] = c_list(lockobjects)
     schedulers = [v.upper() for v in get_option_or(config, "partitions.scheduler", "rr")]
-    if any(scheduler not in ["RR", "RMS", "STATIC"] for scheduler in schedulers):
-        raise Exception("only RR, STATIC and RMS schedulers are implemented right now")
+    if any(scheduler not in ["RR", "RMS", "STATIC", "FIFO", "FIFO_NONPREEMPTIVE"] for scheduler in schedulers):
+        raise Exception("unsupported partition scheduler (expected RR, STATIC, RMS, FIFO or FIFO_NONPREEMPTIVE)")
     non_rr = set(scheduler for scheduler in schedulers if scheduler != "RR")
     if non_rr:
         for scheduler in non_rr:

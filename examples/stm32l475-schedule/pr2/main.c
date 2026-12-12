@@ -57,6 +57,13 @@ int main(void) {
   initialized = 99;
   zeroed = 42;
 #endif
+#ifdef POK_AADL_SCHEDULE_TEST
+  /* The handwritten YAML starts B at 10 ms; the AADL model starts it
+   * at 12 ms. Check the actual guest tick, not only the console order. */
+  pok_time_t aadl_tick;
+  if (pok_time_gettick(&aadl_tick) != POK_ERRNO_OK || aadl_tick != 12000000)
+    return 1;
+#endif
   printf("[schedule] B\n");
 
 #if defined(POK_MPU_PROBE_PEER)

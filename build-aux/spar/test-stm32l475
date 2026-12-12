@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Generate the ARM deployment from AADL and run it without legacy Makefiles.
+set -euo pipefail
+src=$(cd "$(dirname "$0")/../.." && pwd)
+cli=$(realpath "${1:?usage: test-stm32l475 POK_AADL NEW_OUTPUT_DIRECTORY}")
+out=$(realpath -m "${2:?missing output directory}")
+machine_list=$(qemu-system-arm -machine help)
+grep -q '^b-l475e-iot01a ' <<<"$machine_list"
+mkdir "$out"
+"$cli" --stm32l475 stm32_schedule::demo.arm "$out/generated" \
+  "$src/examples/stm32l475-schedule/model.aadl" \
+  "$src/examples/stm32l475-schedule/pok-properties.aadl"
+meson setup "$out/build" "$src" --cross-file "$src/build-aux/cross/b-l475e-iot01a.ini" \
+  -Dspar_example=stm32l475-schedule -Dspar_output="$out/generated"
+meson test -C "$out/build" --print-errorlogs stm32l475-aadl-schedule

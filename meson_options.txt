@@ -22,7 +22,7 @@ option('ocarina_example', type: 'combo', choices: ['case-study-sigada09', 'netwo
   description: 'Example corresponding to ocarina_output')
 option('spar_output', type: 'string',
   description: 'Optional directory produced by the experimental Spar data-arrays backend')
-option('spar_example', type: 'combo', choices: ['data-arrays', 'arinc653-queueing', 'arinc653-sampling', 'ramses-queueing', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'partitions-threads', 'exceptions-handled'],
+option('spar_example', type: 'combo', choices: ['stm32l475-schedule', 'data-arrays', 'arinc653-queueing', 'arinc653-sampling', 'ramses-queueing', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'partitions-threads', 'exceptions-handled'],
   description: 'Example corresponding to spar_output')
 
 option('cheddar_trace', type: 'boolean', value: false,

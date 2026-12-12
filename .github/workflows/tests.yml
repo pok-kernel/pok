@@ -138,6 +138,12 @@ jobs:
           /usr/bin/meson test -C build-arm --list | grep -E '(^|:)stm32l475-hello$'
           /usr/bin/meson test -C build-arm --print-errorlogs
 
+      - name: Generate and run the ARM AADL deployment
+        run: |
+          cargo build --locked --manifest-path tools/pok-aadl/Cargo.toml
+          PATH=/usr/bin:/bin build-aux/spar/test-stm32l475 \
+            tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-aadl"
+
   ramses-queueing:
     name: RAMSES queuing smoke test
     runs-on: ubuntu-26.04

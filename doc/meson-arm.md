@@ -94,3 +94,26 @@ qualification. If reproducing it on an already programmed board, back up
 the affected erase pages first, stop at `pok_shutdown` in the debugger
 rather than executing the QEMU semihosting breakpoint, and restore and
 verify the original flash afterward.
+
+## From AADL to execution
+
+With Cargo installed in addition to the tools above, run from the repository root:
+
+```sh
+cargo build --locked --manifest-path tools/pok-aadl/Cargo.toml
+build-aux/spar/test-stm32l475 tools/pok-aadl/target/debug/pok-aadl /tmp/pok-arm-aadl
+```
+
+Choose a new output directory. Spar instantiates
+[the AADL model](../examples/stm32l475-schedule/model.aadl) and emits
+`generated/config.yaml`; Meson uses it to emit the deployment headers and
+build `build/stm32l475-aadl-schedule-pok.elf`. The two C payloads are shared
+with the handwritten scheduling example. No generated Makefiles are used.
+The QEMU test requires A to run, B to start at the model's 12 ms boundary
+(rather than the handwritten example's 10 ms), and A to resume and shut down.
+CI runs this test in the ARM job.
+
+This backend covers a single CPU and up to two portless 32 KiB partitions,
+with one entry thread per partition. The AADL model supplies the bindings,
+memory sizes, schedule, feature flags, and C source names. It does not
+generate application code or implement general AADL thread dispatch or IPC.

@@ -349,9 +349,23 @@ pub(super) fn schedule(
     cpu: &InstanceNode,
     parts: &[&InstanceNode],
 ) -> (String, String, String, usize, u64) {
-    let props = &cpu.typed_properties;
     assert!(cpu.properties["POK::Architecture"].eq_ignore_ascii_case("x86"));
     assert!(cpu.properties["POK::BSP"].eq_ignore_ascii_case("x86_qemu"));
+    let (slots, sizes, allocation, major) = schedule_values(root, cpu, parts);
+    let csv = |v: &[u64]| v.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    let slots_csv = csv(&slots);
+    let sizes = csv(&sizes);
+    let alloc = csv(&allocation.iter().map(|&i| i as u64).collect::<Vec<_>>());
+    let count = slots.len();
+    (slots_csv, sizes, alloc, count, major)
+}
+
+pub(super) fn schedule_values(
+    root: &InstanceNode,
+    cpu: &InstanceNode,
+    parts: &[&InstanceNode],
+) -> (Vec<u64>, Vec<u64>, Vec<usize>, u64) {
+    let props = &cpu.typed_properties;
     let slots: Vec<_> = items(&props["POK::Slots"]).iter().map(ns).collect();
     let major = ns(props
         .get("POK::Major_Frame")
@@ -420,10 +434,5 @@ pub(super) fn schedule(
             }
         })
         .collect();
-    let csv = |v: &[u64]| v.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-    let slots_csv = csv(&slots);
-    let sizes = csv(&sizes);
-    let alloc = csv(&allocation.iter().map(|&i| i as u64).collect::<Vec<_>>());
-    let count = slots.len();
-    (slots_csv, sizes, alloc, count, major)
+    (slots, sizes, allocation, major)
 }

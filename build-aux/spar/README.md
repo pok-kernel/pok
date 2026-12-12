@@ -38,3 +38,6 @@ full AADL recovery policy.
 
 This is an example-specific backend, not a general AADL translator.
 Stack sizes and resource profiles use prototype defaults.
+
+For the separate portless, single-thread-per-partition ARM deployment, see
+[From AADL to execution](../../doc/meson-arm.md#from-aadl-to-execution).

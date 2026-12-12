@@ -1,0 +1,22 @@
+--
+--                               POK header
+--
+-- The following file is a part of the POK project. Any modification should
+-- be made according to the POK licence. You CANNOT use this file or a part
+-- of a file for your own project.
+--
+-- For more information on the POK licence, please see our LICENCE FILE
+--
+-- Please follow the coding guidelines described in doc/CODING_GUIDELINES
+--
+--                                      Copyright (c) 2026 POK team
+
+property set POK is
+    with AADL_Project;
+    Major_Frame : AADL_Project::Time applies to (processor);
+    Slots : list of AADL_Project::Time applies to (processor);
+    Slots_Allocation : list of reference (virtual processor) applies to (processor);
+    Needed_Memory_Size : AADL_Project::Size applies to (process);
+    Additional_Features : list of enumeration
+        (console, libc_stdio, libc_stdlib, timer, shutdown) applies to (process);
+end POK;

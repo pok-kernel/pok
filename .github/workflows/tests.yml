@@ -118,6 +118,26 @@ jobs:
         if: always()
         run: ccache --show-stats
 
+  arm-stm32l475:
+    name: ARM Cortex-M4 B-L475E-IOT01A
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Cortex-M4 toolchain and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi binutils-arm-none-eabi qemu-system-arm meson ninja-build python3-yaml
+          qemu-system-arm -machine help | grep '^b-l475e-iot01a '
+      - name: Build and test the ARM port
+        run: |
+          PATH=/usr/bin:/bin /usr/bin/meson setup build-arm --cross-file build-aux/cross/b-l475e-iot01a.ini
+          /usr/bin/meson test -C build-arm --list | grep -E '(^|:)stm32l475-hello$'
+          /usr/bin/meson test -C build-arm --print-errorlogs
+
   ramses-queueing:
     name: RAMSES queuing smoke test
     runs-on: ubuntu-26.04

@@ -28,17 +28,17 @@ meson test -C build-hello --print-errorlogs -v
 
 To run only the four-vCPU events test: `meson test -C build smp_events`.
 
-See [build details and the legacy Make path](doc/meson-x86.md).
+See the [x86 build details](doc/meson-x86.md) and [migration verification matrix](doc/build-migration.md).
 
 ## Support and test coverage
 
 | Path | Current verification |
 | --- | --- |
 | Single-CPU x86/QEMU, Meson | Build and runtime tests in CI on Ubuntu 26.04 |
-| Four-vCPU x86/QEMU, Meson | SMP events smoke test in CI |
+| Four-vCPU x86/QEMU, Meson | SMP events, mutex and semaphore runtime tests in CI |
 | Legacy x86 Make | Not run in CI |
-| Other architectures | No routine CI coverage |
-| AADL generation | Selected Ocarina and RAMSES examples run in CI |
+| PowerPC/PReP and SPARC/LEON3 | Selected single-core QEMU deployments in CI |
+| AADL generation | Selected Ocarina, RAMSES and Spar examples run in CI |
 
 Legacy Make is transitional. Remove it once workflows we intend to support
 have a verified Meson replacement; explicitly retire the rest.

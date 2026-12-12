@@ -1,0 +1,44 @@
+# Build migration verification
+
+This records the retained workflows for [#121]. Start from a clean checkout
+and use fresh output directories. None of the checks below requires POK's
+Makefiles or `make configure`. The [original inventory][inventory] includes
+historical entry points and failures; an old build failure is not a retirement
+decision.
+
+| Workflow | Reproduction and acceptance |
+| --- | --- |
+| x86 examples and unit tests | Follow the [quick start](../README.md). Meson builds the images; QEMU checks serial output and guest behavior. This includes the standalone events, mutex, timed mutex and semaphore demos, the four-vCPU SMP fixtures, ARINC 653 numeric-error warm restart, and all five handwritten local middleware variants. |
+| Ocarina deployments | Use the [Ocarina runner](../build-aux/ocarina/README.md). The CI shards assert behavior for the elementary, middleware, heterogeneous and integrated deployments. Data-arrays also checks that the generator omitted CPU count and affinity before booting with the defaults. The legacy Ada sampling and threads variants are not covered by the C deployment tests. |
+| Networking and distributed deployments | Use the [two-node runner](../build-aux/ocarina/README.md) for network, distributed OSADL11 and MILS. QEMU verifies payload delivery over a private Unix socket. The MILS test does not verify isolation. |
+| RAMSES and Spar | Follow the [RAMSES](../build-aux/ramses/README.md) and [Spar](../build-aux/spar/README.md) runners. CI checks the RAMSES queuing deployment and selected Spar x86 deployments, not generator-wide parity. |
+| PowerPC/PReP | Follow the [PReP build instructions](meson-ppc.md) and Ocarina runner. QEMU 40p checks hello-world, data-arrays2 and OSADL11 payloads, and RMS/RR partition scheduling. AeroTech09 delivery is tested in an advisory job because of intermittent timeouts ([#214]). |
+| SPARC/LEON3 | Follow the [LEON3 build instructions](meson-sparc.md) and Ocarina runner. CI boots hello-world and checks representative payloads for both AeroTech09 and OSADL11. This is not hardware or whole-case-study equivalence. |
+| Guides and API reference | Use the [PDF/HTML guide builder](guides.md) and [Doxygen targets](reference.md). Check that both guides and the kernel/libpok references produce nonempty output in each requested format. PDF reference generation uses Doxygen-generated Makefiles only. These are local acceptance checks, not CI gates. |
+| Source packaging | Use [package-source](packaging.md). CI compares two archives of the same commit byte-for-byte, then builds and boots hello-world from the extracted tree. This does not publish an archive. |
+| Configuration tools | The utility job runs the Meson generator self-tests and checks XML validation for valid and invalid fixtures. Validation is not XML-to-deployment generation. |
+| Instrumentation | See the [coverage and profiling inventory](meson-x86.md#coverage-and-profiling-migration-inventory). CI checks x86 instruction-coverage reports and syscall counts. The Cheddar workflow produces architecture and scheduling-event XML; it does not measure duration. |
+
+## Boundaries and follow-ups
+
+- FCC and Integrated are archived ([#224], [#222]), not verified Meson
+  replacements. The ARINC 653 recovery test covers a numeric error and warm
+  restart, not every original fault or generated recovery policy.
+- Esterel and Simulink checks use checked-in C; they do not prove historical
+  source regeneration. The Ada runtime fixture links only the code it needs.
+- Native XCOV traces and the all-example sweep, and SPOQ duration histograms,
+  live visualization and segment tracking, have no verified replacement here.
+- The [architecture follow-up][#193] is separate from #121. Generator and Perl
+  decisions ([#122]), retirement decisions ([#123]) and removal of the legacy
+  build ([#124]) remain under [#119].
+
+[#119]: https://github.com/pok-kernel/pok/issues/119
+[#121]: https://github.com/pok-kernel/pok/issues/121
+[#122]: https://github.com/pok-kernel/pok/issues/122
+[#123]: https://github.com/pok-kernel/pok/issues/123
+[#124]: https://github.com/pok-kernel/pok/issues/124
+[#193]: https://github.com/pok-kernel/pok/issues/193
+[#214]: https://github.com/pok-kernel/pok/issues/214
+[#222]: https://github.com/pok-kernel/pok/pull/222
+[#224]: https://github.com/pok-kernel/pok/pull/224
+[inventory]: https://github.com/pok-kernel/pok/issues/120#issuecomment-7520141045

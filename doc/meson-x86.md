@@ -74,8 +74,8 @@ meson test -C build-timed-mutex --print-errorlogs
 
 ## Legacy Make build
 
-Other targets and workflows (including AADL/XML-generated applications,
-SMP tests and examples not ported to Meson) still use Make. For the original
+The legacy path remains for historical workflows outside the
+[verified migration scope](build-migration.md). For the original
 x86 hello-world smoke test, install the legacy dependencies on Ubuntu 24.04:
 
 ```sh

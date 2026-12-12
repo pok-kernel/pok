@@ -1,0 +1,97 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2007-2026 POK team
+ */
+
+#include <arch.h>
+#include <arinc653/error.h>
+#include <core/partition.h>
+#include <core/shutdown.h>
+#include <core/thread.h>
+#include <libc/stdio.h>
+#include <middleware/port.h>
+
+static pok_port_id_t port;
+static bool_t faulted;
+
+static void fail(const char *reason) {
+  printf("[hm] %s\n", reason);
+  pok_shutdown();
+}
+
+static void handle_error(void) {
+  ERROR_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+
+  GET_ERROR_STATUS(&status, &rc);
+  // CREATE_ERROR_HANDLER currently dispatches once at registration.
+  if (rc == NO_ACTION) {
+    pok_thread_stop_self();
+    GET_ERROR_STATUS(&status, &rc);
+  }
+
+  // The receiver worker is the first thread after the partition's main thread.
+  if (rc != NO_ERROR || status.ERROR_CODE != NUMERIC_ERROR ||
+      status.FAILED_PROCESS_ID != 1 || status.LENGTH != 0 || !faulted)
+    fail("unexpected error status");
+
+  printf("[hm] numeric error in receiver; requesting warm restart\n");
+  pok_partition_set_mode(POK_PARTITION_MODE_INIT_WARM);
+  fail("warm restart returned");
+}
+
+static void receive_values(void) {
+  for (;;) {
+    int value;
+    pok_port_size_t length;
+    pok_ret_t rc =
+        pok_port_queueing_receive(port, 0, sizeof(value), &value, &length);
+    if (rc == POK_ERRNO_EMPTY)
+      continue;
+    if (rc != POK_ERRNO_OK || length != sizeof(value))
+      fail("receive failed");
+
+    if (value == 2 && !faulted) {
+      faulted = TRUE;
+      printf("[hm] receiver got 2; raising divide error\n");
+      pok_division_by_zero_error();
+      fail("divide error returned");
+    }
+    if (value != 3 || faulted)
+      fail("expected value 3 in a reinitialized receiver");
+
+    printf("[hm] reinitialized receiver got 3\n");
+    pok_shutdown();
+  }
+}
+
+int main(void) {
+  RETURN_CODE_TYPE rc;
+  char name[] = "datain";
+  uint32_t worker;
+  pok_thread_attr_t attr = {.priority = 10, .entry = receive_values};
+
+  printf("[hm] receiver initialization\n");
+  if (faulted ||
+      pok_port_queueing_create(name, 128, POK_PORT_DIRECTION_IN,
+                               POK_QUEUEING_DISCIPLINE_FIFO,
+                               &port) != POK_ERRNO_OK ||
+      pok_thread_create(&worker, &attr) != POK_ERRNO_OK)
+    fail("receiver setup failed");
+
+  CREATE_ERROR_HANDLER(handle_error, POK_DEFAULT_STACK_SIZE, &rc);
+  if (rc != NO_ERROR)
+    fail("error handler setup failed");
+
+  pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+  return 0;
+}

@@ -409,6 +409,10 @@ def gen_partition_deployment_h(fd, config):
                         ("libc", "LIBC_STDLIB"), ("shutdown", "SHUTDOWN")]:
         if has_feature(config, opt):
             needs.add(need)
+    if has_feature(config, "arinc653_error"):
+        needs.add("ARINC653_ERROR")
+    if has_feature(config, "ports_queueing"):
+        needs.add("PORTS_QUEUEING")
     if has_feature(config, "arinc653_sampling"):
         needs.update(("ARINC653_SAMPLING", "THREADS", "PORTS_SAMPLING"))
     if get_option(config, "semaphores"): needs.add("SEMAPHORES")

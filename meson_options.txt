@@ -1,6 +1,6 @@
 option('pok_tests', type: 'array', choices: [
     'hello_world_shutdown_qemu', 'sched_fifo', 'events', 'assert', 'limit_threads', 'mutexes',
-    'semaphore_sched', 'test_modulo_div_64', 'test_printf', 'arinc653_sampling', 'smp_events', 'smp_mutexes', 'smp_semaphore_sched', 'standalone_events', 'standalone_semaphores', 'standalone_mutexes', 'standalone_mutexes_timed', 'mutex_ceiling',
+    'semaphore_sched', 'test_modulo_div_64', 'test_printf', 'arinc653_sampling', 'arinc653_errors', 'smp_events', 'smp_mutexes', 'smp_semaphore_sched', 'standalone_events', 'standalone_semaphores', 'standalone_mutexes', 'standalone_mutexes_timed', 'mutex_ceiling',
   ], description: 'x86/QEMU test images to build (all by default)')
 
 option('ramses_output', type: 'string',
@@ -12,7 +12,7 @@ option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 
 option('ocarina_output', type: 'string',
   description: 'Optional directory produced by build-aux/ocarina/generate-example')
 
-option('ocarina_example', type: 'combo', choices: ['case-study-sigada09', 'network', 'case-study-osadl11-distributed', 'case-study-mils', 'ada-runtime', 'heterogeneous-partitions', 'heterogeneous-partitions-second', 'esterel', 'lustre-academic', 'simulink', 'middleware-queueing', 'middleware-queueing-timed', 'middleware-sampling', 'libmath', 'middleware-blackboard', 'middleware-buffer', 'middleware-buffer-timed', 'data-arrays2', 'debugging', 'data-arrays', 'partitions-threads', 'arinc653-threads', 'exceptions-handled', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'arinc653-queueing', 'arinc653-sampling', 'case-study-ardupilot', 'case-study-aerotech09', 'case-study-osadl11'],
+option('ocarina_example', type: 'combo', choices: ['case-study-sigada09', 'network', 'case-study-osadl11-distributed', 'case-study-mils', 'ada-runtime', 'heterogeneous-partitions', 'heterogeneous-partitions-second', 'esterel', 'lustre-academic', 'simulink', 'middleware-queueing', 'middleware-queueing-timed', 'middleware-sampling', 'libmath', 'middleware-blackboard', 'middleware-buffer', 'middleware-buffer-timed', 'data-arrays2', 'debugging', 'data-arrays', 'partitions-scheduling', 'partitions-threads', 'arinc653-threads', 'exceptions-handled', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'arinc653-queueing', 'arinc653-sampling', 'case-study-ardupilot', 'case-study-aerotech09', 'case-study-osadl11'],
   description: 'Example corresponding to ocarina_output')
 option('spar_output', type: 'string',
   description: 'Optional directory produced by the experimental Spar data-arrays backend')

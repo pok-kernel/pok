@@ -5,7 +5,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")/../.." && pwd)
 example=${1:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}
 case "$example" in
-  case-study-sigada09|network|case-study-mils|case-study-osadl11-distributed|case-study-ardupilot|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-sampling|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-threads|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-threads|exceptions-handled) ;;
+  case-study-sigada09|network|case-study-mils|case-study-osadl11-distributed|case-study-ardupilot|case-study-aerotech09|case-study-osadl11|ada-runtime|heterogeneous-partitions|heterogeneous-partitions-second|esterel|lustre-academic|simulink|middleware-queueing|middleware-queueing-timed|middleware-sampling|middleware-blackboard|libmath|middleware-buffer|middleware-buffer-timed|data-arrays2|debugging|arinc653-threads|arinc653-buffer|arinc653-blackboard|arinc653-events|arinc653-queueing|arinc653-sampling|data-arrays|partitions-scheduling|partitions-threads|exceptions-handled) ;;
   *) echo "Unsupported example: $example" >&2; exit 2 ;;
 esac
 output=$(realpath -m "${2:?usage: generate-example EXAMPLE NEW_OUTPUT_DIRECTORY}")

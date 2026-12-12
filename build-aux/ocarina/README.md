@@ -42,6 +42,20 @@ legacy millisecond schedule and partition timing values to nanoseconds.
 The test requires three successive messages and a clean QEMU shutdown.
 The legacy POK Make build is no longer run in CI.
 
+## PowerPC partition scheduling
+
+```sh
+build-aux/ocarina/test-partitions-scheduling-prep "$PWD/ocarina-scheduling-prep"
+```
+
+This uses the original `partitions-scheduling` PowerPC/PReP model. It checks
+the generated static schedule (two 2 s slots in a 4 s major frame), then verifies
+two major frames in QEMU 40p using timestamps from the guest clock. The 100 ms
+task dispatches first under RMS in partition 1; the 300 ms task dispatches first
+under RR in partition 2. Both tasks must run periodically in each of their
+partition's slots. The example runs indefinitely; the runner stops QEMU and
+retains the serial log. This is separate from the `partitions-threads` fixture.
+
 ## Partition and thread startup
 
 ```sh

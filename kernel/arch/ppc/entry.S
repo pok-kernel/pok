@@ -229,10 +229,9 @@ system_call_0C00:
         lwz     %r7,36(%r1)
         lwz     %r8,40(%r1)
 
-        /* Enable interrupt during syscalls.  */
-        mfmsr   %r0
-        ori     %r0,%r0,MSR_EE
-        mtmsr   %r0
+        /* Keep EE clear during the syscall and exception return. A
+           decrementer exception after restoring SRR0/SRR1 would overwrite
+           the user return state before rfi. rfi restores the saved EE. */
 
         bl      pok_arch_sc_int
         stw     %r3,20(%r1)

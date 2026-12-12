@@ -28,6 +28,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Build and boot a reproducible source archive
+        env:
+          # The host owns the workspace mounted into this container.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: ${{ github.workspace }}
+        run: |
+          work=$(mktemp -d)
+          misc/package-source HEAD "$work/pok.tar.gz"
+          misc/package-source HEAD "$work/repeated.tar.gz"
+          cmp "$work/pok.tar.gz" "$work/repeated.tar.gz"
+          mkdir "$work/source"
+          tar -xzf "$work/pok.tar.gz" -C "$work/source" --strip-components=1
+          meson setup "$work/build" "$work/source" -Dpok_tests=hello_world_shutdown_qemu
+          meson test -C "$work/build" --print-errorlogs
       - run: python3 misc/gen_dependencies --test
       - run: python3 misc/gen_deployment --test
       - run: python3 build-aux/ocarina/test-check-schedule.py

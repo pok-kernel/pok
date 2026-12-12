@@ -30,8 +30,19 @@ each inventory family.
   source regeneration. The Ada runtime fixture links only the code it needs.
 - Native XCOV traces and the all-example sweep, and SPOQ duration histograms,
   live visualization and segment tracking, have no verified replacement here.
-- The [architecture follow-up][#193] and the AeroTech09 reliability
-  investigation ([#214]) are separate from the build migration.
+## AeroTech09 and OSADL11 architecture coverage
+
+All four variants in [#193] are generated with Ocarina, built with Meson
+and booted in QEMU CI without the legacy POK Make build.
+
+| Case study | PowerPC/PReP | SPARC/LEON3 |
+| --- | --- | --- |
+| Single-node OSADL11 | Checks reception of value 1 ([#195]). | Checks ordered payloads ([#219]). |
+| AeroTech09 | Checks orders 0–3 and a temperature sample ([#201]); advisory while [#214] is open. | Checks ordered commands and fresh sampled temperatures ([#219]). |
+
+These are representative payload checks, not whole-case-study or hardware
+validation. Closing [#193] does not resolve the intermittent PReP timeout
+or change which CI checks are required.
 
 ## Legacy build retirement
 
@@ -54,3 +65,7 @@ not imply support for their original build or generation paths.
 [#222]: https://github.com/pok-kernel/pok/pull/222
 [#224]: https://github.com/pok-kernel/pok/pull/224
 [inventory]: https://github.com/pok-kernel/pok/issues/120#issuecomment-7520141045
+
+[#195]: https://github.com/pok-kernel/pok/pull/195
+[#201]: https://github.com/pok-kernel/pok/pull/201
+[#219]: https://github.com/pok-kernel/pok/pull/219

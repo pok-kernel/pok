@@ -1,0 +1,4 @@
+[local] empty queue without waiting
+[local] queue received 0
+[local] queue received 1
+[local] queue received 2

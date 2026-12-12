@@ -15,5 +15,5 @@
 #ifndef __POK_USER_GENERATED_TYPES_H_
 #define __POK_USER_GENERATED_TYPES_H_
 #include <types.h>
-typedef uint32_t simple_type;
+typedef int simple_type;
 #endif

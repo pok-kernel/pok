@@ -13,23 +13,30 @@
  */
 
 #include "activity.h"
+#include <core/partition.h>
 #include <core/thread.h>
-#include <middleware/blackboard.h>
+#include <libc/stdio.h>
 
-int main() {
-  uint8_t tid;
-  pok_thread_attr_t tattr;
+int main(void) {
+  uint32_t tid;
+  pok_thread_attr_t attr = {.priority = 42, .entry = pinger_job};
 
-  tattr.priority = 42;
-  tattr.entry = pinger_job;
-  tattr.processor_affinity = 0;
+  pok_ret_t ret = init_channel();
+  if (ret != POK_ERRNO_OK) {
+    printf("Channel creation failed: %d\n", ret);
+    return 1;
+  }
+  if (pok_thread_create(&tid, &attr) != POK_ERRNO_OK) {
+    printf("Thread creation failed\n");
+    return 1;
+  }
+  attr.priority = 41;
+  attr.entry = pingme_job;
+  if (pok_thread_create(&tid, &attr) != POK_ERRNO_OK) {
+    printf("Thread creation failed\n");
+    return 1;
+  }
 
-  pok_thread_create(&tid, &tattr);
-
-  tattr.priority = 42;
-  tattr.entry = pingme_job;
-
-  pok_thread_create(&tid, &tattr);
-
-  pok_thread_wait_infinite();
+  pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+  return 0;
 }

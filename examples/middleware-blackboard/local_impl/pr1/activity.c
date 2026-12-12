@@ -12,47 +12,82 @@
  *                                      Copyright (c) 2007-2025 POK team
  */
 
+#include "../../../local-middleware-smoke.h"
+#include "subprograms.h"
 #include "types.h"
+#include <core/thread.h>
+#include <libc/stdio.h>
 #include <middleware/blackboard.h>
-#include <types.h>
 
-pok_blackboard_id_t blackboard_id;
+static pok_blackboard_id_t blackboard_id;
 
-void *pinger_job() {
+pok_ret_t init_channel(void) {
+  return pok_blackboard_create("myblackboard", 4, &blackboard_id);
+}
+
+void pinger_job(void) {
   int ret;
   simple_type data_source_request_var;
 
   printf("Debut premier thread\n");
 
-  ret = pok_blackboard_create("myblackboard", 4, &blackboard_id);
-  printf("Create blackboard for sending task, return=%d\n", ret);
-
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+  unsigned int sent = 0;
+#endif
   while (1) {
-    do_ping_spg(&(data_source_request_var));
+    do_ping_spg(&data_source_request_var);
     ret = pok_blackboard_display(blackboard_id, &data_source_request_var,
                                  sizeof(data_source_request_var));
     printf("Display blackboard value=%d, return=%d\n", data_source_request_var,
            ret);
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+    smoke_check(ret == POK_ERRNO_OK, "producer write");
+    if (++sent == 2)
+      pok_thread_wait_infinite();
+#else
     pok_thread_sleep(1000000);
+#endif
   }
 }
 
-void *pingme_job() {
+void pingme_job(void) {
   simple_type data_sink_request_var;
   int ret;
-  uint8_t length;
-  uint8_t valid;
+  pok_port_size_t length;
 
   printf("Debut second thread\n");
 
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+  unsigned int received = 0;
+#endif
   while (1) {
     ret =
         pok_blackboard_read(blackboard_id, 0, &data_sink_request_var, &length);
     if (ret == 0) {
       ping_spg(data_sink_request_var);
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+      smoke_check(length == sizeof(data_sink_request_var), "payload length");
+      smoke_check(data_sink_request_var == 1, "latest blackboard value");
+      printf("[local] persistent blackboard value %d\n", data_sink_request_var);
+      if (++received == 2) {
+        smoke_check(pok_blackboard_clear(blackboard_id) == POK_ERRNO_OK,
+                    "blackboard clear");
+        smoke_check(pok_blackboard_read(blackboard_id, 0,
+                                        &data_sink_request_var,
+                                        &length) == POK_ERRNO_EMPTY,
+                    "blackboard empty after clear");
+        printf("[local] blackboard empty after clear\n");
+        pok_shutdown();
+      }
+#endif
     } else {
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+      smoke_check(0, "local receive");
+#endif
       printf("No data to read on blackboard, return = %d\n", ret);
     }
+#ifndef POK_LOCAL_MIDDLEWARE_SMOKE
     pok_thread_sleep(500000);
+#endif
   }
 }

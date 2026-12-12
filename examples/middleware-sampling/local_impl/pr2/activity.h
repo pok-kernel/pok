@@ -14,6 +14,6 @@
 
 #ifndef __POK_USER_GENERATED_ACTIVITY_H_
 #define __POK_USER_GENERATED_ACTIVITY_H_
-void *pingme_job();
+void pingme_job(void);
 
 #endif

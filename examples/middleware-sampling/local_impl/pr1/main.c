@@ -13,19 +13,19 @@
  */
 
 #include "activity.h"
+#include <core/partition.h>
 #include <core/thread.h>
-#include <middleware/port.h>
-#include <middleware/queue.h>
+#include <libc/stdio.h>
 
-void main() {
-  uint8_t tid;
-  uint8_t ret;
-  pok_thread_attr_t tattr;
+int main(void) {
+  uint32_t tid;
+  pok_thread_attr_t attr = {.priority = 42, .entry = pinger_job};
 
-  tattr.priority = 42;
-  tattr.entry = pinger_job;
+  if (pok_thread_create(&tid, &attr) != POK_ERRNO_OK) {
+    printf("Thread creation failed\n");
+    return 1;
+  }
 
-  pok_thread_create(&tid, &tattr);
-
-  pok_thread_sleep(100000000);
+  pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+  return 0;
 }

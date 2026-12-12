@@ -9,7 +9,7 @@ equivalence between generators.
 | --- | --- | --- |
 | Ocarina | [Pinned installer and example runner][ocarina] | AADL v2 with the pinned 2021.1 POK backend. The runner loads matching property sets, applies model-specific adaptations and passes generated sources to Meson, not generated Makefiles. CI checks selected x86, PReP and LEON3 deployments. This is not a generic replacement for every option of the Perl wrapper. |
 | RAMSES | [Headless queuing runner][ramses] | The pinned OSATE/RAMSES combination generates the queuing deployment; Meson and QEMU verify delivery of 0, 1, 2. [#117] and [#118] cover this deployment only, not the other RAMSES models or Ocarina compatibility. |
-| Spar | [Standalone CLI and regression runner][spar] | Optional x86 prototype. The CLI accepts a qualified root and input files; the CI runner exercises nine variants. Backend support is limited to the constructs used in those deployments, not the full AADL language. |
+| Spar | [Standalone CLI and regression runner][spar] | Optional x86 and [Cortex-M4](meson-arm.md#from-aadl-to-execution) prototype. The CLI accepts a qualified root and input files; CI runs nine x86 examples and one ARM example. Backend support is limited to the constructs used in those deployments, not the full AADL language. |
 
 The default x86 build and tests do not require a generator. For a known
 Ocarina deployment, with the pinned toolchain on PATH and normal x86 build

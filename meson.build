@@ -443,7 +443,11 @@ if ocarina_output != ''
   scenarios += [ocarina_scenario]
 endif
 spar_output = get_option('spar_output')
-if spar_output != ''
+arm_aadl = spar_output != '' and get_option('spar_example') == 'stm32l475-schedule'
+if arm_aadl and not arm
+  error('The STM32 AADL example requires the B-L475E-IOT01A cross file')
+endif
+if spar_output != '' and not arm_aadl
   scenarios += ['spar_data_arrays']
 endif
 if sparc
@@ -460,11 +464,13 @@ arm_fault_probes = {
 }
 arm_examples = ['stm32l475-hello', 'stm32l475-schedule']
 if arm
-  if ramses_output != '' or ocarina_output != '' or spar_output != ''
-    error('Generated deployments are not supported on Cortex-M4')
+  if ramses_output != '' or ocarina_output != '' or (spar_output != '' and not arm_aadl)
+    error('Cortex-M4 supports only the STM32 Spar deployment')
   endif
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
-  if qemu_arm.found() and get_option('pok_examples').length() == 0
+  if arm_aadl
+    scenarios = ['stm32l475-aadl-schedule']
+  elif qemu_arm.found() and get_option('pok_examples').length() == 0
     scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single']
   endif
 endif
@@ -503,7 +509,7 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'examples/arinc653-errors'
   elif scenario == 'stm32l475-fault-single'
     directory = 'examples/stm32l475-hello'
-  elif arm_fault_probes.has_key(scenario)
+  elif scenario == 'stm32l475-aadl-schedule' or arm_fault_probes.has_key(scenario)
     directory = 'examples/stm32l475-schedule'
   elif arm
     directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
@@ -576,7 +582,7 @@ foreach scenario : scenarios + example_directories.keys()
   elif scenario == ocarina_scenario
     subdir('build-aux/ocarina')
   else
-    config = files(directory / 'config.yaml')
+    config = files((scenario == 'stm32l475-aadl-schedule' ? spar_output : directory) / 'config.yaml')
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
     # as reconfiguration dependencies even if only the source manifest changes.
@@ -617,6 +623,9 @@ foreach scenario : scenarios + example_directories.keys()
   endif
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
+      endif
+      if scenario == 'stm32l475-aadl-schedule'
+        source_args += ['-DPOK_AADL_SCHEDULE_TEST']
       endif
       if scenario == 'stm32l475-fault-single'
         source_args += ['-DPOK_RESTART_TEST']

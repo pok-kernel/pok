@@ -1,6 +1,7 @@
 // Copyright (c) 2026 POK team
 // Resolve the requested AADL root and emit a POK deployment.
 
+mod arm;
 mod local;
 mod native;
 use spar_hir::{Classifier, ConnectionKind, Database, Direction, FeatureKind, InstanceNode};
@@ -108,8 +109,14 @@ fn wrappers(db: &Database, partition: &InstanceNode) -> (String, String, String)
 
 fn main() {
     let mut args = env::args().skip(1);
-    let usage = "usage: pok-aadl ROOT NEW_OUTPUT_DIRECTORY AADL_FILE [AADL_FILE ...]";
-    let root = args.next().expect(usage);
+    let usage = "usage: pok-aadl [--stm32l475] ROOT NEW_OUTPUT_DIRECTORY AADL_FILE [AADL_FILE ...]";
+    let first = args.next().expect(usage);
+    let arm = first == "--stm32l475";
+    let root = if arm {
+        args.next().expect(usage)
+    } else {
+        first
+    };
     let out = args.next().expect(usage);
     let inputs: Vec<_> = args
         .map(|p| (p.clone(), fs::read_to_string(p).unwrap()))
@@ -126,6 +133,10 @@ fn main() {
         .filter(|n| n.category == spar_hir::ComponentCategory::Process)
         .collect();
     let out = Path::new(&out);
+    if arm {
+        arm::generate(&root, &parts, out);
+        return;
+    }
     let mode = if parts.len() == 1 {
         let [p] = parts.as_slice() else {
             unreachable!()

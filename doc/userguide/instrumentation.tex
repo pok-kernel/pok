@@ -13,25 +13,12 @@
 
 \chapter{Instrumentation}
 \label{chapter-instrumentation}
-You can automatically instrument POK using the \texttt{--with-instrumentation} option when 
-you configure the build-system (see section \ref{pok-configuration} for more information.
-In consequence, when you use this mode, more output is produced and additional files are automatically created when
-the system stops. This section details the files that are automatically produced in this mode and how to use them.
-
-   \section{Instrumentation purpose}
-   At this time, the instrumentation functionnality was done to observe scheduling of partitions and tasks
-   in the Cheddar scheduling analysis tool. If you want to use this functionnality, you have to install Cheddar (see \ref{annex-url}
-   for information about Cheddar).
-
-   \section{Output files}
-   When you run your system using the \texttt{make run} command and if the instrumentation configuration flag was set, the following files are
-   automatically produced:
-   \begin{itemize}
-      \item
-         \texttt{cheddar-archi.xml}: contains the architecture used with the POK kernel.
-      \item
-         \texttt{cheddar-events.xml}: contains the scheduling events that are registered during POK execution.
-   \end{itemize}
+The maintained Cheddar workflow builds the Meson events fixture with
+kernel tracing enabled, then converts its QEMU serial log using
+\texttt{build-aux/cheddar-trace.py}. Follow the commands in
+\texttt{doc/meson-x86.md}. The exporter writes \texttt{cheddar-archi.xml}
+for the architecture and \texttt{cheddar-events.xml} for scheduling events.
+It does not compare the trace against a simulation.
 
    \section{Use cheddar with produces files}
    Start Cheddar. Then, load the XML file \texttt{cheddar-archi.xml}. You can also use Cheddar with this file as an argument.

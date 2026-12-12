@@ -27,12 +27,12 @@ test verifies the historical REAL security policies or partition isolation.
 ## Caller inventory and dispositions
 
 Retire means the workflow is outside maintained scope; the historical
-implementation stays intact until the retirement and removal work in [#123]
-and [#124]. The maintained replacements below already have CI or explicit
+implementation is available in the pre-removal tree linked from the
+[retirement record](build-retirement.md) ([#123], [#124]). The maintained replacements below already have CI or explicit
 acceptance checks. Do not copy the Perl scripts' toolchain discovery into
 another wrapper.
 
-| Entry point | In-tree callers | Disposition |
+| Entry point | Pre-removal callers | Disposition |
 | --- | --- | --- |
 | `misc/conf-env.pl` | Root Makefile: `configure`, `configure-xcov`, `configure-instrumentation`; historical guide. Emits `misc/mk/config.mk` for the recursive Make build. | Migrate retained toolchain and instrumentation functions to Meson, its cross files and the [instrumentation tools][instrumentation]. Retire the Make configurator with its callers; native XCOV/SPOQ and floppy workflows do not gain parity from this migration. |
 | `misc/pok-toolchain.pl` | `misc/mk/examples.mk`; direct targets in debugging, middleware-buffer-timed and simulink; `testsuite/arinc653/test.sh` (invoked by its Makefile or by hand); historical guide. | Keep the supported generator adapters and their Meson/QEMU checks. Retire the Make-coupled wrapper and its old ARINC harness entry point with their callers. The retained per-example checks do not claim to reproduce the whole harness or its REAL validation. |

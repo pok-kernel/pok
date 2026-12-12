@@ -13,8 +13,7 @@ misc/update-headers --check
 ```
 
 Use a separate Meson build directory for each configuration. Include the
-commands and results in your pull request. For changes to legacy Make or
-an architecture-specific path, say which toolchain and examples you tried;
+commands and results in your pull request. For changes to an architecture-specific path, say which toolchain and examples you tried;
 a passing x86 test does not verify other targets.
 
 The `Ocarina regression tests` check reports the combined result of the

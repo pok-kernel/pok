@@ -163,21 +163,21 @@ done
 Generator: pinned Ocarina 2021.1 from `build-aux/ocarina/install`.
 x86: GCC 13.3.0, Meson 1.3.2 and QEMU 8.2.2. Cross-build probes:
 GCC 15.2.0 and Meson 1.10.1. The source set for each probe was taken
-from its legacy Makefile, plus POK's AADL library and the pinned
+from its pre-removal build inputs, plus POK's AADL library and the pinned
 `arinc653.aadl` property set. See the [baseline inventory][baseline].
 
 | Case and architecture | Generator and build result | Runtime and disposition |
 | --- | --- | --- |
 | AeroTech09, x86/QEMU | Ocarina + Meson pass after mapping the legacy slot properties and setting a nonzero sampling refresh period. | Verified replacement: fresh temperature payload and clean shutdown. |
 | AeroTech09, PowerPC/PReP | Ocarina + Meson pass. | The 40p smoke test checks temperature delivery and the first four orders in sequence, without guest assertions. Both order queues hold eight messages to buffer periodic releases between major-frame flushes; the runner stops QEMU at its timeout. |
-| AeroTech09, SPARC/LEON3 | Generation passes; experimental Meson build fails in `kernel/core/lockobj.c` because `IS_LOCK` is undefined for SPARC. | Blocked; not booted. |
+| AeroTech09, SPARC/LEON3 | Ocarina + Meson pass after the LEON3 fixes. | QEMU checks representative sampling payload delivery. |
 | ArduPilot, x86/QEMU | Ocarina + Meson pass for all four partitions. Receive ports have a nonzero refresh period, and callbacks skip empty, stale or incorrectly sized samples. | Verified replacement: GPS fix, throttle payload, yaw sample, and clean shutdown. |
 | [FCC](../../examples/case-study-fcc/README.md), two x86 nodes | Ocarina generates both nodes after aligning the inceptor position type with the AISLC input. | Both nodes are archived as model references. Pilot has no application threads and schedules 3500 ms of slots in a 1000 ms frame; position does not schedule its network partition. No application payload contract was recovered or verified in QEMU. |
 | [Integrated](../../examples/case-study-integrated/README.md), x86 and PowerPC/PReP | Stock Ocarina rejects legacy properties on both targets. With declaration-only additions, ARINC653 generation succeeds, but the schedule preflight rejects 120 ms of slots in a 100 ms frame. | Both variants are archived as model references, with no supported build or boot. Warm restart and memory permissions remain unverified. |
 | MILS, two x86 nodes | Ocarina + Meson build both nodes, retaining all partitions and their original windows. | Verified delivery of distinct integers on all three lanes in QEMU; no isolation claim. |
 | OSADL11, single-node x86/QEMU | Ocarina + Meson pass after supplying `Compute_Execution_Time` instead of `Recover_Execution_Time`. | Verified replacement: first queued payload and clean shutdown. The separate distributed model is outside this check. |
 | OSADL11, single-node PowerPC/PReP | Ocarina + Meson pass. | The 40p smoke test asserts `Received value 1` and stops QEMU at the configured timeout. It does not assert error recovery. |
-| OSADL11, single-node SPARC/LEON3 | Generation passes; experimental Meson build fails with the same missing `IS_LOCK` as AeroTech09. | Blocked; not booted. |
+| OSADL11, single-node SPARC/LEON3 | Ocarina + Meson pass after the LEON3 fixes. | QEMU checks representative queued payload delivery. |
 | [SIGAda09](../../examples/case-study-sigada09/README.md) | Make-free builds preserve the FIFO policies and 200/200/100 ms windows. QEMU on x86 and PowerPC/PReP verifies ceiling boost/restoration and ordered buffer delivery. | Both variants retained. The legacy read-only annotation remains model metadata; enforcement is outside the supported demo. |
 
 The disposition above retires the two Integrated build variants and the two-node FCC build.

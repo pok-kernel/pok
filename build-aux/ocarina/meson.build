@@ -123,6 +123,9 @@ elif ocarina_example in ['middleware-blackboard', 'middleware-buffer', 'middlewa
   partition_sources = {'part1': ['send.c', 'receive.c']}
   smoke_flag = ['-DPOK_LOCAL_IPC_SMOKE_TEST=1']
   receiver_filter = ['[smoke] ']
+elif ocarina_example == 'partitions-scheduling'
+  partition_sources = {'part1': ['hello1.c'], 'part2': ['hello2.c']}
+  smoke_flag = ['-DPOK_PARTITIONS_SCHEDULING_SMOKE_TEST=1']
 elif ocarina_example == 'arinc653-threads'
   partition_sources = {'part1': ['hello1.c', 'threadstart.c'], 'part2': ['hello2.c']}
   smoke_flag = ['-DPOK_ARINC653_THREADS_SMOKE_TEST=1']
@@ -232,7 +235,13 @@ foreach name, sources : partition_sources
 endforeach
 
 kernel_header = files(cpu / 'kernel/deployment.h')
-kernel_args = ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1', '-include', cpu / 'kernel/deployment.h', '-DPOK_NEEDS_DEBUG=1']
+kernel_args = ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1', '-include', cpu / 'kernel/deployment.h']
+if ocarina_example == 'partitions-scheduling'
+  # The trace callbacks need the guest clock, without interleaved RMS debug logs.
+  kernel_args += ['-DPOK_NEEDS_GETTICK=1']
+else
+  kernel_args += ['-DPOK_NEEDS_DEBUG=1']
+endif
 if ocarina_distributed
   kernel_args += ['-DPOK_NEEDS_FLUSH_ON_WINDOWS=1']
 endif

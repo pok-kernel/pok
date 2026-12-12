@@ -220,6 +220,9 @@ jobs:
       - name: Test Ocarina SIGAda09 on PowerPC PReP
         if: matrix.shard == 'extended'
         run: build-aux/ocarina/test-sigada09-prep "$RUNNER_TEMP/pok-sigada09-prep"
+      - name: Verify both Ocarina partition schedules on PowerPC PReP
+        if: matrix.shard == 'extended'
+        run: build-aux/ocarina/test-partitions-scheduling-prep "$RUNNER_TEMP/pok-partitions-scheduling-prep"
       - name: Test Ocarina case studies on SPARC LEON3
         if: matrix.shard == 'extended'
         run: |

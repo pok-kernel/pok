@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Build the original two-partition RMS/RR model for PowerPC PReP, not partitions-threads.
+set -euo pipefail
+
+src=$(cd "$(dirname "$0")/../.." && pwd)
+out=$(realpath -m "${1:?usage: test-partitions-scheduling-prep NEW_OUTPUT_DIRECTORY}")
+mkdir "$out"
+scenario=ocarina_partitions_scheduling
+"$src/build-aux/ocarina/generate-example" partitions-scheduling "$out/gen"
+meson setup "$out/build" "$src" --cross-file "$src/misc/powerpc-prep.cross" \
+  -Dpok_tests= -Docarina_example=partitions-scheduling -Docarina_output="$out/gen"
+meson compile -C "$out/build" "$scenario-pok.elf"
+powerpc-linux-gnu-objcopy -O binary "$out/build/$scenario-pok.elf" "$out/guest.rom"
+status=0
+timeout 10 qemu-system-ppc -M 40p -bios "$out/guest.rom" \
+  -display none -monitor none -serial stdio -nic none >"$out/serial.log" 2>&1 || status=$?
+if [[ $status != 124 ]]; then
+  cat "$out/serial.log"
+  echo "Expected the guest to keep running, got QEMU status $status" >&2
+  exit 1
+fi
+python3 "$src/build-aux/ocarina/check-partitions-scheduling.py" \
+  "$out/gen/generated-code/cpu/kernel/deployment.h" "$out/serial.log"

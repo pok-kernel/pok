@@ -25,26 +25,12 @@ code, the configuration code is mostly generated in \texttt{deployment.c} and
 
 \section{Automatic configuration from ARINC653 XML files}
 \label{section-arinc653-xml-configuration}
-You can automatically generate the configuration of your kernel using ARINC653
-XML deployment files. For that, we designed a tool that analyzes ARINC653 XML
-files and automatically produce the C configuration code (\texttt{deployment.h}
-and \texttt{deployment.c}).
-
-However, the configuration produced is not as complete as the one generated from
-AADL models. Indeed, ARINC653 XML files do not contain enough information to
-generate the whole configuration and is not sufficient to generate the
-configuration of partitions. However, this is a good way to have basic
-configuration files that can be improved by manual editing.
-
-The tool is located in the \texttt{misc} directory of POK releases. You can use
-it as it:
+The historical XML-to-C generator is not part of the maintained build.
+The standalone validator checks an ARINC653 XML document against the schema:
 \begin{verbatim}
-misc/arinc653-xml-conf.pl arinc653-configuration-file.xml
+misc/check-arinc653-config arinc653-configuration-file.xml
 \end{verbatim}
-
-When it is invoked, this program automatically produces two files:
-\texttt{deployment.h} and \texttt{deployment.c}. These files must be compiled
-with the kernel for its automatic configuration.
+It does not generate a deployment or configure a kernel.
 
 
 \section{Common configuration}

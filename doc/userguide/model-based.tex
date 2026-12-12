@@ -44,104 +44,19 @@
    binary runnable on embedded hardware.
 
 
-   \section{Use the pok toolchain for model analysis, validation, code generation, compilation and execution (the \texttt{pok-toolchain.pl} script)}
-   We provide a toolchain that provides the following functionnalities:
-   \begin{enumerate}
-      \item
-         \textbf{Model analysis}: check that your \aadl model is correct.
-      \item
-         \textbf{Model validation}: validate the requirements specified in the model
-      \item
-         \textbf{Code generation}: automatically generate the code for its execution with
-         \pok
-      \item
-         \textbf{Compilation}: automatically compile and create binaries
-   \end{enumerate}
-
-
-      \subsection{Use the \texttt{pok-toolchain.pl} script}
-      The toolchain is implemented in a script called \texttt{pok-toolchain.pl}.
-      This script is used to perform the different actions of the development
-      process. This script has the following options:
-      \begin{itemize}
-         \item
-            \texttt{\-\-models=} is a \textbf{REQUIRED} option. It specifies the
-            \aadl models you use for this system. For example, you can specify
-            \texttt{\-\-models=model1.aadl,model2.aadl}. This is the list of
-            your models.
-         \item
-            \texttt{\-\-no\-generate}: do not generate the code. By default, the
-            toolchain generates the code from \aadl models.
-         \item
-            \texttt{\-\-no\-run}: do not run the generated systems. By default,
-            the toolchain generates code and run generated systems.
-         \item
-            \texttt{\-\-no\-check}: do not validate the architecture.
-         \item
-            \texttt{\-\-root=system\_name}: Specify the root system of your
-            architecture. If your models contain several \texttt{system}
-            components, you need to specify what is the \aadl root
-            \texttt{system} component.
-         \item
-            \texttt{\-\-arinc653}: use \arinc code generation patterns.
-      \end{itemize}
-
-      \subsection{Example of use}
-      The following line will generate \arinc-compliant code from
-      \texttt{model1.aadl} model.
-      \begin{verbatim}
-      pok-toolchain.pl --models=model1.aadl --arinc653
-      \end{verbatim}
-
-      The following line will generate code and compile it, but will not run generated system.
-      \begin{verbatim}
-      pok-toolchain.pl --models=model1.aadl --no-run
-      \end{verbatim}
-
-   \section{Model validation}
-   Our toolchain automatically validates models requirements before generate
-   code. It was made to help system designer in the verification of its
-   architecture.
-
-   Our validation process is based on \ocarina and the REAL language, which is a
-   constraint language for the \aadl. Its quite similar than OCL language
-   (designed for UML), except that is specific to \aadl and thus, makes easier
-   the validation of \aadl model. You can have additional information about
-   \ocarina and REAL on \textit{http://www.aadl.telecom-paristech.fr}. With
-   REAL, the user defines one or several \textit{theorems} that express what we
-   want to check.
-
-   There is a list of the theorems used in the \pok toolchain and what we
-   verify:
-   \begin{enumerate}
-      \item
-         \textbf{MILS requirements enforcements}: we check that each partition
-         has one security level and connected partitions share the same security
-         levels. For that, the underlying runtime and the connections should
-         support appropriate security levels.
-      \item
-         \textbf{Bell-Lapadula and Biba security policies}: for connected
-         partitions, we check the Bell-Lapadula and Biba security policies (no
-         read-up/write-down, \ldots). With that, we ensure that the architecture
-         is compliant with strict security guidelines.
-      \item
-         \textbf{Memory requirements}: we check that required size by a
-         partition is less important than the size of its bounded memory
-         component. In other words, we check that the memory segment can store
-         the content of the partition. We also check that the requirements
-         described on partitions are correct regarding their content (threads,
-         \texttt{subprograms} size, \ldots).
-      \item
-         \textbf{Scheduling requirements (Major Time Frame)}: for each
-         \texttt{processor} component, we check that the major time frame is
-         equal to the sum of partitions slots. We also check that each partition
-         has at least one time frame to execute their threads.
-      \item
-         \textbf{Architecture correctness}: we check that models contain memory
-         components with the appropriate properties. We also check that
-         \texttt{process} components are bound to \texttt{virtual processor}
-         components.
-   \end{enumerate}
+   \section{Verified generator workflows}
+   The repository's \texttt{doc/generator-support.md} records which Ocarina,
+   RAMSES and Spar deployments are exercised by CI. For example, with the
+   pinned Ocarina and the x86 build tools installed, run from the repository
+   root with a new output directory:
+\begin{verbatim}
+build-aux/ocarina/test-examples ./ocarina-tests arinc653-queueing
+\end{verbatim}
+   Meson builds the generated sources and QEMU checks ordered messages and
+   guest shutdown. This does not run the legacy Perl toolchain, its REAL
+   policy checks, or generated Makefiles. The modeling notes below describe
+   historical Ocarina conventions, not a support guarantee for arbitrary
+   AADL models or verification of partition isolation.
 
    \section{\pok properties for the \aadl}
    The \aadl can use user-defined property sets to add specific properties on

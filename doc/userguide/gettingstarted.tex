@@ -58,8 +58,11 @@
    (the \ocarina code generator). You can
    also configure each part by yourself by writing C configuration code.
 
-   \section{Configure POK: the \texttt{conf-env.pl} script}
+   \section{Legacy Make configuration}
    \label{pok-configuration}
+   This section documents the historical Make build. For the maintained
+   Meson workflow, see \texttt{README.md} and \texttt{doc/build-migration.md}.
+
    POK distribution can be configured so reach different goals. The basic
    configuration is automatically performed. However, in some cases, you want to
    use some additional options.
@@ -106,10 +109,9 @@
    has many configuration directives. This configuration process is detailed in
    the next section.
 
-   \section{Kernel configuration with ARINC653 XML files}
-   You can also configure the kernel with an ARINC653 XML file. The tool is
-   available in POK releases in the \texttt{misc/} directory. More information
-   can be found in section \ref{section-arinc653-xml-configuration}.
+   \section{ARINC653 XML validation}
+   The maintained XML tool validates the schema without configuring the
+   kernel; see section \ref{section-arinc653-xml-configuration}.
 
    \section{How to write my manual code ?}
    At this time, if you try to write the configuration code by yourself, you

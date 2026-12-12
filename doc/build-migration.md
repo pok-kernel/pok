@@ -28,8 +28,7 @@ decision.
   source regeneration. The Ada runtime fixture links only the code it needs.
 - Native XCOV traces and the all-example sweep, and SPOQ duration histograms,
   live visualization and segment tracking, have no verified replacement here.
-- The [architecture follow-up][#193] is separate from #121. Generator and Perl
-  decisions ([#122]), retirement decisions ([#123]) and removal of the legacy
+- The [architecture follow-up][#193] is separate from #121. [Generator support and Perl dispositions](generator-support.md) ([#122]), retirement decisions ([#123]) and removal of the legacy
   build ([#124]) remain under [#119].
 
 [#119]: https://github.com/pok-kernel/pok/issues/119

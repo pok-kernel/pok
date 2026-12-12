@@ -38,7 +38,7 @@ See the [x86 build details](doc/meson-x86.md) and [migration verification matrix
 | Four-vCPU x86/QEMU, Meson | SMP events, mutex and semaphore runtime tests in CI |
 | Legacy x86 Make | Not run in CI |
 | PowerPC/PReP and SPARC/LEON3 | Selected single-core QEMU deployments in CI |
-| AADL generation | Selected Ocarina, RAMSES and Spar examples run in CI |
+| AADL generation | [Selected Ocarina, RAMSES and Spar examples](doc/generator-support.md) run in CI |
 
 Legacy Make is transitional. Remove it once workflows we intend to support
 have a verified Meson replacement; explicitly retire the rest.

@@ -13,6 +13,7 @@
  */
 
 #include <core/syscall.h>
+#include <core/time.h>
 #include <libc/stdio.h>
 
 /* SRAM1 and register addresses of this board/fixture. */
@@ -26,6 +27,11 @@
 static volatile uint16_t ram_instruction = 0x4770;
 #endif
 
+#ifdef POK_RESTART_TEST
+static volatile unsigned int initialized = 23;
+static volatile unsigned int zeroed;
+#endif
+
 int main(void) {
   /* These go through SVC, and must be rejected without a CPU fault.
    * In particular, B does not inherit A's shutdown permission. */
@@ -36,6 +42,21 @@ int main(void) {
     for (;;)
       ;
   }
+#ifdef POK_RESTART_TEST
+  pok_time_t now;
+  if (pok_time_gettick(&now) != POK_ERRNO_OK || initialized != 23 ||
+      zeroed != 0)
+    return 1;
+  if (now >= 30000000 && now < 40000000) {
+    printf("[schedule] B restarted cold\n");
+    for (;;)
+      asm volatile("nop");
+  }
+  if (now < 10000000 || now >= 20000000)
+    return 1;
+  initialized = 99;
+  zeroed = 42;
+#endif
   printf("[schedule] B\n");
 
 #if defined(POK_MPU_PROBE_PEER)
@@ -49,11 +70,11 @@ int main(void) {
   *code = *code;
 #elif defined(POK_MPU_PROBE_XN)
   ((void (*)(void))((uint32_t)&ram_instruction | 1u))();
+#elif defined(POK_MPU_PROBE_USAGE)
+  asm volatile("udf #0");
 #endif
 
-#if defined(POK_MPU_PROBE_PEER) || defined(POK_MPU_PROBE_KERNEL) ||            \
-    defined(POK_MPU_PROBE_MMIO) || defined(POK_MPU_PROBE_CODE) ||              \
-    defined(POK_MPU_PROBE_XN)
+#ifdef POK_RESTART_TEST
   printf("[schedule] forbidden access succeeded\n");
 #endif
   for (;;)

@@ -21,6 +21,7 @@
 #include <types.h>
 
 extern uint8_t pok_current_partition;
+extern uint64_t pok_sched_next_deadline;
 #define POK_SCHED_CURRENT_PARTITION pok_current_partition
 
 extern uint32_t current_threads[POK_CONFIG_NB_PROCESSORS];

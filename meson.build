@@ -450,12 +450,13 @@ if sparc
   scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
 endif
 # Fault tests reuse the schedule deployment, with a different probe in B.
-arm_mpu_probes = {
+arm_fault_probes = {
   'stm32l475-mpu-peer': 'PEER',
   'stm32l475-mpu-kernel': 'KERNEL',
   'stm32l475-mpu-mmio': 'MMIO',
   'stm32l475-mpu-code': 'CODE',
   'stm32l475-mpu-xn': 'XN',
+  'stm32l475-fault-usage': 'USAGE',
 }
 arm_examples = ['stm32l475-hello', 'stm32l475-schedule']
 if arm
@@ -464,7 +465,7 @@ if arm
   endif
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
   if qemu_arm.found() and get_option('pok_examples').length() == 0
-    scenarios += arm_mpu_probes.keys()
+    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single']
   endif
 endif
 standalone_tests = {
@@ -500,7 +501,9 @@ foreach scenario : scenarios + example_directories.keys()
     directory = standalone_tests[scenario][0]
   elif scenario == 'arinc653_errors'
     directory = 'examples/arinc653-errors'
-  elif arm_mpu_probes.has_key(scenario)
+  elif scenario == 'stm32l475-fault-single'
+    directory = 'examples/stm32l475-hello'
+  elif arm_fault_probes.has_key(scenario)
     directory = 'examples/stm32l475-schedule'
   elif arm
     directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
@@ -615,8 +618,14 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
       endif
-      if arm_mpu_probes.has_key(scenario) and name == 'pr2'
-        source_args += ['-DPOK_MPU_PROBE_' + arm_mpu_probes[scenario]]
+      if scenario == 'stm32l475-fault-single'
+        source_args += ['-DPOK_RESTART_TEST']
+      endif
+      if arm_fault_probes.has_key(scenario)
+        source_args += ['-DPOK_RESTART_TEST']
+        if name == 'pr2'
+          source_args += ['-DPOK_MPU_PROBE_' + arm_fault_probes[scenario]]
+        endif
       endif
       partition_link_args = link_args
       if arm

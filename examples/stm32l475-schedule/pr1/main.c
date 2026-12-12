@@ -16,14 +16,22 @@
 #include <core/time.h>
 #include <libc/stdio.h>
 
+static volatile unsigned int initialized = 23;
+static volatile unsigned int zeroed;
+
 int main(void) {
   pok_time_t now;
+  if (initialized != 23 || zeroed != 0)
+    return 1;
+  zeroed = 42;
   printf("[schedule] A\n");
   /* Keep A runnable; the kernel must preempt it to run B, then resume A. */
   do {
     if (pok_time_gettick(&now) != POK_ERRNO_OK)
       return 1;
   } while (now < 21000000);
+  if (initialized != 23 || zeroed != 42)
+    return 1;
   printf("[schedule] A resumed\n");
   pok_shutdown();
   return 0;

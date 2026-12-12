@@ -449,12 +449,23 @@ endif
 if sparc
   scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
 endif
+# Fault tests reuse the schedule deployment, with a different probe in B.
+arm_mpu_probes = {
+  'stm32l475-mpu-peer': 'PEER',
+  'stm32l475-mpu-kernel': 'KERNEL',
+  'stm32l475-mpu-mmio': 'MMIO',
+  'stm32l475-mpu-code': 'CODE',
+  'stm32l475-mpu-xn': 'XN',
+}
 arm_examples = ['stm32l475-hello', 'stm32l475-schedule']
 if arm
   if ramses_output != '' or ocarina_output != '' or spar_output != ''
     error('Generated deployments are not supported on Cortex-M4')
   endif
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
+  if qemu_arm.found() and get_option('pok_examples').length() == 0
+    scenarios += arm_mpu_probes.keys()
+  endif
 endif
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
@@ -489,6 +500,8 @@ foreach scenario : scenarios + example_directories.keys()
     directory = standalone_tests[scenario][0]
   elif scenario == 'arinc653_errors'
     directory = 'examples/arinc653-errors'
+  elif arm_mpu_probes.has_key(scenario)
+    directory = 'examples/stm32l475-schedule'
   elif arm
     directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
   elif sparc
@@ -602,6 +615,9 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
       endif
+      if arm_mpu_probes.has_key(scenario) and name == 'pr2'
+        source_args += ['-DPOK_MPU_PROBE_' + arm_mpu_probes[scenario]]
+      endif
       partition_link_args = link_args
       if arm
         partition_link_args += ['-Wl,--defsym=partition_slot=' + slot.to_string(),
@@ -620,7 +636,7 @@ foreach scenario : scenarios + example_directories.keys()
       endif
     endforeach
 
-    if arm or scenario == 'sched_fifo'
+    if scenario == 'sched_fifo'
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
     if scenario in ['arinc653_sampling', 'arinc653_errors']

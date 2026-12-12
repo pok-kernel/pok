@@ -97,7 +97,7 @@ typedef enum {
   POK_SYSCALL_RTL8929_INIT = 706,
 #endif
 
-#if POK_NEEDS_SHUTDOWN
+#if POK_NEEDS_SHUTDOWN || defined(POK_ARCH_ARM)
   POK_SYSCALL_SHUTDOWN = 707
 #endif
 

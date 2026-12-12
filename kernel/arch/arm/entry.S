@@ -17,7 +17,7 @@
 
 .section .vectors, "a", %progbits
 .word _kstack, Reset_Handler
-.word Fault_Handler, Fault_Handler, Fault_Handler, Fault_Handler, Fault_Handler
+.word Fault_Handler, Fault_Handler, MemManage_Handler, Fault_Handler, Fault_Handler
 .word 0, 0, 0, 0
 .word SVC_Handler, Fault_Handler, 0, Fault_Handler, SysTick_Handler
 
@@ -61,10 +61,14 @@ Reset_Handler:
 .macro exception name, handler
 .thumb_func
 \name:
+    push {r3, lr}
+    mrs r0, psp
+    mov r1, lr
+    bl pok_arm_check_psp
     mrs r0, psp
     stmdb r0!, {r4-r11}
-    push {r3, lr}
     bl \handler
+    bl pok_arm_prepare_return
     pop {r3, lr}
     ldmia r0!, {r4-r11}
     msr psp, r0
@@ -73,6 +77,11 @@ Reset_Handler:
 
 exception SVC_Handler, pok_arm_syscall
 exception SysTick_Handler, pok_arm_tick
+
+.thumb_func
+MemManage_Handler:
+    mov r0, lr
+    b pok_arm_memmanage
 
 .thumb_func
 Fault_Handler:

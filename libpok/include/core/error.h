@@ -18,12 +18,13 @@
 #include <types.h>
 
 #define POK_ERROR_MAX_LOGGED 100
+#define POK_ERROR_MAX_MSG_SIZE 250
 
 typedef struct {
   uint8_t error_kind;
   uint32_t failed_thread;
   uint32_t failed_addr;
-  char *msg;
+  char msg[POK_ERROR_MAX_MSG_SIZE];
   uint32_t msg_size;
 } pok_error_status_t;
 

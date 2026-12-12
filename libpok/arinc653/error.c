@@ -132,10 +132,14 @@ void GET_ERROR_STATUS(ERROR_STATUS_TYPE *ERROR_STATUS,
   }
 
   CONVERT_ERROR_POK_TO_ARINC(core_status.error_kind, ERROR_STATUS->ERROR_CODE);
-  ERROR_STATUS->LENGTH = core_status.msg_size;
-  memcpy(ERROR_STATUS->MESSAGE, core_status.msg, MAX_ERROR_MESSAGE_SIZE);
+  uint32_t length = core_status.msg_size;
+  if (length > MAX_ERROR_MESSAGE_SIZE)
+    length = MAX_ERROR_MESSAGE_SIZE;
+  ERROR_STATUS->LENGTH = length;
+  memcpy(ERROR_STATUS->MESSAGE, core_status.msg, length);
   ERROR_STATUS->FAILED_PROCESS_ID = core_status.failed_thread;
   ERROR_STATUS->FAILED_ADDRESS = (SYSTEM_ADDRESS_TYPE)core_status.failed_addr;
+  *RETURN_CODE = NO_ERROR;
 }
 
 void RAISE_APPLICATION_ERROR(ERROR_CODE_TYPE ERROR_CODE,

@@ -449,6 +449,8 @@ foreach scenario : scenarios + example_directories.keys()
   is_standalone_test = standalone_tests.has_key(scenario)
   if is_standalone_test
     directory = standalone_tests[scenario][0]
+  elif scenario == 'arinc653_errors'
+    directory = 'examples/arinc653-errors'
   elif sparc
     directory = 'testsuite/sparc/hello'
   elif ppc
@@ -520,9 +522,12 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'sched_fifo'
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
-    if scenario == 'arinc653_sampling'
+    if scenario in ['arinc653_sampling', 'arinc653_errors']
       extra_kernel = files(directory / 'ports.c')
       extra_kernel_args = ['-include', meson.project_source_root() / directory / 'ports.h']
+    endif
+    if scenario == 'arinc653_errors'
+      receiver_filter = ['[hm] ']
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
@@ -574,7 +579,7 @@ foreach scenario : scenarios + example_directories.keys()
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = is_standalone_test or scenario in [
-    'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
+    'arinc653_errors', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
   if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)

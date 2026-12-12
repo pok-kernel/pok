@@ -59,21 +59,11 @@
 
 \subsection{Running POK}
 
-Ocarina is needed by POK. A script is provided to automatically install
-the latest build:
-
-\begin{verbatim}
-$ sh ./misc/get_ocarina.sh
-\end{verbatim}
-
-You can then try to build and run some of the POK examples located in the
-`example' directory.
-
-\begin{verbatim}
-$ cd examples/partitions-threads
-$ make
-$ make -C generated-code run
-\end{verbatim}
+The maintained Linux quick start is in the repository's \texttt{README.md}.
+It builds and tests x86 deployments with Meson and QEMU and does not require
+Ocarina. For the selected AADL examples, follow the pinned installer and test
+instructions in \texttt{build-aux/ocarina/README.md}. The platform-specific
+legacy instructions in this chapter are historical.
 
 A whole chapter of this documentation is dedicated to those examples and their
 purpose.

@@ -76,16 +76,20 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
     return ret;
   }
 
-  if (timeout != 0) {
-    timeout = timeout + POK_GETTICK();
-  }
+  const uint64_t deadline = timeout ? POK_GETTICK() + timeout : 0;
 
   while (len > pok_port_available_size(id)) {
     if (timeout == 0) {
       pok_lockobj_unlock(&pok_ports[id].lock, NULL);
       return POK_ERRNO_FULL;
     } else {
-      ret = pok_lockobj_eventwait(&pok_ports[id].lock, timeout);
+      /* The event API takes a relative duration, not an absolute deadline. */
+      const uint64_t now = POK_GETTICK();
+      if (now >= deadline) {
+        pok_lockobj_unlock(&pok_ports[id].lock, NULL);
+        return POK_ERRNO_TIMEOUT;
+      }
+      ret = pok_lockobj_eventwait(&pok_ports[id].lock, deadline - now);
       if (ret != POK_ERRNO_OK) {
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
         return (ret);

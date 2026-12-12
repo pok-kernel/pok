@@ -26,10 +26,22 @@ int main(void) {
   zeroed = 42;
   printf("[schedule] A\n");
   /* Keep A runnable; the kernel must preempt it to run B, then resume A. */
+#ifdef POK_RESTART_TEST
+  const pok_time_t finish = 41000000;
+  bool_t saw_next_slot = FALSE;
+#else
+  const pok_time_t finish = 21000000;
+#endif
   do {
     if (pok_time_gettick(&now) != POK_ERRNO_OK)
       return 1;
-  } while (now < 21000000);
+#ifdef POK_RESTART_TEST
+    if (!saw_next_slot && now >= 20000000 && now < 30000000) {
+      saw_next_slot = TRUE;
+      printf("[schedule] A continued\n");
+    }
+#endif
+  } while (now < finish);
   if (initialized != 23 || zeroed != 42)
     return 1;
   printf("[schedule] A resumed\n");

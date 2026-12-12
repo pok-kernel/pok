@@ -49,15 +49,48 @@ aligned writable partition memory, and shutdown only for partitions with
 the `shutdown` feature. Other syscall IDs are denied rather than passed to
 the generic dispatcher.
 
-The QEMU tests run both examples and five variants of the scheduling image
-that exercise peer memory, kernel RAM, MMIO, write protection of code, and
-execute-never RAM. The scheduling example also checks syscall pointer
-rejection and shutdown permissions. The fault variants require a MemManage
-diagnostic and a nonzero exit; a hang or a generic crash does not pass.
+## Partition fault recovery
 
-This target remains experimental: single core, up to two partitions, one
-soft-float thread each. The MPU enforces CPU memory accesses; it does not
-provide availability isolation. A partition fault stops the whole image.
-There is no restart or recovery policy, and physical hardware and DMA
-isolation have not been validated. QEMU exit uses privileged semihosting;
-leave `userspace=off` and run only images with a trusted kernel and build.
+A synchronous fault attributed to an unprivileged partition (MPU access
+violation, supported UsageFault, or precise BusFault) discards that
+partition's context. The kernel idles for the rest of the faulting slot.
+At the start of the partition's next allocated slot, the kernel scrubs its
+writable region, reloads the ELF and enters the partition's main thread
+with a fresh stack (cold restart). It does not reset peer partitions or
+reset the guest clock. A persistent fault can cause at most one restart
+attempt per allocated slot. Recovery has not been measured on hardware
+and can consume part of that slot.
+
+Kernel/handler faults, failed exception stacking or unstacking, and
+imprecise bus faults remain fatal. This target is experimental: single
+core, up to two partitions, one soft-float thread each. The MPU enforces
+CPU memory accesses; DMA isolation has not been validated. QEMU exit uses
+privileged semihosting; leave `userspace=off` and run only images with a
+trusted kernel and build.
+
+The QEMU tests cover both examples, five MPU violations, a UsageFault in a
+two-partition image, and a single-partition restart. The two-partition
+fault tests require the peer to keep running, the faulting partition to
+restart in its next slot with restored data and zeroed BSS, and the peer
+to retain its state. The scheduling example also checks syscall pointer
+rejection and shutdown permissions.
+
+## Verification
+
+The GitHub Actions job **ARM Cortex-M4 B-L475E-IOT01A** cross-builds
+and runs the Meson tests on the board model. Run an individual recovery
+test locally with:
+
+```sh
+meson test -C build-arm --print-errorlogs stm32l475-mpu-peer
+```
+
+The same peer-access fixture was also run on a physical B-L475E-IOT01A
+using GDB over J-Link/SWD. It showed B faulting while reading A's RAM,
+A continuing in its next slot, and only B being reinitialized. B's
+startup checks confirmed that its initialized data was restored and its
+BSS was zero. This is a hardware smoke test, not a timing or DMA isolation
+qualification. If reproducing it on an already programmed board, back up
+the affected erase pages first, stop at `pok_shutdown` in the debugger
+rather than executing the QEMU semihosting breakpoint, and restore and
+verify the original flash afterward.

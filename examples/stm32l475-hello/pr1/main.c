@@ -13,10 +13,23 @@
  */
 
 #include <core/shutdown.h>
+#include <core/time.h>
 #include <libc/stdio.h>
 
 int main(void) {
+#ifdef POK_RESTART_TEST
+  pok_time_t now;
+  if (pok_time_gettick(&now) != POK_ERRNO_OK)
+    return 1;
+  if (now < 10000000) {
+    printf("[hello] Before fault\n");
+    asm volatile("udf #0");
+    return 1;
+  }
+  printf("[hello] Restarted\n");
+#else
   printf("[hello] Hello from POK\n");
+#endif
   pok_shutdown();
   return 0;
 }

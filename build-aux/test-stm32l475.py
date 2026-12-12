@@ -28,14 +28,20 @@ expected = ["[hello] Hello from POK"]
 expected_status = 0
 if scenario.endswith("-schedule"):
     expected = ["[schedule] A", "[schedule] B", "[schedule] A resumed"]
-elif "-mpu-" in scenario:
-    operation = "instruction" if scenario.endswith("-xn") else "data"
+elif scenario.endswith("-fault-single"):
+    expected = ["[hello] Before fault", "POK fault: partition usage",
+                "[hello] Restarted"]
+elif "-mpu-" in scenario or scenario.endswith("-fault-usage"):
+    fault = "MPU instruction" if scenario.endswith("-xn") else "MPU data"
+    if scenario.endswith("-fault-usage"):
+        fault = "usage"
     expected = ["[schedule] A", "[schedule] B",
-                f"POK MPU: partition {operation} fault", "POK Cortex-M4 fault"]
-    expected_status = 1
+                f"POK fault: partition {fault}", "[schedule] A continued",
+                "[schedule] B restarted cold",
+                "[schedule] A resumed"]
 
 observed = [line for line in run.stdout.splitlines()
-            if line.startswith(("[hello]", "[schedule]", "POK MPU:", "POK Cortex-M4 fault"))]
+            if line.startswith(("[hello]", "[schedule]", "POK fault:", "POK Cortex-M4 fault"))]
 if run.returncode != expected_status or observed != expected:
     sys.exit(f"QEMU exit {run.returncode} (expected {expected_status}): "
              f"expected {expected}, got {observed}")

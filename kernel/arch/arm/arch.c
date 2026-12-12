@@ -48,6 +48,7 @@
 
 extern char _idlestack[], _partition_ram[];
 static uint32_t current_sp;
+static uint64_t restart_after[POK_CONFIG_NB_PARTITIONS];
 
 struct exception_frame {
   uint32_t saved[8]; /* r4-r11 */
@@ -82,20 +83,44 @@ __attribute__((noreturn)) void pok_arm_fault(void) {
     asm volatile("wfi");
 }
 
-__attribute__((noreturn)) void pok_arm_memmanage(uint32_t exc_return) {
-  const uint32_t status = SCB_CFSR & 0xffu;
-  /* Distinguish an ordinary partition access fault from kernel faults and
-   * stacking/unstacking faults. No reads from the interrupted stack. */
-  if (exc_return == 0xfffffffdu && POK_SCHED_CURRENT_THREAD != IDLE_THREAD) {
-    if (status == CFSR_IACCVIOL) {
-      static const char message[] = "POK MPU: partition instruction fault\n";
-      pok_cons_write(message, sizeof(message) - 1);
-    } else if (status == (CFSR_DACCVIOL | (1u << 7))) {
-      static const char message[] = "POK MPU: partition data fault\n";
-      pok_cons_write(message, sizeof(message) - 1);
-    }
-  }
-  pok_arm_fault();
+/* Recover only synchronous faults attributable to the running partition.
+ * Stacking faults, imprecise bus faults and faults in handlers stay fatal.
+ * In particular, do not inspect or restore the faulting PSP frame. */
+uint32_t pok_arm_partition_fault(uint32_t exc_return, uint32_t exception) {
+  const uint32_t status = SCB_CFSR;
+  const uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  if (exc_return != 0xfffffffdu || tid >= IDLE_THREAD)
+    pok_arm_fault();
+
+  const uint8_t pid = pok_threads[tid].partition;
+  if (pid >= POK_CONFIG_NB_PARTITIONS || pid != POK_SCHED_CURRENT_PARTITION ||
+      restart_after[pid])
+    pok_arm_fault();
+
+  const char *message;
+  if (exception == 4 && status == CFSR_IACCVIOL)
+    message = "POK fault: partition MPU instruction\n";
+  else if (exception == 4 && status == (CFSR_DACCVIOL | (1u << 7)))
+    message = "POK fault: partition MPU data\n";
+  else if (exception == 5 &&
+           (status == (1u << 8) || (status & ~(1u << 15)) == (1u << 9)))
+    message = "POK fault: partition bus\n";
+  else if (exception == 6 && status && !(status & ~0x030b0000u))
+    /* UNDEFINSTR, INVSTATE, NOCP, UNALIGNED and DIVBYZERO; not INVPC. */
+    message = "POK fault: partition usage\n";
+  else
+    pok_arm_fault();
+
+  SCB_CFSR = status; /* Write one to clear. */
+  pok_partitions[pid].mode = POK_PARTITION_MODE_RESTART;
+  pok_threads[tid].state = POK_STATE_STOPPED;
+  restart_after[pid] = pok_sched_next_deadline;
+  POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
+  size_t length = 0;
+  while (message[length])
+    ++length;
+  pok_cons_write(message, length);
+  return pok_threads[IDLE_THREAD].sp;
 }
 
 static void barrier(void) { asm volatile("dsb; isb" ::: "memory"); }
@@ -114,7 +139,7 @@ pok_ret_t pok_arch_init(void) {
   MPU_CTRL = 0;
   for (uint32_t region = 0; region < region_count; ++region)
     mpu_region(region, 0, 0);
-  SCB_SHCSR |= 1u << 16; /* MEMFAULTENA */
+  SCB_SHCSR |= 7u << 16; /* MemManage, BusFault and UsageFault. */
   MPU_CTRL = MPU_PRIVDEFENA | MPU_ENABLE;
   barrier();
   REG32(0xe000ed14) |= 1u << 9; /* CCR.STKALIGN */
@@ -155,6 +180,27 @@ uint32_t pok_arm_tick(uint32_t sp) {
   current_sp = sp;
   pok_tick_counter += 1000000000u / TICK_HZ;
   pok_global_sched();
+
+  const uint8_t pid = POK_SCHED_CURRENT_PARTITION;
+  if (restart_after[pid] && pok_tick_counter >= restart_after[pid]) {
+    pok_partition_t *part = &pok_partitions[pid];
+    /* The scheduler selected idle for the restarting slot. No software
+     * save of the discarded PSP, and no active RX mapping for this slot. */
+    if (POK_SCHED_CURRENT_THREAD != IDLE_THREAD)
+      pok_arm_fault();
+
+    /* Only the mutable half needs scrubbing: code was read-only.
+     * Reinit then reloads the ELF and constructs a fresh thread frame. */
+    volatile uint32_t *ram =
+        (volatile uint32_t *)(part->base_addr + REGION_SIZE);
+    for (size_t i = 0; i < REGION_SIZE / sizeof(*ram); ++i)
+      ram[i] = 0;
+    part->mode = POK_PARTITION_MODE_INIT_COLD;
+    part->start_condition = HM_PARTITION_RESTART;
+    pok_partition_reinit(pid);
+    restart_after[pid] = 0;
+    pok_global_sched_thread(TRUE);
+  }
   return current_sp;
 }
 

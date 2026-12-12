@@ -30,8 +30,19 @@ each inventory family.
   source regeneration. The Ada runtime fixture links only the code it needs.
 - Native XCOV traces and the all-example sweep, and SPOQ duration histograms,
   live visualization and segment tracking, have no verified replacement here.
-- The [architecture follow-up][#193] is separate from #121. [Generator support and Perl dispositions](generator-support.md) ([#122]), retirement decisions ([#123]) and legacy build removal ([#124])
-  are tracked under [#119].
+- The [architecture follow-up][#193] and the AeroTech09 reliability
+  investigation ([#214]) are separate from the build migration.
+
+## Legacy build retirement
+
+The POK Make build and Perl glue were removed in [PR #233][remove-make].
+The [retirement tracker][#119] covers the [inventory][inventory], retained
+workflows ([#121]), [generator and Perl dispositions](generator-support.md)
+([#122]), retirement decisions ([#123]) and removal ([#124]). Historical
+example sources remain subject to the dispositions above; their presence does
+not imply support for their original build or generation paths.
+
+[remove-make]: https://github.com/pok-kernel/pok/pull/233
 
 [#119]: https://github.com/pok-kernel/pok/issues/119
 [#121]: https://github.com/pok-kernel/pok/issues/121

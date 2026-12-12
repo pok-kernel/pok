@@ -1,0 +1,2 @@
+[local] fresh sample 4
+[local] stale sample 4

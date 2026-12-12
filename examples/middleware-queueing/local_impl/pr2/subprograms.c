@@ -12,11 +12,7 @@
  *                                      Copyright (c) 2007-2025 POK team
  */
 
-#include "types.h"
-void user_ping_spg(simple_type data_source);
+#include "subprograms.h"
 
-/*****************/
-/* do_ping_spg   */
-/*****************/
-
+void user_receive(simple_type);
 void ping_spg(simple_type data_source) { user_receive(data_source); }

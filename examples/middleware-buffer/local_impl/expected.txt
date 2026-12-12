@@ -1,0 +1,3 @@
+[local] buffer received 1
+[local] buffer received 2
+[local] buffer empty after drain

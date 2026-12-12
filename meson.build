@@ -439,12 +439,24 @@ standalone_tests = {
   'standalone_mutexes_timed': ['examples/mutexes-timed', 'POK_TIMED_MUTEX_EXAMPLE_SMOKE_TEST', '[mutex] '],
   'standalone_semaphores': ['examples/semaphores', 'POK_SEMAPHORES_EXAMPLE_SMOKE_TEST', 'P1T'],
 }
+local_middleware_tests = {
+  'local_middleware_blackboard': 'middleware-blackboard',
+  'local_middleware_buffer': 'middleware-buffer',
+  'local_middleware_queueing': 'middleware-queueing',
+  'local_middleware_queueing_timed': 'middleware-queueing-timed',
+  'local_middleware_sampling': 'middleware-sampling',
+}
 example_directories = {}
 foreach example : get_option('pok_examples')
   example_directories += {'example-' + example: 'examples' / example}
 endforeach
 foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
+  local_middleware_key = is_example ? 'local_' + scenario.substring(8).replace('-', '_') : scenario
+  local_middleware = local_middleware_tests.has_key(local_middleware_key)
+  if local_middleware and cross_arch
+    error('Handwritten middleware examples require the x86/QEMU target')
+  endif
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
   is_standalone_test = standalone_tests.has_key(scenario)
   if is_standalone_test
@@ -465,7 +477,54 @@ foreach scenario : scenarios + example_directories.keys()
   receiver_filter = []
   extra_kernel_args = []
   deployment_libs = []
-  if scenario == 'ramses_queueing'
+  if local_middleware
+    example = 'examples' / local_middleware_tests[local_middleware_key]
+    local = example / 'local_impl'
+    root = meson.project_source_root()
+    local_ipc = local_middleware_key in ['local_middleware_blackboard', 'local_middleware_buffer']
+    partitions = []
+    foreach name : (local_ipc ? ['pr1'] : ['pr1', 'pr2'])
+      part = local / name
+      target = scenario + '-' + name
+      header = files(part / 'deployment.h')
+      args = compile_args + ['-include', root / part / 'deployment.h',
+        '-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1']
+      if not is_example
+        args += ['-DPOK_NEEDS_SHUTDOWN=1', '-DPOK_LOCAL_MIDDLEWARE_SMOKE=1']
+      endif
+      lib = static_library(target + '-pok', libpok_c, header,
+        include_directories: libpok_includes, c_args: args)
+      sources = files(part / 'main.c', part / 'activity.c',
+        part / 'subprograms.c')
+      if name == 'pr1'
+        sources += files(example / 'send.c')
+      endif
+      if local_ipc or name == 'pr2'
+        sources += files(example / 'receive.c')
+      endif
+      if local_middleware_key == 'local_middleware_blackboard'
+        sources += files(part / 'blackboards.c')
+      elif local_middleware_key == 'local_middleware_buffer'
+        sources += files(part / 'buffers.c')
+      endif
+      partitions += executable(target + '.elf', sources, header,
+        include_directories: libpok_includes, c_args: args, link_with: lib,
+        link_args: link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
+    endforeach
+
+    kernel_header = files(local / 'kernel/deployment.h')
+    asm_header = files('kernel/include/core/processor-count.h')
+    asm_args = ['-include', root / 'kernel/include/core/processor-count.h']
+    kernel_args = ['-include', root / local / 'kernel/deployment.h'] + asm_args
+    if not is_example
+      kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1', '-DPOK_LOCAL_MIDDLEWARE_SMOKE=1']
+      expected = files(local / 'expected.txt')
+      receiver_filter = ['[local] ']
+    endif
+    if not local_ipc
+      extra_kernel = files(local / 'kernel/ports.c')
+    endif
+  elif scenario == 'ramses_queueing'
     subdir('build-aux/ramses')
     receiver_filter = ['Receive value ']
   elif scenario == 'spar_data_arrays'
@@ -578,7 +637,7 @@ foreach scenario : scenarios + example_directories.keys()
   endif
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
-  use_icount = is_standalone_test or scenario in [
+  use_icount = local_middleware or is_standalone_test or scenario in [
     'arinc653_errors', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]

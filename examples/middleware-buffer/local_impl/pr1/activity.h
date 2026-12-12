@@ -14,7 +14,10 @@
 
 #ifndef __POK_USER_GENERATED_ACTIVITY_H_
 #define __POK_USER_GENERATED_ACTIVITY_H_
-void *pinger_job();
-void *pingme_job();
+#include <errno.h>
+
+pok_ret_t init_channel(void);
+void pinger_job(void);
+void pingme_job(void);
 
 #endif

@@ -39,3 +39,8 @@ uint8_t *pok_ports_destinations[POK_CONFIG_NB_PORTS] = {
 
 uint8_t pok_ports_kind[POK_CONFIG_NB_PORTS] = {POK_PORT_KIND_QUEUEING,
                                                POK_PORT_KIND_QUEUEING};
+
+uint32_t pok_ports_names_max_len = sizeof("dataout") - 1;
+uint8_t pok_ports_nodes[] = {0, 0};
+uint8_t pok_global_ports_to_local_ports[] = {dataout, datain};
+uint8_t pok_local_ports_to_global_ports[] = {dataout, datain};

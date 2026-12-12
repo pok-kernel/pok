@@ -14,7 +14,9 @@
 
 #ifndef __POK_USER_GENERATED_SUBPROGRAMS_H_
 #define __POK_USER_GENERATED_SUBPROGRAMS_H_
+#include "types.h"
 #include <types.h>
+
 void do_ping_spg(simple_type *data_source);
 
 void ping_spg(simple_type data_sink);

@@ -21,3 +21,23 @@ The `Ocarina regression tests` check reports the combined result of the
 four Ocarina matrix shards. The separate `AeroTech09 PowerPC PReP delivery`
 check is advisory while the intermittent guest timeout in
 [#214](https://github.com/pok-kernel/pok/issues/214) is investigated.
+
+### Handwritten middleware examples
+
+The default x86/QEMU tests include five `local_middleware_*` cases, built
+from the handwritten `examples/middleware-*/local_impl` sources and their
+parent example's payload callbacks. Neither Make nor Ocarina is used. Run them
+with `meson test -C build 'local_middleware_*' --print-errorlogs`.
+
+The tests check blackboard overwrite, persistent reads and clear; buffer FIFO
+and empty state; queueing FIFO and nonblocking empty reads; timed queueing
+full-send and empty-receive timeouts plus delivery; and sampling overwrite, freshness and expiry. To build
+the continuous demos rather than the bounded test images, configure a separate
+build directory, for example:
+
+```sh
+meson setup build-middleware-demo -Dpok_tests= -Dpok_examples=middleware-buffer
+meson compile -C build-middleware-demo
+qemu-system-i386 -display none -monitor none -serial stdio -nic none \
+  -kernel build-middleware-demo/example-middleware-buffer-pok.elf
+```

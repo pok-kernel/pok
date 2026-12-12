@@ -20,6 +20,8 @@ decision.
 | Instrumentation | See the [coverage and profiling inventory](meson-x86.md#coverage-and-profiling-migration-inventory). CI checks x86 instruction-coverage reports and syscall counts. The Cheddar workflow produces architecture and scheduling-event XML; it does not measure duration. |
 
 ## Boundaries and follow-ups
+See the [retirement decisions](build-retirement.md) for the disposition of
+each inventory family.
 
 - FCC and Integrated are archived ([#224], [#222]), not verified Meson
   replacements. The ARINC 653 recovery test covers a numeric error and warm

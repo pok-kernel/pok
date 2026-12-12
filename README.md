@@ -40,8 +40,8 @@ See the [x86 build details](doc/meson-x86.md) and [migration verification matrix
 | PowerPC/PReP and SPARC/LEON3 | Selected single-core QEMU deployments in CI |
 | AADL generation | [Selected Ocarina, RAMSES and Spar examples](doc/generator-support.md) run in CI |
 
-Legacy Make is transitional. Remove it once workflows we intend to support
-have a verified Meson replacement; explicitly retire the rest.
+See the [retirement decisions](doc/build-retirement.md) for historical build
+paths and their replacements or documented limits.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for reviewer checks.
 

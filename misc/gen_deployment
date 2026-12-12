@@ -355,8 +355,17 @@ def main():
     if sys.argv[1] in ("--meson-manifest", "--header"):
         with open(sys.argv[2]) as source:
             config = yaml.safe_load(source)
-        if (option_value(config, "target.arch"), option_value(config, "target.bsp")) not in (("x86", "x86-qemu"), ("ppc", "prep"), ("sparc", "leon3")):
-            sys.exit("The Meson build supports x86/x86-qemu ppc/prep and sparc/leon3")
+        target = (option_value(config, "target.arch"), option_value(config, "target.bsp"))
+        if target not in (("x86", "x86-qemu"), ("ppc", "prep"), ("sparc", "leon3"), ("arm", "b-l475e-iot01a")):
+            sys.exit("The Meson build supports x86/x86-qemu, ppc/prep, sparc/leon3 and arm/b-l475e-iot01a")
+        if target[0] == "arm":
+            partitions = option_value(config, "partitions")
+            if (get_option_or(config, "target.nb_processors_number", 1) != 1
+                    or not 1 <= len(partitions) <= 2
+                    or any(option_value(p, "threads.count") != 1
+                           or option_value(p, "size", decode=to_bytes) != 32768
+                           for p in partitions)):
+                sys.exit("Cortex-M4 requires one CPU and one or two 32 KiB partitions with one thread each")
         if sys.argv[1] == "--meson-manifest":
             gen_meson_manifest(config)
         else:

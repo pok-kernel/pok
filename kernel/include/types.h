@@ -15,7 +15,9 @@
 #ifndef __POK_TYPES_H__
 #define __POK_TYPES_H__
 
-#ifdef POK_ARCH_SPARC
+#if defined(POK_ARCH_ARM)
+#include <arch/arm/types.h>
+#elif defined(POK_ARCH_SPARC)
 #include <arch/sparc/types.h>
 #elif POK_ARCH == x86
 #include <arch/x86/types.h>

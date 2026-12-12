@@ -12,8 +12,8 @@ option('ramses_output', type: 'string',
   description: 'Optional directory produced by build-aux/ramses/generate')
 
 option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 'mutexes-timed', 'semaphores',
-    'middleware-blackboard', 'middleware-buffer', 'middleware-queueing', 'middleware-queueing-timed', 'middleware-sampling'],
-  description: 'Standalone x86/QEMU example images to build')
+    'middleware-blackboard', 'middleware-buffer', 'middleware-queueing', 'middleware-queueing-timed', 'middleware-sampling', 'stm32l475-hello', 'stm32l475-schedule'],
+  description: 'Standalone example images to build')
 
 option('ocarina_output', type: 'string',
   description: 'Optional directory produced by build-aux/ocarina/generate-example')

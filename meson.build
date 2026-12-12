@@ -4,14 +4,19 @@ fs = import('fs')
 python = import('python').find_installation('python3', modules: ['yaml'])
 ppc = host_machine.cpu_family() == 'ppc'
 sparc = host_machine.cpu_family() == 'sparc'
-if sparc
+arm = host_machine.cpu_family() == 'arm'
+if arm
+  objcopy = find_program('arm-none-eabi-objcopy')
+  qemu_arm = find_program('qemu-system-arm', required: false)
+  bsp = 'arm/b-l475e-iot01a'
+elif sparc
   objcopy = find_program('sparc64-linux-gnu-objcopy')
   bsp = 'sparc/leon3'
 else
   objcopy = ppc ? find_program('powerpc-linux-gnu-objcopy') : find_program('objcopy')
   bsp = ppc ? 'ppc/prep' : 'x86/x86-qemu'
 endif
-cross_arch = ppc or sparc
+cross_arch = ppc or sparc or arm
 
 if not cross_arch
   osadl11_receiver = executable('osadl11-receiver-test',
@@ -32,9 +37,15 @@ kernel_lds = files('misc/ldscripts/' / bsp / 'kernel.lds')
 kernel_includes = include_directories('kernel/include')
 libpok_includes = include_directories('libpok/include')
 # Keep the legacy optimization level; higher levels can emit libgcc calls.
-compile_args = ['-m32', '-Wall', '-Wextra', '-Werror', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
+compile_args = (arm ? [] : ['-m32']) + ['-Wall', '-Wextra', '-Werror', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
   ('-DPOK_ARCH_' + bsp.split('/')[0].to_upper()), '-fno-stack-protector', '-ffreestanding', '-fno-pie']
 link_args = ['-m32', '-nostdlib', '-static', '-no-pie']
+if arm
+  arm_cpu = ['-mcpu=cortex-m4', '-mthumb', '-mfloat-abi=soft']
+  compile_args = compile_args + arm_cpu + [
+    '-DPOK_PRINTF_INTEGER_ONLY', '-ffunction-sections', '-fdata-sections']
+  link_args = arm_cpu + ['-nostdlib', '-static', '-Wl,--gc-sections,-z,noexecstack', '-lgcc']
+endif
 if cross_arch
   link_args += ['-Wl,--build-id=none']
 endif
@@ -100,6 +111,8 @@ if ppc
     'kernel/arch/ppc/syscalls.c', 'kernel/arch/ppc/prep/bsp.c',
     'kernel/arch/ppc/prep/cons.c',
   )
+elif arm
+  kernel_c += files('kernel/arch/arm/arch.c', 'kernel/arch/arm/stm32l475.c')
 elif sparc
   kernel_c += files(
     'kernel/arch/sparc/arch.c', 'kernel/arch/sparc/space.c',
@@ -144,7 +157,10 @@ libpok_arch = ppc ? files('libpok/arch/ppc/arch.c', 'libpok/arch/ppc/syscall.S')
   'libpok/arch/x86/syscall.c',
   'libpok/arch/x86/divisionbyzeroerror.c',
 )
-if sparc
+if arm
+  kernel_asm = files('kernel/arch/arm/entry.S')
+  libpok_arch = files('libpok/arch/arm/arch.c', 'libpok/arch/arm/syscall.S')
+elif sparc
   kernel_asm = files('kernel/arch/sparc/entry.S', 'kernel/arch/sparc/regwin.S')
   libpok_arch = files('libpok/arch/sparc/arch.c', 'libpok/arch/sparc/syscall.S')
 endif
@@ -433,6 +449,13 @@ endif
 if sparc
   scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
 endif
+arm_examples = ['stm32l475-hello', 'stm32l475-schedule']
+if arm
+  if ramses_output != '' or ocarina_output != '' or spar_output != ''
+    error('Generated deployments are not supported on Cortex-M4')
+  endif
+  scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
+endif
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
   'standalone_mutexes': ['examples/mutexes', 'POK_MUTEX_EXAMPLE_SMOKE_TEST', '[mutex] '],
@@ -448,6 +471,9 @@ local_middleware_tests = {
 }
 example_directories = {}
 foreach example : get_option('pok_examples')
+  if arm != arm_examples.contains(example)
+    error('Example does not support this target: ' + example)
+  endif
   example_directories += {'example-' + example: 'examples' / example}
 endforeach
 foreach scenario : scenarios + example_directories.keys()
@@ -463,6 +489,8 @@ foreach scenario : scenarios + example_directories.keys()
     directory = standalone_tests[scenario][0]
   elif scenario == 'arinc653_errors'
     directory = 'examples/arinc653-errors'
+  elif arm
+    directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
   elif sparc
     directory = 'testsuite/sparc/hello'
   elif ppc
@@ -542,6 +570,7 @@ foreach scenario : scenarios + example_directories.keys()
     asm_header = configure_file(input: config, output: scenario + '-asm.h',
       command: [python, gen_deployment, '--header', '@INPUT@', 'asm'], capture: true)
     partitions = []
+    slot = 0
     foreach line : manifest.strip().split('\n')
       fields = line.split()
       name = fields[0]
@@ -573,12 +602,25 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
       endif
-      partitions += executable(target + '.elf', sources, header,
+      partition_link_args = link_args
+      if arm
+        partition_link_args += ['-Wl,--defsym=partition_slot=' + slot.to_string(),
+          '-Wl,-z,max-page-size=32']
+        slot += 1
+      endif
+      partition = executable(target + '.elf', sources, header,
         include_directories: libpok_includes, c_args: source_args, link_with: lib,
-        link_args: link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
+        link_args: partition_link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
+      if arm
+        partitions += custom_target(target + '-packable', input: partition,
+          output: target + '-packable.elf',
+          command: [objcopy, '--strip-debug', '@INPUT@', '@OUTPUT@'])
+      else
+        partitions += partition
+      endif
     endforeach
 
-    if scenario == 'sched_fifo'
+    if arm or scenario == 'sched_fifo'
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
     if scenario in ['arinc653_sampling', 'arinc653_errors']
@@ -612,7 +654,10 @@ foreach scenario : scenarios + example_directories.keys()
   # script places .archive2 where the kernel loader expects it.
   elf_format = ppc ? 'elf32-powerpc' : 'elf32-i386'
   elf_arch = ppc ? 'powerpc' : 'i386'
-  if sparc
+  if arm
+    elf_format = 'elf32-littlearm'
+    elf_arch = 'arm'
+  elif sparc
     elf_format = 'elf32-sparc'
     elf_arch = 'sparc'
   endif
@@ -641,6 +686,10 @@ foreach scenario : scenarios + example_directories.keys()
     'arinc653_errors', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
+  if arm and qemu_arm.found()
+    test(scenario, python, args: [files('build-aux/test-stm32l475.py'),
+      qemu_arm.full_path(), image, scenario], timeout: 20)
+  endif
   if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +
       (use_icount ? ['--icount'] : []),

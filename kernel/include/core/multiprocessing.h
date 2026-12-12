@@ -39,6 +39,10 @@ uint8_t get_proc_partition_id(const uint8_t pid, const uint8_t proc_real_id);
 #include <arch/x86/multiprocessing.h>
 #endif
 
+#ifdef POK_ARCH_ARM
+void pok_end_ipi(void);
+#endif
+
 #ifdef POK_ARCH_SPARC
 #endif
 

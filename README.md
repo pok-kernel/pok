@@ -36,7 +36,7 @@ See the [x86 build details](doc/meson-x86.md) and [migration verification matrix
 | --- | --- |
 | Single-CPU x86/QEMU, Meson | Build and runtime tests in CI on Ubuntu 26.04 |
 | Four-vCPU x86/QEMU, Meson | SMP events, mutex and semaphore runtime tests in CI |
-| PowerPC/PReP and SPARC/LEON3 | Selected single-core QEMU deployments in CI |
+| [PowerPC/PReP](doc/meson-ppc.md) and [SPARC/LEON3](doc/meson-sparc.md) | Selected single-core QEMU deployments in CI |
 | AADL generation | [Selected Ocarina, RAMSES and Spar examples](doc/generator-support.md) run in CI |
 
 See the [retirement decisions](doc/build-retirement.md) for historical build

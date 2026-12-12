@@ -4,7 +4,6 @@
 # Run with --test to run unit tests.
 #
 
-import os
 import re
 import sys
 import yaml
@@ -199,79 +198,6 @@ def format_affinity(l):
         res+= 1<<x
     return res
 
-def gen_main_makefile(fd, config, arch, bsp, pok_root):
-    """Generate the main Makefile."""
-    partitions = option_value(config, "partitions.name")
-    add(fd, GENERATED_MSG, "#")
-
-    add(fd,
-        """
-export POK_PATH=$(CURDIR)/{pok_root}
-export ARCH={arch}
-export BSP={bsp}
-
-include $(POK_PATH)/misc/mk/config.mk
-include $(POK_PATH)/misc/mk/common-$(ARCH).mk
-
-TARGET=$(CURDIR)/pok.elf
-ARCHIVE=$(CURDIR)/partitions.cpio
-PARTITIONS={partitions_elf}
-KERNEL=kernel/kernel.lo
-PARTDIRS={partitions}
-SUBDIRS=kernel $(PARTDIRS)
-
-all: build-regular
-
-build-regular: build-kernel partitions $(TARGET)
-
-compiletest: all
-
-build-kernel:
-	$(CD) kernel && $(MAKE)
-
-partitions:
-	for d in $(PARTDIRS); do $(MAKE) -C $$d clean all || exit 1; done
-
-clean: common-clean
-	$(RM) node_impl
-	for d in $(SUBDIRS); do $(MAKE) -C $$d clean || exit 1; done
-
-distclean: clean
-	for d in $(SUBDIRS); do $(MAKE) -C $$d distclean || exit 1; done
-
-include $(POK_PATH)/misc/mk/rules-common.mk
-include $(POK_PATH)/misc/mk/rules-main.mk
-include $(POK_PATH)/misc/mk/install-rules.mk
-""".format(arch=arch, bsp=bsp, partitions=" ".join(partitions),
-           pok_root=pok_root,
-           partitions_elf=" ".join("{}/{}.elf".format(p, p) for p in partitions)))
-
-def gen_kernel_makefile(fd, config, arch, bsp, pok_root):
-    """Generate the kernel Makefile."""
-    add(fd, GENERATED_MSG, "#")
-
-    add(fd, """
-export POK_PATH=$(CURDIR)/../{pok_root}
-export ARCH={arch}
-export BSP={bsp}
-export DEPLOYMENT_HEADER=$(CURDIR)/deployment.h
-
-include $(POK_PATH)/misc/mk/config.mk
-
-LO_TARGET = kernel.lo
-LO_DEPS = pok.lo
-
-all: kernel copy-kernel $(LO_TARGET)
-
-.PHONY: clean distclean install all
-
-clean: common-clean kernel-clean
-
-include $(POK_PATH)/misc/mk/common-$(ARCH).mk
-include $(POK_PATH)/misc/mk/rules-common.mk
-include $(POK_PATH)/misc/mk/rules-kernel.mk
-""".format(arch=arch, bsp=bsp, pok_root=pok_root))
-
 def c_list(l, is_symbol = False):
     """Return a C list initializer, for integers or strings. Strings
     can also be forced as symbols.
@@ -368,34 +294,6 @@ def gen_kernel_deployment_h(fd, config):
 
     add(fd, ["", "#endif // {}".format(guard)])
 
-def gen_partition_makefile(fd, config, arch, bsp, pok_root):
-    """Generate a partition Makefile."""
-    add(fd, GENERATED_MSG, "#")
-
-    add(fd, """
-export POK_PATH=$(CURDIR)/../{pok_root}
-export ARCH={arch}
-export BSP={bsp}
-export DEPLOYMENT_HEADER=$(CURDIR)/deployment.h
-
-include $(POK_PATH)/misc/mk/config.mk
-
-TARGET = {name}.elf
-OBJS = {objects}
-
-all: libpok $(TARGET)
-
-.PHONY: clean distclean install all
-
-clean: common-clean libpok-clean
-
-include $(POK_PATH)/misc/mk/common-$(ARCH).mk
-include $(POK_PATH)/misc/mk/rules-common.mk
-include $(POK_PATH)/misc/mk/rules-partition.mk
-""".format(arch=arch, bsp=bsp, name=option_value(config, "name"),
-               pok_root=pok_root,
-               objects=" ".join(option_value(config, "objects"))))
-
 def gen_partition_deployment_h(fd, config):
     """Generate the partition deployment header."""
     add(fd, GENERATED_MSG, "//")
@@ -423,36 +321,6 @@ def gen_partition_deployment_h(fd, config):
 
     add(fd, ["", "#endif // {}".format(guard)])
 
-def open_and_format(filename):
-    """Open a file for writing through clang-format."""
-    return os.popen("clang-format > {}".format(filename), "w")
-
-def gen_files(config, pok_root):
-    arch = option_value(config, "target.arch")
-    bsp = option_value(config, "target.bsp")
-    with open("Makefile", "w") as fd:
-        gen_main_makefile(fd, config, arch, bsp, pok_root)
-    try: os.mkdir("kernel", 0o755)
-    except FileExistsError: pass
-    with open("kernel/Makefile", "w") as fd:
-        gen_kernel_makefile(fd, config, arch, bsp, pok_root)
-    with open_and_format("kernel/deployment.h") as fd:
-        gen_kernel_deployment_h(fd, config)
-    for partition in option_value(config, "partitions"):
-        name = option_value(partition, "name")
-        try: os.mkdir(name)
-        except FileExistsError: pass
-        with open("{}/Makefile".format(name), "w") as fd:
-            gen_partition_makefile(fd, partition, arch, bsp, pok_root)
-        with open_and_format("{}/deployment.h".format(name)) as fd:
-            gen_partition_deployment_h(fd, partition)
-
-def pok_root():
-    pok_root = ".."
-    while not os.path.exists(os.path.join(pok_root, "libpok")):
-        pok_root = os.path.join("..", pok_root)
-    return pok_root
-
 def gen_meson_manifest(config):
     names = set()
     for partition in option_value(config, "partitions"):
@@ -478,6 +346,8 @@ def gen_meson_header(config, target):
         sys.exit("Unknown partition: " + target)
 
 def main():
+    if len(sys.argv) < 2:
+        sys.exit("Specify --test, --meson-manifest, or --header")
     if sys.argv[1] == "--test":
         import doctest
         doctest.testmod()
@@ -492,8 +362,7 @@ def main():
         else:
             gen_meson_header(config, sys.argv[3])
         return
-    config = yaml.safe_load(open(sys.argv[1]))
-    gen_files(config, pok_root())
+    sys.exit("Usage: gen_deployment --test | --meson-manifest CONFIG | --header CONFIG TARGET")
 
 if __name__ == '__main__':
     main()

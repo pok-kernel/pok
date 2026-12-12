@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the pinned Ocarina v2021.1 release for the legacy compile checks.
+# Build the pinned Ocarina v2021.1 release for POK generation and regression tests.
 set -euo pipefail
 
 prefix=$(realpath -m "${1:?usage: install PREFIX}")

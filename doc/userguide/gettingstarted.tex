@@ -14,37 +14,14 @@
 \chapter{Getting started}
 
    \section{First experience with POK}
-   To build and run your first system with POK, you must have the \ocarina code
-   generator\footnote{Available at http://aadl.telecom-paristech.fr} and all the
-   software required by POK (a list is available in the chapter
-   \ref{chapter-installation}).
-
-   Then, perform the following actions :
-   \begin{enumerate}
-      \item
-         Issue \texttt{make configure} at the top directory of POK. Is something
-         is missing, install it !
-      \item
-         Enter the directory \texttt{examples/partitions-threads} by typing
-         this command in a terminal:
-         \begin{verbatim}
-         cd examples/partitions-threads
-         \end{verbatim}
-      \item
-         Invoke \texttt{make}. It will generate configuration and application
-         code with \ocarina.
-      \item
-         Invoke \texttt{make run} in the \texttt{generated-code} directory. You
-         can do that with the following commands
-         \begin{verbatim}
-         make -C generated-code run
-         \end{verbatim}
-         Using this command, \textit{qemu} is launched and your system is being
-         executed.
-   \end{enumerate}
-
-   Now, the next sections will explain how to configure the kernel and the
-   partition layer for your own projects.
+   From the repository root on Linux, with the dependencies in the README
+   installed, build and run the x86 tests:
+\begin{verbatim}
+meson setup build
+meson test -C build --print-errorlogs
+\end{verbatim}
+   Ninja builds the images and QEMU checks the guest output. No generator
+   is needed for this quick start.
 
    \section{Development cycle}
    POK has a dedicated development cycle which avoid the compilation of the
@@ -58,43 +35,11 @@
    (the \ocarina code generator). You can
    also configure each part by yourself by writing C configuration code.
 
-   \section{Legacy Make configuration}
+   \section{Build configuration}
    \label{pok-configuration}
-   This section documents the historical Make build. For the maintained
-   Meson workflow, see \texttt{README.md} and \texttt{doc/build-migration.md}.
-
-   POK distribution can be configured so reach different goals. The basic
-   configuration is automatically performed. However, in some cases, you want to
-   use some additional options.
-
-   At first, the configuration of POK is made with the \texttt{conf-env.pl}
-   script, located in the \texttt{misc} directory. So, issue
-   \texttt{./misc/conf-env.pl} to use the default configuration. The
-   configuration is automatically produced by this script and written in the
-   \texttt{misc/mk/config.mk} file.
-
-   Then, the \texttt{conf-env.pl} script can be used with additional switches
-   to enable some options of POK. There is a list of these switches:
-   \begin{itemize}
-      \item
-         \texttt{--help} : print help menu
-      \item
-         \texttt{--with-xcov} : use xcov from the coverage\footnote{see
-         \texttt{http://forge.open-do.org/projects/couverture/}} project. With
-         this option, when you invoke \texttt{make run} after building a system,
-         the emulator will be stopped after 40 seconds of execution and analyses
-         the code coverage of the system.
-      \item
-         \texttt{--with-floppy} : add an additional rule so that you can
-         automatically install the POK binary into a bootable floppy. In
-         consequence, you can invoke \texttt{make install} in the generated
-         directory to  create this floppy disk image.
-      \item
-         \texttt{--with-instrumentation} : automatically insrument kernel and
-         partition code and produce additional output to trace system activity.
-         This functionnality produces additional files to trace and analze POK
-         behavior with third-party tools such as Cheddar\ref{annex-url}.
-   \end{itemize}
+   Meson selects tests, demonstrations and toolchains per build directory.
+   See \texttt{doc/build-migration.md} for the validated workflows.
+   The legacy recursive Make build has been retired.
 
    \section{Automatic and manual configuration}
    The automatic code generation finely configure the kernel and enable only
@@ -170,27 +115,6 @@ end Main;
 
 \clearpage
 
-   \section{Run POK on Leon3}
-   To build and run POK on Leon3, you must have the TSIM simulator\footnote{Evaluation version available at ftp://ftp.gaisler.com/gaisler.com/tsim/}.
-
-   Then, perform the following actions :
-   \begin{enumerate}
-      \item
-        Add tsim-leon3 directory to you PATH environment variable.
-      \item
-         Issue \texttt{make configure} at the top directory of POK.
-      \item
-         Enter the directory \texttt{examples/partitions-scheduling} by typing
-         this command in a terminal:
-         \begin{verbatim}
-         cd examples/partitions-scheduling
-         \end{verbatim}
-      \item
-         Invoke \texttt{make ARCH=sparc BSP=leon3}. It will generate configuration and application
-         code with \ocarina.
-      \item
-         Invoke \texttt{make ARCH=sparc BSP=leon3 run}.
-         Using this command, \textit{TSIM} is launched and your system is being
-         executed.
-   \end{enumerate}
-
+   \section{Run POK on LEON3}
+   See \texttt{doc/meson-sparc.md} for the cross compiler, Meson build,
+   and QEMU LEON3 smoke test. The historical TSIM path is not supported.

@@ -72,27 +72,11 @@ meson setup build-timed-mutex -Dpok_tests=standalone_mutexes_timed
 meson test -C build-timed-mutex --print-errorlogs
 ```
 
-## Legacy Make build
-
-The legacy path remains for historical workflows outside the
-[verified migration scope](build-migration.md). For the original
-x86 hello-world smoke test, install the legacy dependencies on Ubuntu 24.04:
-
-```sh
-sudo apt-get install -y build-essential mtools perl libxml-libxml-perl \
-    libxml-simple-perl libfile-copy-recursive-perl bc qemu-system-x86
-./misc/smoke-x86
-```
-
-For the legacy Avocado suite, configure with `make configure`, install
-`misc/requirements.txt` into a Python virtual environment with its `bin/`
-on `PATH`, then run `make -C testsuite/unitary_tests check`.
-
 ## Coverage and profiling migration inventory
 
 The following workflows produce different artifacts and are not interchangeable:
 
-| Legacy entry point | Make-independent workflow | Remaining limitation |
+| Historical entry point | Make-independent workflow | Remaining limitation |
 | --- | --- | --- |
 | `make configure-xcov`, then an example's `make run`, or `make -C examples coverage-all`. The floppy rules prepare the ELF, collect a Couverture trace and use XCOV to generate kernel and relocated-partition HTML. | [Hello-world instruction coverage](#hello-world-instruction-coverage) produces CSV and standalone HTML for both components. CI checks that both have observed instructions and that the HTML totals match the CSV. | Only one x86 fixture is verified. The all-examples sweep, Couverture binary trace and native XCOV reports are unverified; they require a compatible emulator and XCOV. |
 | `misc/conf-env.pl --with-spoq x86` and an example's `make run` use `qemu-spoqed -spoq` and capture `spoq.output`. The alternate `make spoq QEMU-SPOQ=…` target passes `--sys-profile`. Both use `misc/spoq.conf`. | [Syscall and interrupt counts](#hello-world-syscall-entry-counts) provide CSV counts for the x86 fixture. [Kernel execution profiling](#kernel-execution-profile) separately counts translation-block entries; it is not a timing profile. | No compatible SPOQ build was verified. The CSVs do not replace the duration histograms, live visualization or segment tracking. |
@@ -198,9 +182,9 @@ paths can differ between runs. The optional HTML uses the exact same rows
 from that run, with separate kernel and partition tables and observed/total
 counts for each.
 
-The legacy Couverture workflow still needs a compatible QEMU that writes
+The retired Couverture workflow required a compatible QEMU that writes
 the Couverture binary trace and an `xcov` supporting the legacy commands
-in `misc/mk/grub-floppy.mk`. On stock QEMU 11.1.2 the old
+in the [pre-removal tree](build-retirement.md). On stock QEMU 11.1.2 the old
 `-trace pok.elf.trace` argument is interpreted as an event name, not a
 trace output filename; the binary trace and the XCOV HTML reports cannot
 be reproduced with that setup. The CSV and HTML are fixture-scoped alternatives,

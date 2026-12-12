@@ -73,6 +73,32 @@ jobs:
           python3 build-aux/syscall-counts-x86.py --hardware-report build/hardware.csv \
             build build/syscalls.csv
           python3 -c 'import csv; assert {int(k): int(v) for k, v in list(csv.reader(open("build/syscalls.csv")))[1:]} == {10: 1, 707: 1}'
+      - name: Verify instruction coverage reports
+        run: |
+          meson setup build-coverage -Dpok_tests=hello_world_shutdown_qemu -Dc_args=-DPOK_NEEDS_COVERAGE_INFOS
+          meson compile -C build-coverage
+          python3 build-aux/coverage-x86.py build-coverage build-coverage/coverage.csv \
+            --html build-coverage/coverage.html
+          python3 - <<'PYTHON'
+          import csv
+          from collections import Counter
+          from pathlib import Path
+
+          build = Path("build-coverage")
+          totals = Counter()
+          observed = Counter()
+          with (build / "coverage.csv").open(newline="") as report:
+              for row in csv.DictReader(report):
+                  component = row["component"]
+                  totals[component] += 1
+                  observed[component] += int(row["observed"])
+          assert set(totals) == {"kernel", "partition"}, totals
+          html = (build / "coverage.html").read_text(encoding="utf-8")
+          for component in ("kernel", "partition"):
+              assert 0 < observed[component] <= totals[component], observed
+              summary = f"<p>{observed[component]} / {totals[component]} instructions observed.</p>"
+              assert f"<h2>{component}: " in html and summary in html.split(f"<h2>{component}: ", 1)[1].split("<h2>", 1)[0]
+          PYTHON
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

@@ -88,6 +88,18 @@ For the legacy Avocado suite, configure with `make configure`, install
 `misc/requirements.txt` into a Python virtual environment with its `bin/`
 on `PATH`, then run `make -C testsuite/unitary_tests check`.
 
+## Coverage and profiling migration inventory
+
+The following workflows produce different artifacts and are not interchangeable:
+
+| Legacy entry point | Make-independent workflow | Remaining limitation |
+| --- | --- | --- |
+| `make configure-xcov`, then an example's `make run`, or `make -C examples coverage-all`. The floppy rules prepare the ELF, collect a Couverture trace and use XCOV to generate kernel and relocated-partition HTML. | [Hello-world instruction coverage](#hello-world-instruction-coverage) produces CSV and standalone HTML for both components. CI checks that both have observed instructions and that the HTML totals match the CSV. | Only one x86 fixture is verified. The all-examples sweep, Couverture binary trace and native XCOV reports are unverified; they require a compatible emulator and XCOV. |
+| `misc/conf-env.pl --with-spoq x86` and an example's `make run` use `qemu-spoqed -spoq` and capture `spoq.output`. The alternate `make spoq QEMU-SPOQ=…` target passes `--sys-profile`. Both use `misc/spoq.conf`. | [Syscall and interrupt counts](#hello-world-syscall-entry-counts) provide CSV counts for the x86 fixture. [Kernel execution profiling](#kernel-execution-profile) separately counts translation-block entries; it is not a timing profile. | No compatible SPOQ build was verified. The CSVs do not replace the duration histograms, live visualization or segment tracking. |
+| Cheddar instrumentation extracts scheduling events and architecture information from guest serial records. | [Cheddar scheduling traces](#cheddar-scheduling-traces) export two XML files from the Meson events fixture. | The XML describes scheduling and architecture, not coverage or interrupt duration. |
+
+This inventory does not retire any example or remove a legacy entry point.
+
 ## Cheddar scheduling traces
 
 Use a separate instrumented build directory; tracing changes serial output.

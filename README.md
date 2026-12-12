@@ -37,7 +37,7 @@ See the [x86 build details](doc/meson-x86.md) and [migration verification matrix
 | Single-CPU x86/QEMU, Meson | Build and runtime tests in CI on Ubuntu 26.04 |
 | Four-vCPU x86/QEMU, Meson | SMP events, mutex and semaphore runtime tests in CI |
 | [PowerPC/PReP](doc/meson-ppc.md) and [SPARC/LEON3](doc/meson-sparc.md) | Selected single-core QEMU deployments in CI |
-| [ARM Cortex-M4 / B-L475E-IOT01A](doc/meson-arm.md) | Experimental Meson target; boot and scheduling smoke tests in QEMU |
+| [ARM Cortex-M4 / B-L475E-IOT01A](doc/meson-arm.md) | Experimental Meson target; boot, scheduling, and MPU tests in QEMU |
 | AADL generation | [Selected Ocarina, RAMSES and Spar examples](doc/generator-support.md) run in CI |
 
 See the [retirement decisions](doc/build-retirement.md) for historical build

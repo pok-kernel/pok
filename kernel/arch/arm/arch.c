@@ -27,11 +27,36 @@
 #define SYST_CVR REG32(0xe000e018)
 #define CORE_HZ 4000000u
 #define TICK_HZ 1000u
-#define SLOT_SIZE (32u * 1024u)
+#define REGION_SIZE (16u * 1024u)
+#define SLOT_SIZE (2 * REGION_SIZE)
+#define MPU_TYPE REG32(0xe000ed90)
+#define MPU_CTRL REG32(0xe000ed94)
+#define MPU_RNR REG32(0xe000ed98)
+#define MPU_RBAR REG32(0xe000ed9c)
+#define MPU_RASR REG32(0xe000eda0)
+#define MPU_ENABLE (1u << 0)
+#define MPU_PRIVDEFENA (1u << 2)
+#define MPU_XN (1u << 28)
+#define MPU_AP_RW (3u << 24)
+#define MPU_AP_RO (6u << 24)
+#define MPU_NORMAL_SRAM (7u << 16) /* Shareable, cacheable, bufferable. */
+#define MPU_SIZE_16K ((13u << 1) | 1u)
+#define SCB_SHCSR REG32(0xe000ed24)
+#define SCB_CFSR REG32(0xe000ed28)
+#define CFSR_IACCVIOL (1u << 0)
+#define CFSR_DACCVIOL (1u << 1)
 
 extern char _idlestack[], _partition_ram[];
 static uint32_t current_sp;
 
+struct exception_frame {
+  uint32_t saved[8]; /* r4-r11 */
+  uint32_t r0, r1, r2, r3, r12, lr, pc, xpsr;
+};
+
+_Static_assert(sizeof(struct exception_frame) == 64, "ARM context layout");
+_Static_assert(POK_USER_STACK_SIZE <= REGION_SIZE,
+               "Partition stack fits MPU RAM");
 _Static_assert(POK_CONFIG_NB_PROCESSORS == 1, "Cortex-M4 is single-core here");
 _Static_assert(POK_CONFIG_NB_PARTITIONS <= 2, "Only two partition RAM slots");
 
@@ -57,7 +82,41 @@ __attribute__((noreturn)) void pok_arm_fault(void) {
     asm volatile("wfi");
 }
 
+__attribute__((noreturn)) void pok_arm_memmanage(uint32_t exc_return) {
+  const uint32_t status = SCB_CFSR & 0xffu;
+  /* Distinguish an ordinary partition access fault from kernel faults and
+   * stacking/unstacking faults. No reads from the interrupted stack. */
+  if (exc_return == 0xfffffffdu && POK_SCHED_CURRENT_THREAD != IDLE_THREAD) {
+    if (status == CFSR_IACCVIOL) {
+      static const char message[] = "POK MPU: partition instruction fault\n";
+      pok_cons_write(message, sizeof(message) - 1);
+    } else if (status == (CFSR_DACCVIOL | (1u << 7))) {
+      static const char message[] = "POK MPU: partition data fault\n";
+      pok_cons_write(message, sizeof(message) - 1);
+    }
+  }
+  pok_arm_fault();
+}
+
+static void barrier(void) { asm volatile("dsb; isb" ::: "memory"); }
+
+static void mpu_region(uint32_t region, uint32_t base, uint32_t attrs) {
+  MPU_RNR = region;
+  MPU_RASR = 0;
+  MPU_RBAR = base;
+  MPU_RASR = attrs;
+}
+
 pok_ret_t pok_arch_init(void) {
+  const uint32_t region_count = (MPU_TYPE >> 8) & 0xffu;
+  if (region_count < 2)
+    pok_arm_fault();
+  MPU_CTRL = 0;
+  for (uint32_t region = 0; region < region_count; ++region)
+    mpu_region(region, 0, 0);
+  SCB_SHCSR |= 1u << 16; /* MEMFAULTENA */
+  MPU_CTRL = MPU_PRIVDEFENA | MPU_ENABLE;
+  barrier();
   REG32(0xe000ed14) |= 1u << 9; /* CCR.STKALIGN */
   /* Equal priority: SysTick must not preempt the SVC scheduler. */
   REG32(0xe000ed1c) = 0; /* SHPR2 (SVC) */
@@ -80,7 +139,10 @@ pok_ret_t pok_arch_idle(void) {
     asm volatile("wfi");
 }
 
-void pok_arm_start_tick(void) { SYST_CSR = 7; } /* core clock, IRQ, enable */
+void pok_arm_start_tick(void) {
+  POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
+  SYST_CSR = 7; /* core clock, IRQ, enable */
+}
 
 pok_ret_t pok_bsp_time_init(void) {
   SYST_CSR = 0;
@@ -96,26 +158,104 @@ uint32_t pok_arm_tick(uint32_t sp) {
   return current_sp;
 }
 
-struct exception_frame {
-  uint32_t saved[8]; /* r4-r11 */
-  uint32_t r0, r1, r2, r3, r12, lr, pc, xpsr;
-};
+/* Use actual thread ownership, not the scheduler's slot (which may change
+ * during the exception). The idle context has no partition. */
+static const pok_partition_t *running_partition(void) {
+  uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  if (tid == IDLE_THREAD)
+    return NULL;
+  if (tid >= IDLE_THREAD ||
+      pok_threads[tid].partition >= POK_CONFIG_NB_PARTITIONS)
+    pok_arm_fault();
+  return &pok_partitions[pok_threads[tid].partition];
+}
+
+static bool_t contains(uint32_t base, uint32_t size, uint32_t addr,
+                       uint32_t length) {
+  return addr >= base && length <= size && addr - base <= size - length;
+}
+
+/* PSP is controlled by thread mode. Check before the first privileged store
+ * through it, and leave room for both parts of the saved context. */
+void pok_arm_check_psp(uint32_t psp, uint32_t exc_return) {
+  const pok_partition_t *part = running_partition();
+  const uint32_t top =
+      part ? part->base_addr + SLOT_SIZE : (uint32_t)_idlestack;
+  const uint32_t size = part ? POK_USER_STACK_SIZE : IDLE_STACK_SIZE;
+  const uint32_t software_size = sizeof(((struct exception_frame *)0)->saved);
+  if (exc_return != 0xfffffffdu || (psp & 7u) ||
+      psp < top - size + software_size ||
+      !contains(top - size, size, psp - software_size,
+                sizeof(struct exception_frame)))
+    pok_arm_fault();
+}
+
+/* Install the elected thread's MPU regions before exception return, even
+ * across switches to and from the idle thread. Handler mode stays privileged.
+ */
+uint32_t pok_arm_prepare_return(uint32_t sp) {
+  const pok_partition_t *part = running_partition();
+  pok_arm_check_psp(sp + sizeof(((struct exception_frame *)0)->saved),
+                    0xfffffffdu);
+  asm volatile("dsb" ::: "memory");
+  if (part) {
+    const uint32_t base = part->base_addr;
+    mpu_region(0, base, MPU_AP_RO | MPU_NORMAL_SRAM | MPU_SIZE_16K);
+    mpu_region(1, base + REGION_SIZE,
+               MPU_XN | MPU_AP_RW | MPU_NORMAL_SRAM | MPU_SIZE_16K);
+  } else {
+    mpu_region(0, 0, 0);
+    mpu_region(1, 0, 0);
+  }
+  barrier();
+  const uint32_t npriv = part != NULL;
+  asm volatile("msr control, %0; isb" : : "r"(npriv) : "memory");
+  return sp;
+}
 
 uint32_t pok_arm_syscall(uint32_t sp) {
   struct exception_frame *frame = (struct exception_frame *)sp;
-  const uint8_t pid = POK_SCHED_CURRENT_PARTITION;
-  const pok_syscall_info_t info = {
-      .partition = pid, .base_addr = 0, .thread = POK_SCHED_CURRENT_THREAD};
-  /* The libpok wrapper leaves r2-r3 untouched and puts arg4/5 in r4/r5. */
-  const pok_syscall_args_t args = {.nargs = frame->r12,
-                                   .arg1 = frame->r1,
-                                   .arg2 = frame->r2,
-                                   .arg3 = frame->r3,
-                                   .arg4 = frame->saved[0],
-                                   .arg5 = frame->saved[1]};
-  current_sp = sp;
-  frame->r0 = pok_core_syscall(frame->r0, &args, &info);
-  return current_sp;
+  const pok_partition_t *part = running_partition();
+  if (!part)
+    pok_arm_fault();
+  const uint32_t base = part->base_addr;
+  const uint32_t addr = frame->r1;
+  pok_ret_t result = POK_ERRNO_EPERM;
+  /* Do not expose the generic syscall dispatcher to unprivileged ARM
+   * callers. Every service here enforces the active partition's permissions,
+   * MPU read/write bounds and the ABI before touching partition memory. */
+  switch (frame->r0) {
+  case POK_SYSCALL_CONSWRITE:
+    if (frame->r12 != 2 || frame->r2 > 128 ||
+        !contains(base, SLOT_SIZE, addr, frame->r2))
+      result = POK_ERRNO_EINVAL;
+    else
+      result = pok_cons_write((const char *)addr, frame->r2) ? POK_ERRNO_OK
+                                                             : POK_ERRNO_EINVAL;
+    break;
+  case POK_SYSCALL_GETTICK:
+    if (frame->r12 != 2 || (addr & 7u) ||
+        !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint64_t)))
+      result = POK_ERRNO_EINVAL;
+    else {
+      *(uint64_t *)addr = POK_GETTICK();
+      result = POK_ERRNO_OK;
+    }
+    break;
+#ifdef POK_NEEDS_SHUTDOWN
+  case POK_SYSCALL_SHUTDOWN:
+    if (frame->r12 != 0)
+      result = POK_ERRNO_EINVAL;
+    else if (POK_CONFIG_ARM_SHUTDOWN_MASK &
+             (1u << POK_CURRENT_THREAD.partition))
+      pok_shutdown();
+    break;
+#endif
+  default:
+    break;
+  }
+  frame->r0 = result;
+  return sp;
 }
 
 static uint32_t make_context(uint32_t top, uint32_t entry, uint32_t arg1,
@@ -165,8 +305,8 @@ uint32_t pok_space_base_vaddr(uint32_t addr) { return addr; }
 
 pok_ret_t pok_create_space(uint8_t id, uint32_t addr, uint32_t size) {
   (void)id;
-  (void)addr;
-  (void)size;
+  if ((addr & (REGION_SIZE - 1)) || size != SLOT_SIZE)
+    pok_arm_fault();
   return POK_ERRNO_OK;
 }
 

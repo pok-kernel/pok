@@ -251,6 +251,10 @@ def gen_kernel_deployment_h(fd, config):
             needs.add(need)
     configs["PARTITIONS_SIZE"] = c_list(option_value(config, "partitions.size", decode=to_bytes))
     partitions = option_value(config, "partitions.name")
+    if option_value(config, "target.arch") == "arm":
+        configs["ARM_SHUTDOWN_MASK"] = sum(
+            1 << idx for idx, part in enumerate(option_value(config, "partitions"))
+            if has_feature(part, "shutdown"))
     configs["PROGRAM_NAME"] = c_list(["{}/{}.elf".format(p, p) for p in partitions])
     configs["SCHEDULING_NBSLOTS"] = len(option_value(config, "kernel.scheduler.slots"))
     slots = option_value(config, "kernel.scheduler.slots.duration", decode=to_ns)

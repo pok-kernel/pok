@@ -137,8 +137,7 @@ extern pok_partition_t pok_partitions[POK_CONFIG_NB_PARTITIONS];
 
 /**
  * Check that [ \a ptr ; \a ptr + \a size [ is located in the address
- * space of partition \a pid. User pointers are relative to 0 except on ARM
- * (identity mapped).
+ * space of partition \a pid. User partition \a ptr is relative to 0.
  */
 static inline bool_t pok_check_ptr_in_partition(pok_partition_id_t pid,
                                                 void *ptr, uint32_t size) {
@@ -146,15 +145,11 @@ static inline bool_t pok_check_ptr_in_partition(pok_partition_id_t pid,
     return FALSE;
 
   uint32_t psize = pok_partitions[pid].size;
-  uint32_t offset = (uint32_t)ptr;
-#ifdef POK_ARCH_ARM
-  offset -= pok_partitions[pid].base_vaddr;
-#endif
 
   if (size > psize)
     return FALSE;
 
-  if (offset <= (psize - size))
+  if ((uint32_t)ptr <= (psize - size))
     return TRUE;
 
   return FALSE;

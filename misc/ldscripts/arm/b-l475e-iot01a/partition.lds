@@ -14,19 +14,25 @@
 
 ENTRY(__pok_partition_start)
 
+/* Each 32 KiB slot contains two naturally aligned MPU regions. The
+   data region reserves its top 8 KiB for the partition stack. */
+slot = 0x20008000 + 32K * partition_slot;
 MEMORY
 {
-  /* Remaining SRAM1 after the kernel: two 32 KiB slots. Reserve 8 KiB
-     of each slot for the example's sole thread. */
-  payload (rwx) : ORIGIN = 0x20008000 + 32K * partition_slot, LENGTH = 24K
+  code (rx) : ORIGIN = slot, LENGTH = 16K
+  data (rw) : ORIGIN = slot + 16K, LENGTH = 8K
 }
 
-PHDRS { payload PT_LOAD; }
+PHDRS
+{
+  code PT_LOAD FLAGS(5);
+  data PT_LOAD FLAGS(6);
+}
 
 SECTIONS
 {
-  .text : { *(.text .text.* .rodata .rodata.*) } > payload :payload
+  .text : { *(.text .text.* .rodata .rodata.*) } > code :code
   /DISCARD/ : { *(.ARM.exidx* .ARM.extab*) }
-  .data : { *(.data .data.*) } > payload :payload
-  .bss (NOLOAD) : { *(.bss .bss.* COMMON) } > payload :payload
+  .data : { BYTE(0); . = ALIGN(8); *(.data .data.*) } > data :data
+  .bss (NOLOAD) : { *(.bss .bss.* COMMON) } > data :data
 }

@@ -296,3 +296,19 @@ assignment in the pinned backend's wrappers. For the three queueing models
 it also prevents empty polls from reaching callbacks with uninitialized
 data. Generated sources and intermediate objects stay in the output tree;
 neither the legacy POK Makefiles nor Ocarina's generated Makefiles are used.
+
+### Reproducing the AeroTech09 PReP timeout
+
+After building the PReP AeroTech09 image in Meson, run the same payload
+check as CI:
+
+```sh
+build-aux/ocarina/test-aerotech09-prep build-aerotech09
+```
+
+For concurrent trials, give each invocation its own directory containing
+a copy or link to `ocarina_case_study_aerotech09-pok.elf`; the runner writes
+a ROM and serial log alongside it. Save the command output separately for
+each run to retain the host scheduling and guest register diagnostics on
+timeout. Compare clean builds before and after a candidate fix under the
+same CPU limits. Keep the 10-second cutoff and payload assertions intact.

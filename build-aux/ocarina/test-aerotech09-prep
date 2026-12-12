@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Run the same payload and error checks in CI and in a local reproduction.
+set -euo pipefail
+
+build=${1:?usage: test-aerotech09-prep BUILD_DIR}
+scenario=ocarina_case_study_aerotech09
+POK_PREP_TIMEOUT_DIAGNOSTICS=1 "$(dirname "$0")/../test-ppc-prep" \
+  "$build" "$scenario" 'Receive order 3'
+log="$build/$scenario.log"
+grep -Eq '^Receive temperature [0-9]+$' "$log"
+diff -u <(seq 0 3) <(sed -n 's/^Receive order //p' "$log" | sed -n '1,4p')

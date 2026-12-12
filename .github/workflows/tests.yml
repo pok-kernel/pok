@@ -298,18 +298,12 @@ jobs:
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ matrix.shard }}-
       - name: Test Ocarina AeroTech09 on PowerPC PReP
-        env:
-          POK_PREP_TIMEOUT_DIAGNOSTICS: "1"
         run: |
           build-aux/ocarina/generate-example case-study-aerotech09 "$RUNNER_TEMP/gen-aerotech09"
           meson setup build-aerotech09 --cross-file misc/powerpc-prep.cross \
             -Docarina_example=case-study-aerotech09 -Docarina_output="$RUNNER_TEMP/gen-aerotech09"
           meson compile -C build-aerotech09 ocarina_case_study_aerotech09-pok.elf
-          scenario=ocarina_case_study_aerotech09
-          build-aux/test-ppc-prep build-aerotech09 "$scenario" 'Receive order 3'
-          log="build-aerotech09/$scenario.log"
-          grep -Eq '^Receive temperature [0-9]+$' "$log"
-          diff -u <(seq 0 3) <(sed -n 's/^Receive order //p' "$log" | sed -n '1,4p')
+          build-aux/ocarina/test-aerotech09-prep build-aerotech09
 
   powerpc-prep:
     name: PowerPC PReP hello-world

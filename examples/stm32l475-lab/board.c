@@ -87,7 +87,6 @@ void pok_lab_usart1_irq(void) {
   const uint16_t byte = status & UART_RXNE ? REG(USART1 + 0x24) : 0;
   if (status & UART_ERROR)
     REG(USART1 + 0x20) = status & UART_ERROR;
-  idle_rows = LAB_IDLE_ROWS;
   const unsigned next = (head + 1) & RX_MASK;
   if (next == tail)
     overflow = 1;
@@ -97,9 +96,13 @@ void pok_lab_usart1_irq(void) {
   }
 }
 
-uint16_t pok_lab_exchange(uint32_t update) {
+void pok_lab_display(uint32_t update) {
+  idle_rows = LAB_IDLE_ROWS;
   if (update)
     image[(update >> 8) - 1] = (uint8_t)update;
+}
+
+uint16_t pok_lab_receive(void) {
 
   /* USART can preempt SVC. Keep just the queue mutation atomic. */
   uint32_t primask;
@@ -120,12 +123,9 @@ uint16_t pok_lab_exchange(uint32_t update) {
 void pok_lab_tim2_irq(void) {
   REG(TIM2 + 0x10) = 0;
 
-  /* Atomic against the higher-priority UART resetting the idle countdown. */
-  asm volatile("cpsid i" ::: "memory");
   const unsigned idle = idle_rows == 0;
   if (!idle)
     --idle_rows;
-  asm volatile("cpsie i" ::: "memory");
 
   if (reset_rows) {
     if (--reset_rows == 0) {

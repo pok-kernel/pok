@@ -28,27 +28,47 @@ end stm32;
 
 processor implementation stm32.iot
 subcomponents
+    serial : virtual processor partition.slot;
     display : virtual processor partition.slot;
 properties
     POK::Major_Frame => 10 ms;
-    POK::Slots => (10 ms);
-    POK::Slots_Allocation => (reference (display));
+    POK::Slots => (5 ms, 5 ms);
+    POK::Slots_Allocation => (reference (serial), reference (display));
 end stm32.iot;
 
 thread parser
 end parser;
 
-process application
-end application;
+data component_update
+end component_update;
 
-process implementation application.display
+process serial_app
+features
+    updates_out : out event data port component_update;
+end serial_app;
+
+process display_app
+features
+    updates_in : in event data port component_update;
+end display_app;
+
+process implementation serial_app.run
 subcomponents
     entry_point : thread parser;
 properties
     POK::Needed_Memory_Size => 32768 Byte;
     POK::Additional_Features => (console, libc_stdio, libc_stdlib);
     Source_Text => ("main.c");
-end application.display;
+end serial_app.run;
+
+process implementation display_app.run
+subcomponents
+    entry_point : thread parser;
+properties
+    POK::Needed_Memory_Size => 32768 Byte;
+    POK::Additional_Features => (console, libc_stdio, libc_stdlib);
+    Source_Text => ("main.c");
+end display_app.run;
 
 system lab
 end lab;
@@ -56,9 +76,15 @@ end lab;
 system implementation lab.arm
 subcomponents
     cpu : processor stm32.iot;
-    pr1 : process application.display;
+    pr1 : process serial_app.run;
+    pr2 : process display_app.run;
+connections
+    updates : port pr1.updates_out -> pr2.updates_in;
 properties
-    Actual_Processor_Binding => (reference (cpu.display)) applies to pr1;
+    Actual_Processor_Binding => (reference (cpu.serial)) applies to pr1;
+    Actual_Processor_Binding => (reference (cpu.display)) applies to pr2;
+    POK::FIFO_Message_Size => 4 Byte applies to updates;
+    POK::FIFO_Depth => 64 applies to updates;
 end lab.arm;
 
 end stm32_lab;

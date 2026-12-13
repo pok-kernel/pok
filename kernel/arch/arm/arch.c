@@ -24,7 +24,8 @@
 #ifdef POK_ARM_LAB
 #include "protocol.h"
 void pok_lab_init(void);
-uint16_t pok_lab_exchange(uint32_t update);
+uint16_t pok_lab_receive(void);
+void pok_lab_display(uint32_t update);
 #endif
 
 #define REG32(addr) (*(volatile uint32_t *)(addr))
@@ -400,15 +401,26 @@ uint32_t pok_arm_syscall(uint32_t sp) {
                                                              : POK_ERRNO_EINVAL;
     break;
 #ifdef POK_ARM_LAB
-  case LAB_EXCHANGE:
-    if (frame->r12 != 2 || (addr & 1u) ||
-        !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint16_t)) ||
-        (frame->r2 &&
-         (!(frame->r2 >> 8) || (frame->r2 >> 8) > LAB_IMAGE_BYTES ||
-          (frame->r2 & 0xffu) == 0xffu)))
+  case LAB_RECEIVE:
+    if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_SOURCE)
+      break;
+    if (frame->r12 != 1 || (addr & 1u) ||
+        !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint16_t)))
       result = POK_ERRNO_EINVAL;
     else {
-      *(uint16_t *)addr = pok_lab_exchange(frame->r2);
+      *(uint16_t *)addr = pok_lab_receive();
+      result = POK_ERRNO_OK;
+    }
+    break;
+  case LAB_DISPLAY:
+    if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_DESTINATION)
+      break;
+    if (frame->r12 != 1 ||
+        (addr && (!(addr >> 8) || (addr >> 8) > LAB_IMAGE_BYTES ||
+                  (addr & 0xffu) == 0xffu)))
+      result = POK_ERRNO_EINVAL;
+    else {
+      pok_lab_display(addr);
       result = POK_ERRNO_OK;
     }
     break;

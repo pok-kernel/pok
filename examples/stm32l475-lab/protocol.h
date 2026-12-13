@@ -21,7 +21,9 @@ enum {
   LAB_RX_EMPTY = 256,
   LAB_RX_ERROR = 257,
   LAB_NO_UPDATE = 0,
-  LAB_EXCHANGE = 708,
+  LAB_RECEIVE = 708,
+  LAB_DISPLAY = 709,
+  LAB_FIFO_DEPTH = 64,
   LAB_IDLE_ROWS = 1500, /* 3 seconds at one row every 2 ms */
 };
 

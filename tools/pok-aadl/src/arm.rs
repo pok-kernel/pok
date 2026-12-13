@@ -29,7 +29,10 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     let [cpu] = cpus.as_slice() else {
         panic!("STM32 deployment requires one processor");
     };
-    assert!((1..=2).contains(&parts.len()));
+    assert!(
+        (1..=3).contains(&parts.len()),
+        "STM32 supports one to three partitions"
+    );
     let (slots, sizes, allocation, major) = schedule_values(root, cpu, parts);
     assert!(!slots.is_empty() && slots.iter().all(|n| *n > 0 && n % 1_000_000 == 0));
     let mut yaml = String::from("target:\n  arch: arm\n  bsp: b-l475e-iot01a\npartitions:\n");
@@ -38,7 +41,7 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     let mut connected = std::collections::BTreeSet::new();
     for link in &root.connections {
         assert_eq!(link.kind, ConnectionKind::Port);
-        assert!(!link.is_bidirectional && parts.len() == 2);
+        assert!(!link.is_bidirectional);
         let mut endpoint = |path: &str, direction| {
             let (owner, feature) = path.split_once('.').expect("process.port");
             let p = parts.iter().find(|p| p.name == owner).expect("port owner");

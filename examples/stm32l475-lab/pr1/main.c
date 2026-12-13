@@ -16,7 +16,6 @@
 #include <arinc653/queueing.h>
 #include <arinc653/sampling.h>
 #include <core/syscall.h>
-#include <core/time.h>
 
 static volatile uint32_t source_stats[4];
 
@@ -41,13 +40,6 @@ int main(void) {
   CREATE_SAMPLING_PORT(link_name, 1, SOURCE, LAB_LINK_REFRESH_NS, &link, &rc);
   if (rc != NO_ERROR && rc != NO_ACTION)
     failed(4, rc);
-  SAMPLING_PORT_ID_TYPE wave;
-  SAMPLING_PORT_NAME_TYPE wave_name = "wave_out";
-  CREATE_SAMPLING_PORT(wave_name, 1, SOURCE, LAB_WAVE_REFRESH_NS, &wave, &rc);
-  if (rc != NO_ERROR && rc != NO_ACTION)
-    failed(6, rc);
-  pok_time_t published = 0;
-  unsigned wave_started = 0;
   for (;;) {
     uint32_t updates[LAB_BATCH_UPDATES];
     unsigned count = 0;
@@ -63,21 +55,6 @@ int main(void) {
       ++count;
     }
     if (!count) {
-      /* Do not spend UART service time generating animation samples. The
-       * display only needs them once serial activity stops. */
-      pok_time_t now;
-      res = pok_time_get(&now);
-      if (res != POK_ERRNO_OK)
-        failed(7, res);
-      if (!wave_started || now - published >= LAB_WAVE_STEP_NS) {
-        uint8_t phase = (now / LAB_WAVE_STEP_NS) & LAB_WAVE_PHASE_MASK;
-        WRITE_SAMPLING_MESSAGE(wave, (MESSAGE_ADDR_TYPE)&phase, sizeof(phase),
-                               &rc);
-        if (rc != NO_ERROR)
-          failed(8, rc);
-        published = now;
-        wave_started = 1;
-      }
       asm volatile("wfi" ::: "memory");
       continue;
     }

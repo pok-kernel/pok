@@ -31,8 +31,8 @@ qemu-system-arm -M b-l475e-iot01a -nographic -monitor none \
 
 The image starts in flash at `0x08000000`, uses the board's reset 4 MHz MSI
 clock for a 1 ms SysTick, and writes to USART1. Partitions are linked at
-their SRAM1 load addresses (`0x20008000` and `0x20010000`). Each 32 KiB slot
-uses two 16 KiB regions:
+their SRAM load addresses: `0x20008000` and `0x20010000` in SRAM1, then
+`0x10000000` in SRAM2. Each 32 KiB slot uses two 16 KiB regions:
 
 - **Read/execute:** partition code and constants, not writable.
 - **Read/write, execute-never:** data and BSS in the lower 8 KiB, stack in

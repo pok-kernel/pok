@@ -40,8 +40,8 @@ partition requests the moving RGB wave. It leaves the receive framebuffer
 intact. A fresh sample switches back at the next scan boundary. Send a marker
 to begin a fresh frame. The animation also appears when no host sends
 anything after boot. A second sampling port carries only the one-byte wave
-phase, derived from system time and published by the serial partition when
-it has no UART data to drain. The display uses the latest valid phase while
+phase, derived from system time and published by a dedicated screensaver
+partition, independently of UART activity. The display uses the latest valid phase while
 idle and holds the last phase if samples stop. TIM2 latches that phase at
 the start of a full scan so all eight rows use the same value.
 
@@ -52,9 +52,11 @@ the start of a full scan so all eight rows use the same value.
   queuing port. The display partition receives them and publishes validated
   updates to the framebuffer. Neither partition can call the other's board
   service.
-- The AADL model configures the 32-message FIFO and two 32 KiB partitions,
-  each with one C entry thread and a 5 ms slot. Regenerate the YAML after
-  changing the model and point Meson at the new output.
+- The AADL model configures the 32-message FIFO and three 32 KiB partitions,
+  each with one C entry thread. The 10 ms major frame assigns 5 ms to serial,
+  4 ms to display, and 1 ms to the screensaver in SRAM2. The screensaver has
+  no board I/O; it publishes a one-byte phase at roughly 64 ms intervals.
+  Regenerate the YAML after changing the model and point Meson at the new output.
 - A full FIFO makes the sender hold the pending batch until the display
   drains the queue. If the separate USART receive ring overflows in the
   meantime, the parser waits for a new frame marker.
@@ -97,7 +99,8 @@ python3 examples/stm32l475-lab/check-qemu.py /path/to/qemu-system-arm \
   build-lab/example-stm32l475-lab-pok.elf
 ```
 
-This checks incremental reception, animation entry and progress, retained
+This checks animation before any UART traffic, incremental reception,
+animation entry and progress after link expiry, retained
 image data, and return to serial display on a fresh frame. It does not
 check the electrical DM163 interface or establish timing margins.
 On the real board, use `one_frame.bin` and `many_frames.bin`, check RGB

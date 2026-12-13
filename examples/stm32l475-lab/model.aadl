@@ -1,0 +1,64 @@
+--
+--                               POK header
+--
+-- The following file is a part of the POK project. Any modification should
+-- be made according to the POK licence. You CANNOT use this file or a part
+-- of a file for your own project.
+--
+-- For more information on the POK licence, please see our LICENCE FILE
+--
+-- Please follow the coding guidelines described in doc/CODING_GUIDELINES
+--
+--                                      Copyright (c) 2026 POK team
+
+-- Executable deployment model. USART1 and TIM2 interrupt handlers and
+-- the DM163 driver are supplied by the privileged board.c, not Spar.
+package stm32_lab
+public
+with POK;
+
+virtual processor partition
+end partition;
+
+virtual processor implementation partition.slot
+end partition.slot;
+
+processor stm32
+end stm32;
+
+processor implementation stm32.iot
+subcomponents
+    display : virtual processor partition.slot;
+properties
+    POK::Major_Frame => 10 ms;
+    POK::Slots => (10 ms);
+    POK::Slots_Allocation => (reference (display));
+end stm32.iot;
+
+thread parser
+end parser;
+
+process application
+end application;
+
+process implementation application.display
+subcomponents
+    entry_point : thread parser;
+properties
+    POK::Needed_Memory_Size => 32768 Byte;
+    POK::Additional_Features => (console, libc_stdio, libc_stdlib);
+    Source_Text => ("main.c");
+end application.display;
+
+system lab
+end lab;
+
+system implementation lab.arm
+subcomponents
+    cpu : processor stm32.iot;
+    pr1 : process application.display;
+properties
+    Actual_Processor_Binding => (reference (cpu.display)) applies to pr1;
+end lab.arm;
+
+end stm32_lab;

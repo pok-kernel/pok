@@ -21,6 +21,21 @@
 .word 0, 0, 0, 0
 .word SVC_Handler, Fault_Handler, 0, Fault_Handler, SysTick_Handler
 
+#ifdef POK_ARM_LAB
+/* STM32L475 external IRQs, with safe defaults for unused lines. */
+.rept 28
+.word Fault_Handler
+.endr
+.word pok_lab_tim2_irq
+.rept 8
+.word Fault_Handler
+.endr
+.word pok_lab_usart1_irq
+.rept 44
+.word Fault_Handler
+.endr
+#endif
+
 .text
 .thumb_func
 .global Reset_Handler

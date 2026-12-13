@@ -60,18 +60,18 @@ the start of a full scan so all eight rows use the same value.
 - A full FIFO makes the sender hold the pending batch until the display
   drains the queue. If the separate USART receive ring overflows in the
   meantime, the parser waits for a new frame marker.
-- USART1 and TIM2 remain privileged. TIM2 scans every 2 ms (nominally
-  62.5 complete scans/s) independently of both partition windows.
-- `POK::STM32_TIM2_Period => 2 ms` generates the TIM2 auto-reload period.
+- USART1 and TIM2 remain privileged. TIM2 scans one row every 1.5625 ms,
+  or one complete eight-row refresh every 12.5 ms (80 Hz), independently of
+  the partition windows. The AADL period is `1562500 ns`; a 2 MHz timer
+  counter represents it exactly.
   Spar generates configuration, not the interrupt handlers, driver or parser.
   The row refresh does not depend on either partition window.
 
 ## Clock and playback diagnostics
 
-The default remains the reset 4 MHz MSI clock. For hardware-only evaluation
-at 16 MHz, configure with `-Dstm32l475_lab_fast_clock=true`. The lab scales
-SysTick, the USART divisor, the TIM2 prescaler and the DM163 delays together.
-Leave this option off in QEMU builds without FLASH register emulation.
+The lab always runs at 80 MHz on the STM32L475, using the PLL fed by the
+4 MHz MSI. SysTick, USART1 (38,400 baud), TIM2, and the DM163 delays all
+use that system clock. Other STM32L475 examples retain their own clock setup.
 
 The two board IRQs complete outstanding writes before exception return.
 During sustained playback the nonblocking APEX FIFO may report full; the
@@ -92,7 +92,9 @@ SWD snapshots may be partial when the CPU is sleeping.
 
 ## Verification
 
-With a QEMU build that implements TIM2 on the STM32L475, run:
+The lab requires a QEMU build that models TIM2, the FLASH latency register,
+and the clock setup. A TIM2-only build is not sufficient. With a compatible
+build, run:
 
 ```sh
 python3 examples/stm32l475-lab/check-qemu.py /path/to/qemu-system-arm \
@@ -103,7 +105,7 @@ This checks animation before any UART traffic, incremental reception,
 animation entry and progress after link expiry, retained
 image data, and return to serial display on a fresh frame. It does not
 check the electrical DM163 interface or establish timing margins.
-On the real board, use `one_frame.bin` and `many_frames.bin`, check RGB
+On the real board, use `one_frame.bin`, `many_frames.bin`, or `final.bin`, check RGB
 and row order, and measure row cadence under sustained serial input
 (with and without a connected RTT reader).
 

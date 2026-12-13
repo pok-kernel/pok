@@ -565,6 +565,7 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'testsuite/multiprocessing_unitary_tests' / scenario.substring(4)
   endif
   extra_kernel = []
+  extra_kernel_objects = []
   receiver_filter = []
   extra_kernel_args = []
   deployment_libs = []
@@ -735,7 +736,18 @@ foreach scenario : scenarios + example_directories.keys()
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
     if is_arm_lab
       board_dir = 'examples' / arm_lab
-      extra_kernel = files(board_dir / 'board.c')
+      if scenario == 'example-' + arm_ada_lab
+        ada_cc = find_program(get_option('stm32_ada_compiler'))
+        board = custom_target('stm32l475-ada-board',
+          input: files(directory / 'board.adb'), output: 'stm32l475-ada-board.o',
+          depend_files: files(directory / 'board.ads'),
+          command: [python, files('build-aux/compile-stm32-ada.py'),
+            '@INPUT@', '@OUTPUT@', ada_cc] + arm_cpu + ['-c', '-O2', '-gnat2022',
+            '-ffunction-sections', '-fdata-sections', '-fno-stack-protector', '-fno-pie'])
+        extra_kernel_objects += [board]
+      else
+        extra_kernel = files(board_dir / 'board.c')
+      endif
       kernel_args += ['-DPOK_ARM_LAB', '-I' + meson.project_source_root() / board_dir]
       asm_args += ['-DPOK_ARM_LAB']
     endif
@@ -777,7 +789,7 @@ foreach scenario : scenarios + example_directories.keys()
   if get_option('cheddar_trace')
     extra_kernel_args += ['-DPOK_NEEDS_INSTRUMENTATION']
   endif
-  image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive, extra_kernel,
+  image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive, extra_kernel, objects: extra_kernel_objects,
     include_directories: kernel_includes, c_args: compile_args + kernel_args + extra_kernel_args,
     link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', ld_dir / 'kernel.lds'],
     link_depends: kernel_lds)

@@ -23,7 +23,11 @@
 
 #ifdef POK_ARM_LAB
 #include "protocol.h"
+#ifdef POK_CONFIG_ARM_LAB_UART_OWNER
+void pok_lab_init(uint32_t period_ns);
+#else
 void pok_lab_init(void);
+#endif
 void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]);
 void pok_lab_display(uint32_t update);
 void pok_lab_link(unsigned active, unsigned phase);
@@ -196,7 +200,11 @@ pok_ret_t pok_arch_idle(void) {
 void pok_arm_start_tick(void) {
   POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
 #ifdef POK_ARM_LAB
+#ifdef POK_CONFIG_ARM_LAB_UART_OWNER
+  pok_lab_init(POK_CONFIG_STM32_TIM2_PERIOD_NS);
+#else
   pok_lab_init();
+#endif
   SYST_RVR = LAB_CORE_HZ / TICK_HZ - 1;
   SYST_CVR = 0;
 #endif

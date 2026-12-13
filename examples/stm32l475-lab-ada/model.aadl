@@ -11,8 +11,8 @@
 --
 --                                      Copyright (c) 2026 POK team
 
--- Executable deployment model. USART1 and TIM2 interrupt handlers and
--- the DM163 driver are supplied by the privileged board.c, not Spar.
+-- Executable deployment model. The device endpoints are backed by the
+-- privileged Ada board driver; Spar emits their POK bindings.
 package stm32_lab
 public
 with POK;

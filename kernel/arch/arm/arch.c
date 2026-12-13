@@ -26,6 +26,7 @@
 void pok_lab_init(void);
 void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]);
 void pok_lab_display(uint32_t update);
+void pok_lab_link(unsigned active);
 #endif
 
 #define REG32(addr) (*(volatile uint32_t *)(addr))
@@ -537,6 +538,16 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       result = POK_ERRNO_EINVAL;
     else {
       pok_lab_receive((uint16_t *)addr);
+      result = POK_ERRNO_OK;
+    }
+    break;
+  case LAB_LINK:
+    if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_DESTINATION)
+      break;
+    if (frame->r12 != 1 || addr > 1)
+      result = POK_ERRNO_EINVAL;
+    else {
+      pok_lab_link(addr);
       result = POK_ERRNO_OK;
     }
     break;

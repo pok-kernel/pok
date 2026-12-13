@@ -34,17 +34,17 @@ ignored until the next marker. UART errors abandon the current frame
 without undoing earlier updates. A full input queue discards the queued
 data and makes the parser wait for a fresh marker.
 
-After three seconds with no USART traffic, the matrix switches at a scan
-boundary to a moving RGB wave. It leaves the receive framebuffer intact.
-After an activity message reaches the display partition, the next full scan
-switches back to that buffer; send a marker
+The serial partition publishes activity on an ARINC 653 sampling port.
+If the latest sample is absent or older than three seconds, the display
+partition requests the moving RGB wave. It leaves the receive framebuffer
+intact. A fresh sample switches back at the next scan boundary. Send a marker
 to begin a fresh frame. The animation also appears when no host sends
 anything after boot.
 
 ## Deployment
 
 - The unprivileged serial partition parses the wire stream and sends ordered
-  batches of up to 32 ordered 4-byte updates (or activity notifications) through an ARINC 653 FIFO
+  batches of up to 32 ordered 4-byte updates through an ARINC 653 FIFO
   queuing port. The display partition receives them and publishes validated
   updates to the framebuffer. Neither partition can call the other's board
   service.
@@ -56,8 +56,9 @@ anything after boot.
   meantime, the parser waits for a new frame marker.
 - USART1 and TIM2 remain privileged. TIM2 scans every 2 ms (nominally
   62.5 complete scans/s) independently of both partition windows.
-- Spar does not generate the USART or TIM2 handlers, the shield driver,
-  or the parser. The 2 ms row refresh is independent of the AADL schedule.
+- `POK::STM32_TIM2_Period => 2 ms` generates the TIM2 auto-reload period.
+  Spar generates configuration, not the interrupt handlers, driver or parser.
+  The row refresh does not depend on either partition window.
 
 ## Clock and playback diagnostics
 

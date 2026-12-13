@@ -14,6 +14,7 @@
 
 #include "../protocol.h"
 #include <arinc653/queueing.h>
+#include <arinc653/sampling.h>
 #include <core/syscall.h>
 
 static volatile uint32_t source_stats[4];
@@ -34,6 +35,11 @@ int main(void) {
                       LAB_FIFO_DEPTH, SOURCE, FIFO, &port, &rc);
   if (rc != NO_ERROR && rc != NO_ACTION)
     failed(1, rc);
+  SAMPLING_PORT_ID_TYPE link;
+  SAMPLING_PORT_NAME_TYPE link_name = "link_out";
+  CREATE_SAMPLING_PORT(link_name, 1, SOURCE, LAB_LINK_REFRESH_NS, &link, &rc);
+  if (rc != NO_ERROR && rc != NO_ACTION)
+    failed(4, rc);
   for (;;) {
     uint32_t updates[LAB_BATCH_UPDATES];
     unsigned count = 0;
@@ -52,6 +58,11 @@ int main(void) {
       asm volatile("wfi" ::: "memory");
       continue;
     }
+    uint8_t active = 1;
+    WRITE_SAMPLING_MESSAGE(link, (MESSAGE_ADDR_TYPE)&active, sizeof(active),
+                           &rc);
+    if (rc != NO_ERROR)
+      failed(5, rc);
     /* Keep this batch until accepted. If the RX ring overflows meanwhile,
      * LAB_RX_ERROR puts the parser back into marker search. */
     do {

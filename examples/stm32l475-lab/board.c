@@ -16,7 +16,6 @@
 #include <stdint.h>
 
 #define REG(addr) (*(volatile uint32_t *)(addr))
-#define LAB_IDLE_ROWS (1u + 2999999u / POK_CONFIG_STM32_TIM2_PERIOD_US)
 #define FLASH_ACR 0x40022000u
 #define RCC 0x40021000u
 #define GPIOA 0x48000000u
@@ -46,12 +45,12 @@ static const struct pin reset = {GPIOC, 3}, latch = {GPIOC, 4},
                         serial_data = {GPIOA, 4};
 static uint8_t image[LAB_IMAGE_BYTES];
 static uint16_t rx[RX_MASK + 1];
-static volatile unsigned head, tail, overflow, idle_rows;
+static volatile unsigned head, tail, overflow, link_active;
 static volatile struct {
   unsigned received, ore, other, full, discarded, peak, updates, digest;
   unsigned wire_digest, drained, drain_digest;
 } uart_stats;
-static unsigned reset_rows = 50;
+static unsigned reset_rows = 1u + 99999u / POK_CONFIG_STM32_TIM2_PERIOD_US;
 static unsigned row, phase, saver;
 
 static inline void pin_write(struct pin pin, unsigned high) {
@@ -118,8 +117,9 @@ void pok_lab_usart1_irq(void) {
   }
 }
 
+void pok_lab_link(unsigned active) { link_active = active; }
+
 void pok_lab_display(uint32_t update) {
-  idle_rows = LAB_IDLE_ROWS;
   if (update) {
     ++uart_stats.updates;
     uart_stats.digest = (uart_stats.digest ^ update) * 16777619u;
@@ -154,9 +154,7 @@ void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]) {
 void pok_lab_tim2_irq(void) {
   REG(TIM2 + 0x10) = 0;
 
-  const unsigned idle = idle_rows == 0;
-  if (!idle)
-    --idle_rows;
+  const unsigned idle = !link_active;
 
   if (reset_rows) {
     if (--reset_rows == 0) {
@@ -236,7 +234,6 @@ void pok_lab_init(void) {
   REG(0xe000ed20) = 0x10000000u; /* SysTick */
   NVIC_IPR[TIM2_IRQ] = 0x10;
   NVIC_IPR[USART1_IRQ] = 0;
-  idle_rows = LAB_IDLE_ROWS;
   REG(NVIC_ISER) = BIT(TIM2_IRQ);
   REG(NVIC_ISER + 4) = BIT(USART1_IRQ - 32);
   REG(USART1) = BIT(5) | BIT(2) | BIT(0); /* RXNEIE, RE, UE */

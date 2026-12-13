@@ -28,9 +28,12 @@ enum {
   LAB_NO_UPDATE = 0,
   LAB_RECEIVE = 708,
   LAB_DISPLAY = 709,
+  LAB_LINK = 712,
   LAB_FIFO_DEPTH = 32,
   LAB_BATCH_UPDATES = 32,
 };
+
+#define LAB_LINK_REFRESH_NS 3000000000ll
 
 /* The wire image is row-major RGB. An update packs a one-based component
  * index above the byte, reserving zero for "no update". */

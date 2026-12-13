@@ -19,4 +19,6 @@ property set POK is
     Needed_Memory_Size : AADL_Project::Size applies to (process);
     Additional_Features : list of enumeration
         (console, libc_stdio, libc_stdlib, timer, shutdown) applies to (process);
+    FIFO_Message_Size : AADL_Project::Size applies to (connection);
+    FIFO_Depth : aadlinteger applies to (connection);
 end POK;

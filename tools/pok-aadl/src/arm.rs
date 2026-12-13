@@ -1,7 +1,10 @@
 // Copyright (c) 2026 POK team
-// Lower the single-thread, portless STM32 deployment to the Meson manifest.
+// Lower the single-thread STM32 deployment to the Meson manifest.
 use crate::{ident, native::schedule_values};
-use spar_hir::{ComponentCategory, InstanceNode, TypedPropertyValue as Value};
+use spar_hir::{
+    ComponentCategory, ConnectionKind, Direction, FeatureKind, InstanceNode,
+    TypedPropertyValue as Value,
+};
 use std::{fmt::Write, fs, path::Path};
 
 pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path) {
@@ -17,12 +20,48 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     let (slots, sizes, allocation, major) = schedule_values(root, cpu, parts);
     assert!(!slots.is_empty() && slots.iter().all(|n| *n > 0 && n % 1_000_000 == 0));
     let mut yaml = String::from("target:\n  arch: arm\n  bsp: b-l475e-iot01a\npartitions:\n");
+    let endpoints = match root.connections.as_slice() {
+        [] => None,
+        [link] => {
+            assert_eq!(link.kind, ConnectionKind::Port);
+            assert!(!link.is_bidirectional && parts.len() == 2);
+            let endpoint = |path: &str, direction| {
+                let (owner, feature) = path.split_once('.').expect("process.port");
+                let p = parts.iter().find(|p| p.name == owner).expect("port owner");
+                let [f] = p.features.as_slice() else {
+                    panic!("expected one endpoint");
+                };
+                assert_eq!(f.name, feature);
+                assert_eq!(f.kind, FeatureKind::EventDataPort);
+                assert_eq!(f.direction, Some(direction));
+                (ident(owner).to_owned(), ident(feature).to_owned())
+            };
+            let source = endpoint(link.source.as_deref().unwrap(), Direction::Out);
+            let dest = endpoint(link.destination.as_deref().unwrap(), Direction::In);
+            assert_ne!(source.0, dest.0);
+            let integer = |key: &str, units: Option<&str>| {
+                let Value::Integer { value, unit } = &link.typed_properties[key] else {
+                    panic!("invalid {key}");
+                };
+                assert_eq!(unit.as_deref(), units);
+                *value
+            };
+            let size = integer("POK::FIFO_Message_Size", Some("Byte"));
+            let depth = integer("POK::FIFO_Depth", None);
+            assert!(
+                (1..=256).contains(&size) && (1..=128).contains(&depth) && size * depth <= 4096
+            );
+            Some((source, dest, size, depth))
+        }
+        _ => panic!("STM32 supports at most one FIFO connection"),
+    };
     for (p, size) in parts.iter().zip(sizes) {
         let [thread] = p.children.as_slice() else {
             panic!("STM32 partitions require one thread");
         };
         assert_eq!(thread.category, ComponentCategory::Thread);
-        assert!(p.features.is_empty() && thread.features.is_empty());
+        assert_eq!(p.features.len(), usize::from(endpoints.is_some()));
+        assert!(thread.features.is_empty());
         assert_eq!(size, 32768);
         let Value::List { items } = &p.typed_properties["POK::Additional_Features"] else {
             panic!("expected POK features");
@@ -42,6 +81,9 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
             if !features.contains(&name) {
                 features.push(name);
             }
+        }
+        if endpoints.is_some() {
+            features.push("arm_fifo");
         }
         let source = &p
             .typed_properties
@@ -71,6 +113,9 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
             parts[partition].name
         )
         .unwrap();
+    }
+    if let Some(((src, tx), (dst, rx), size, depth)) = endpoints {
+        writeln!(yaml, "arm_fifo:\n  source: {src}\n  destination: {dst}\n  source_name: {tx}\n  destination_name: {rx}\n  size: {size}\n  depth: {depth}").unwrap();
     }
     fs::create_dir(out).unwrap();
     fs::write(out.join("config.yaml"), yaml).unwrap();

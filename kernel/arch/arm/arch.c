@@ -268,6 +268,110 @@ uint32_t pok_arm_prepare_return(uint32_t sp) {
   return sp;
 }
 
+#ifdef POK_CONFIG_ARM_FIFO_DEPTH
+#include "../../../libpok/include/arinc653/arm-fifo.h"
+
+static struct {
+  uint8_t bytes[POK_CONFIG_ARM_FIFO_SIZE];
+  uint16_t length;
+} fifo[POK_CONFIG_ARM_FIFO_DEPTH];
+static unsigned fifo_head, fifo_count;
+static bool_t fifo_open[2];
+
+static bool_t fifo_writable(uint32_t base, uint32_t addr, uint32_t size) {
+  return contains(base + REGION_SIZE, REGION_SIZE, addr, size);
+}
+
+static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
+                          uint32_t addr) {
+  struct arm_fifo_request req;
+  const bool_t source = owner == POK_CONFIG_ARM_FIFO_SOURCE;
+  const unsigned end = source ? 0 : 1;
+  const char *name = source ? POK_CONFIG_ARM_FIFO_SOURCE_NAME
+                            : POK_CONFIG_ARM_FIFO_DESTINATION_NAME;
+  if (owner != POK_CONFIG_ARM_FIFO_SOURCE &&
+      owner != POK_CONFIG_ARM_FIFO_DESTINATION)
+    return FIFO_INVALID_CONFIG;
+  if (!contains(base, SLOT_SIZE, addr, sizeof(req)))
+    return FIFO_INVALID_PARAM;
+  memcpy(&req, (void *)addr, sizeof(req));
+  if (op == FIFO_CREATE || op == FIFO_ID) {
+    for (unsigned i = 0;; ++i) {
+      if (!contains(base, SLOT_SIZE, req.address, i + 1))
+        return FIFO_INVALID_PARAM;
+      if (((const char *)req.address)[i] != name[i])
+        return FIFO_INVALID_CONFIG;
+      if (!name[i])
+        break;
+    }
+    if ((req.id & 3) || !fifo_writable(base, req.id, 4))
+      return FIFO_INVALID_PARAM;
+    if (op == FIFO_CREATE && (req.length != POK_CONFIG_ARM_FIFO_SIZE ||
+                              req.depth != POK_CONFIG_ARM_FIFO_DEPTH ||
+                              req.direction != end || req.discipline != 0))
+      return FIFO_INVALID_CONFIG;
+    if (op == FIFO_ID && !fifo_open[end])
+      return FIFO_INVALID_MODE;
+    *(uint32_t *)req.id = end + 1;
+    if (op == FIFO_CREATE && fifo_open[end])
+      return FIFO_NO_ACTION;
+    fifo_open[end] = TRUE;
+    return FIFO_OK;
+  }
+  if (req.id != end + 1)
+    return FIFO_INVALID_PARAM;
+  if (!fifo_open[end])
+    return FIFO_INVALID_MODE;
+  switch (op) {
+  case FIFO_SEND: {
+    if (!source)
+      return FIFO_INVALID_MODE;
+    if (!req.length || req.length > POK_CONFIG_ARM_FIFO_SIZE ||
+        !contains(base, SLOT_SIZE, req.address, req.length))
+      return FIFO_INVALID_PARAM;
+    if (fifo_count == POK_CONFIG_ARM_FIFO_DEPTH)
+      return FIFO_NOT_AVAILABLE;
+    unsigned tail = (fifo_head + fifo_count) % POK_CONFIG_ARM_FIFO_DEPTH;
+    memcpy(fifo[tail].bytes, (void *)req.address, req.length);
+    fifo[tail].length = req.length;
+    ++fifo_count;
+    return FIFO_OK;
+  }
+  case FIFO_RECV:
+    if (source)
+      return FIFO_INVALID_MODE;
+    if ((req.length & 3) || !fifo_writable(base, req.length, 4) ||
+        !fifo_writable(base, req.address, POK_CONFIG_ARM_FIFO_SIZE))
+      return FIFO_INVALID_PARAM;
+    if (!fifo_count)
+      return FIFO_NOT_AVAILABLE;
+    if (req.length >= req.address &&
+        req.length - req.address < POK_CONFIG_ARM_FIFO_SIZE)
+      return FIFO_INVALID_PARAM;
+    memcpy((void *)req.address, fifo[fifo_head].bytes, fifo[fifo_head].length);
+    *(uint32_t *)req.length = fifo[fifo_head].length;
+    fifo_head = (fifo_head + 1) % POK_CONFIG_ARM_FIFO_DEPTH;
+    --fifo_count;
+    return FIFO_OK;
+  case FIFO_STATUS: {
+    struct arm_fifo_status status = {fifo_count, POK_CONFIG_ARM_FIFO_DEPTH,
+                                     POK_CONFIG_ARM_FIFO_SIZE, end, 0};
+    if (!fifo_writable(base, req.address, sizeof(status)))
+      return FIFO_INVALID_PARAM;
+    memcpy((void *)req.address, &status, sizeof(status));
+    return FIFO_OK;
+  }
+  case FIFO_CLEAR:
+    if (source)
+      return FIFO_INVALID_MODE;
+    fifo_head = fifo_count = 0;
+    return FIFO_OK;
+  default:
+    return FIFO_INVALID_PARAM;
+  }
+}
+#endif
+
 uint32_t pok_arm_syscall(uint32_t sp) {
   struct exception_frame *frame = (struct exception_frame *)sp;
   const pok_partition_t *part = running_partition();
@@ -280,6 +384,13 @@ uint32_t pok_arm_syscall(uint32_t sp) {
    * callers. Every service here enforces the active partition's permissions,
    * MPU read/write bounds and the ABI before touching partition memory. */
   switch (frame->r0) {
+#ifdef POK_CONFIG_ARM_FIFO_DEPTH
+  case ARM_FIFO_SVC:
+    frame->r0 = frame->r12 == 2 ? fifo_call(base, POK_CURRENT_THREAD.partition,
+                                            addr, frame->r2)
+                                : FIFO_INVALID_PARAM;
+    return sp;
+#endif
   case POK_SYSCALL_CONSWRITE:
     if (frame->r12 != 2 || frame->r2 > 128 ||
         !contains(base, SLOT_SIZE, addr, frame->r2))

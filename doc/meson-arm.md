@@ -113,10 +113,25 @@ The QEMU test requires A to run, B to start at the model's 12 ms boundary
 (rather than the handwritten example's 10 ms), and A to resume and shut down.
 CI runs this test in the ARM job.
 
-This backend covers a single CPU and up to two portless 32 KiB partitions,
+This backend covers a single CPU and up to two 32 KiB partitions,
 with one entry thread per partition. The AADL model supplies the bindings,
 memory sizes, schedule, feature flags, and C source names. It does not
-generate application code or implement general AADL thread dispatch or IPC.
+generate application code or implement general AADL thread dispatch.
+
+Two partitions may declare one unidirectional event data port connection
+with `POK::FIFO_Message_Size` and `POK::FIFO_Depth`. The resulting APEX
+queuing ports use FIFO discipline and support only zero-timeout send and
+receive. Create and use a port by its local AADL feature name. A receive
+buffer must hold the configured maximum message size. The queue lives in
+privileged memory, survives partition restarts, and is cleared by module
+reset or by the destination using `CLEAR_QUEUING_PORT`. This does not add
+APEX process management, partition modes, or blocking waits.
+
+Run the standalone AADL-to-QEMU FIFO regression with:
+
+```sh
+build-aux/spar/test-stm32l475-fifo tools/pok-aadl/target/debug/pok-aadl /tmp/pok-arm-fifo
+```
 
 ## Optional RTT console on hardware
 

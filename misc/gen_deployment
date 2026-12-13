@@ -279,6 +279,24 @@ def gen_kernel_deployment_h(fd, config):
         configs["PARTITIONS_SCHEDULER"] = c_list(["POK_SCHED_{}".format(v) for v in schedulers], is_symbol=True)
         includes.add("core/schedvalues.h")
 
+    queue = config.get("arm_fifo")
+    if queue is not None:
+        source, destination = queue["source"], queue["destination"]
+        size, depth = queue["size"], queue["depth"]
+        if (option_value(config, "target.arch") != "arm" or source == destination
+                or source not in partitions or destination not in partitions
+                or not 1 <= size <= 256 or not 1 <= depth <= 128
+                or size * depth > 4096):
+            raise ValueError("invalid Cortex-M4 FIFO configuration")
+        for role, name in (("SOURCE", source), ("DESTINATION", destination)):
+            endpoint = queue[role.lower() + "_name"]
+            if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,28}", endpoint):
+                raise ValueError("invalid Cortex-M4 FIFO endpoint name")
+            configs["ARM_FIFO_" + role] = partitions.index(name)
+            configs["ARM_FIFO_" + role + "_NAME"] = '"' + endpoint + '"'
+        configs["ARM_FIFO_SIZE"] = size
+        configs["ARM_FIFO_DEPTH"] = depth
+
     if includes:
         add(fd, ["#include <{}>".format(v) for v in sorted(includes)])
         add(fd)
@@ -311,6 +329,8 @@ def gen_partition_deployment_h(fd, config):
                         ("libc", "LIBC_STDLIB"), ("shutdown", "SHUTDOWN")]:
         if has_feature(config, opt):
             needs.add(need)
+    if has_feature(config, "arm_fifo"):
+        needs.add("ARINC653_QUEUEING")
     if has_feature(config, "arinc653_error"):
         needs.add("ARINC653_ERROR")
     if has_feature(config, "ports_queueing"):

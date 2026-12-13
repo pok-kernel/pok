@@ -12,7 +12,7 @@ option('ramses_output', type: 'string',
   description: 'Optional directory produced by build-aux/ramses/generate')
 
 option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 'mutexes-timed', 'semaphores',
-    'middleware-blackboard', 'middleware-buffer', 'middleware-queueing', 'middleware-queueing-timed', 'middleware-sampling', 'stm32l475-hello', 'stm32l475-schedule', 'stm32l475-lab'],
+    'middleware-blackboard', 'middleware-buffer', 'middleware-queueing', 'middleware-queueing-timed', 'middleware-sampling', 'stm32l475-hello', 'stm32l475-schedule', 'stm32l475-lab', 'stm32l475-lab-ada'],
   description: 'Standalone example images to build')
 
 option('ocarina_output', type: 'string',
@@ -22,7 +22,7 @@ option('ocarina_example', type: 'combo', choices: ['case-study-sigada09', 'netwo
   description: 'Example corresponding to ocarina_output')
 option('spar_output', type: 'string',
   description: 'Optional directory produced by the Spar backend')
-option('spar_example', type: 'combo', choices: ['stm32l475-schedule', 'stm32l475-lab', 'data-arrays', 'arinc653-queueing', 'arinc653-sampling', 'ramses-queueing', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'partitions-threads', 'exceptions-handled'],
+option('spar_example', type: 'combo', choices: ['stm32l475-schedule', 'stm32l475-lab', 'stm32l475-lab-ada', 'data-arrays', 'arinc653-queueing', 'arinc653-sampling', 'ramses-queueing', 'arinc653-buffer', 'arinc653-blackboard', 'arinc653-events', 'partitions-threads', 'exceptions-handled'],
   description: 'Example corresponding to spar_output')
 
 option('cheddar_trace', type: 'boolean', value: false,

@@ -23,18 +23,24 @@
 
 unsigned long long __udivdi3(unsigned long long num, unsigned long long den);
 
+#ifndef POK_ARCH_ARM
 void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
-  *return_code = pok_thread_sleep((pok_time_t)delay_time / 1000);
+  *return_code =
+      (RETURN_CODE_TYPE)pok_thread_sleep((pok_time_t)delay_time / 1000);
 }
 
 void PERIODIC_WAIT(RETURN_CODE_TYPE *return_code) {
   pok_ret_t core_ret;
   core_ret = pok_thread_period();
-  *return_code = core_ret;
+  *return_code = (RETURN_CODE_TYPE)core_ret;
 }
 
+#endif
+
 void GET_TIME(SYSTEM_TIME_TYPE *system_time, RETURN_CODE_TYPE *return_code) {
-  *return_code = pok_time_get((pok_time_t *)system_time);
+  *return_code = pok_time_get((pok_time_t *)system_time) == POK_ERRNO_OK
+                     ? NO_ERROR
+                     : INVALID_PARAM;
 }
 
 #ifndef POK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE

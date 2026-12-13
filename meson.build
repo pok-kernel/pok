@@ -473,9 +473,11 @@ endif
 spar_output = get_option('spar_output')
 spar_example = get_option('spar_example')
 arm_lab = 'stm32l475-lab'
-arm_aadl = spar_output != '' and spar_example in ['stm32l475-schedule', arm_lab]
-if spar_output != '' and spar_example == arm_lab and not get_option('pok_examples').contains(arm_lab)
-  error('Select the lab with -Dpok_examples=stm32l475-lab')
+arm_ada_lab = 'stm32l475-lab-ada'
+arm_labs = [arm_lab, arm_ada_lab]
+arm_aadl = spar_output != '' and spar_example in (['stm32l475-schedule'] + arm_labs)
+if spar_output != '' and arm_labs.contains(spar_example) and not get_option('pok_examples').contains(spar_example)
+  error('Select the lab with -Dpok_examples=' + spar_example)
 endif
 if arm_aadl and not arm
   error('The STM32 AADL example requires the B-L475E-IOT01A cross file')
@@ -522,14 +524,14 @@ local_middleware_tests = {
 }
 example_directories = {}
 foreach example : get_option('pok_examples')
-  if arm != (arm_examples.contains(example) or example == arm_lab)
+  if arm != (arm_examples.contains(example) or arm_labs.contains(example))
     error('Example does not support this target: ' + example)
   endif
-  if example == arm_lab and not arm_rtt
+  if arm_labs.contains(example) and not arm_rtt
     error('The STM32L475 lab requires -Dstm32l475_console=rtt')
   endif
-  if example == arm_lab and (spar_output == '' or spar_example != arm_lab)
-    error('The STM32L475 lab requires Spar output from its AADL model; see examples/stm32l475-lab/README.md')
+  if arm_labs.contains(example) and (spar_output == '' or spar_example != example)
+    error('The STM32L475 lab requires Spar output from its AADL model; see examples/' + example + '/README.md')
   endif
   example_directories += {'example-' + example: 'examples' / example}
 endforeach
@@ -621,7 +623,8 @@ foreach scenario : scenarios + example_directories.keys()
   elif scenario == ocarina_scenario
     subdir('build-aux/ocarina')
   else
-    generated_arm = scenario in ['stm32l475-aadl-schedule', 'example-' + arm_lab]
+    is_arm_lab = scenario in ['example-' + arm_lab, 'example-' + arm_ada_lab]
+    generated_arm = scenario == 'stm32l475-aadl-schedule' or is_arm_lab
     config = files((generated_arm ? spar_output : directory) / 'config.yaml')
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
@@ -648,7 +651,12 @@ foreach scenario : scenarios + example_directories.keys()
       sources = []
       partition_objects = []
       foreach i : range(1, fields.length())
-        input = files(directory / name / fields[i])
+        payload_dir = directory
+        # The Ada milestone still shares the C serial and display partitions.
+        if scenario == 'example-' + arm_ada_lab and name in ['pr1', 'pr2']
+          payload_dir = 'examples' / arm_lab
+        endif
+        input = files(payload_dir / name / fields[i])
         if fields[i].endswith('.adb')
           if not arm
             error('Ada manifest sources are currently supported only on STM32')
@@ -724,9 +732,10 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
-    if scenario == 'example-' + arm_lab
-      extra_kernel = files(directory / 'board.c')
-      kernel_args += ['-DPOK_ARM_LAB', '-I' + meson.project_source_root() / directory]
+    if is_arm_lab
+      board_dir = 'examples' / arm_lab
+      extra_kernel = files(board_dir / 'board.c')
+      kernel_args += ['-DPOK_ARM_LAB', '-I' + meson.project_source_root() / board_dir]
       asm_args += ['-DPOK_ARM_LAB']
     endif
     if is_standalone_test

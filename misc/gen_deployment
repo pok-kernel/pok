@@ -362,6 +362,8 @@ def gen_partition_deployment_h(fd, config):
                         ("libc", "LIBC_STDLIB"), ("shutdown", "SHUTDOWN")]:
         if has_feature(config, opt):
             needs.add(need)
+    if has_feature(config, "arinc653_time"):
+        needs.add("ARINC653_TIME")
     if has_feature(config, "arm_sampling"):
         needs.add("ARINC653_SAMPLING")
     if has_feature(config, "arm_fifo"):

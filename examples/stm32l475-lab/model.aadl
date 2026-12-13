@@ -31,6 +31,7 @@ subcomponents
     serial : virtual processor partition.slot;
     display : virtual processor partition.slot;
 properties
+    POK::STM32_TIM2_Period => 2 ms;
     POK::Major_Frame => 10 ms;
     POK::Slots => (5 ms, 5 ms);
     POK::Slots_Allocation => (reference (serial), reference (display));

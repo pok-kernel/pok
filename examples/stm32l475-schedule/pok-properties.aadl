@@ -20,5 +20,6 @@ property set POK is
     Additional_Features : list of enumeration
         (console, libc_stdio, libc_stdlib, timer, shutdown) applies to (process);
     FIFO_Message_Size : AADL_Project::Size applies to (connection);
+    STM32_TIM2_Period : AADL_Project::Time applies to (processor);
     FIFO_Depth : aadlinteger applies to (connection);
 end POK;

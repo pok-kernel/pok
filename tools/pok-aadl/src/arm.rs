@@ -7,6 +7,19 @@ use spar_hir::{
 };
 use std::{fmt::Write, fs, path::Path};
 
+fn time_us(value: &Value) -> i64 {
+    let Value::Integer { value, unit } = value else {
+        panic!("expected integer duration")
+    };
+    let scale = match unit.as_deref() {
+        Some("us") => 1,
+        Some("ms") => 1000,
+        Some("sec") => 1_000_000,
+        _ => panic!("expected us, ms or sec"),
+    };
+    value.checked_mul(scale).expect("duration overflow")
+}
+
 pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path) {
     let cpus: Vec<_> = root
         .children
@@ -116,6 +129,11 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     }
     if let Some(((src, tx), (dst, rx), size, depth)) = endpoints {
         writeln!(yaml, "arm_fifo:\n  source: {src}\n  destination: {dst}\n  source_name: {tx}\n  destination_name: {rx}\n  size: {size}\n  depth: {depth}").unwrap();
+    }
+    if let Some(period) = cpu.typed_properties.get("POK::STM32_TIM2_Period") {
+        let us = time_us(period);
+        assert!((1..=i64::from(u32::MAX)).contains(&us));
+        writeln!(yaml, "stm32_tim2_period_us: {us}").unwrap();
     }
     fs::create_dir(out).unwrap();
     fs::write(out.join("config.yaml"), yaml).unwrap();

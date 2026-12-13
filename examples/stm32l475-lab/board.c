@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #define REG(addr) (*(volatile uint32_t *)(addr))
+#define LAB_IDLE_ROWS (1u + 2999999u / POK_CONFIG_STM32_TIM2_PERIOD_US)
 #define FLASH_ACR 0x40022000u
 #define RCC 0x40021000u
 #define GPIOA 0x48000000u
@@ -224,8 +225,8 @@ void pok_lab_init(void) {
   REG(USART1 + 0x0c) = (LAB_CORE_HZ + 19200) / 38400;
 
   REG(TIM2 + 0x28) = LAB_CORE_HZ / 1000000 - 1; /* 1 MHz */
-  REG(TIM2 + 0x2c) = 1999;                      /* 2 ms update */
-  REG(TIM2 + 0x14) = 1;                         /* load the prescaler */
+  REG(TIM2 + 0x2c) = POK_CONFIG_STM32_TIM2_PERIOD_US - 1;
+  REG(TIM2 + 0x14) = 1; /* load the prescaler */
   REG(TIM2 + 0x10) = 0;
   REG(TIM2 + 0x0c) = 1; /* update IRQ */
 

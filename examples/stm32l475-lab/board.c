@@ -234,9 +234,10 @@ void pok_lab_init(void) {
   REG(TIM2 + 0x10) = 0;
   REG(TIM2 + 0x0c) = 1; /* update IRQ */
 
-  /* UART can preempt all three. TIM2 must not be preempted by either
-   * scheduler exception, whose entry assumes a thread-mode exception. */
-  REG(0xe000ed1c) = 0x10000000u; /* SVC */
+  /* Keep the synchronous call at the same priority as USART1 so the
+   * serial IRQ cannot interrupt its exception entry or return. A thread
+   * can issue SVC only while neither SysTick nor TIM2 is active. */
+  REG(0xe000ed1c) = 0;           /* SVC */
   REG(0xe000ed20) = 0x10000000u; /* SysTick */
   NVIC_IPR[TIM2_IRQ] = 0x10;
   NVIC_IPR[USART1_IRQ] = 0;

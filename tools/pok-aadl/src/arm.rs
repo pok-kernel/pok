@@ -34,7 +34,7 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     assert!(!slots.is_empty() && slots.iter().all(|n| *n > 0 && n % 1_000_000 == 0));
     let mut yaml = String::from("target:\n  arch: arm\n  bsp: b-l475e-iot01a\npartitions:\n");
     let mut fifo = None;
-    let mut sampling = None;
+    let mut sampling = Vec::new();
     let mut connected = std::collections::BTreeSet::new();
     for link in &root.connections {
         assert_eq!(link.kind, ConnectionKind::Port);
@@ -75,11 +75,8 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
                 let size = integer("POK::Sampling_Message_Size", Some("Byte"));
                 let refresh = time_us(&link.typed_properties["POK::Sampling_Refresh_Period"]);
                 assert!((1..=256).contains(&size) && (1..=i64::from(u32::MAX)).contains(&refresh));
-                assert!(
-                    sampling
-                        .replace((src, tx, dst, rx, size, refresh))
-                        .is_none()
-                );
+                sampling.push((src, tx, dst, rx, size, refresh));
+                assert!(sampling.len() <= 2, "at most two STM32 sampling channels");
             }
             _ => panic!("unsupported STM32 port kind"),
         }
@@ -118,7 +115,7 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
         if fifo.is_some() {
             features.push("arm_fifo");
         }
-        if sampling.is_some() {
+        if !sampling.is_empty() {
             features.push("arm_sampling");
         }
         let source = &p
@@ -153,8 +150,11 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     if let Some((src, tx, dst, rx, size, depth)) = fifo {
         writeln!(yaml, "arm_fifo:\n  source: {src}\n  destination: {dst}\n  source_name: {tx}\n  destination_name: {rx}\n  size: {size}\n  depth: {depth}").unwrap();
     }
-    if let Some((src, tx, dst, rx, size, refresh)) = sampling {
-        writeln!(yaml, "arm_sampling:\n  source: {src}\n  destination: {dst}\n  source_name: {tx}\n  destination_name: {rx}\n  size: {size}\n  refresh_us: {refresh}").unwrap();
+    if !sampling.is_empty() {
+        writeln!(yaml, "arm_sampling:").unwrap();
+    }
+    for (src, tx, dst, rx, size, refresh) in sampling {
+        writeln!(yaml, "  - source: {src}\n    destination: {dst}\n    source_name: {tx}\n    destination_name: {rx}\n    size: {size}\n    refresh_us: {refresh}").unwrap();
     }
     if let Some(period) = cpu.typed_properties.get("POK::STM32_TIM2_Period") {
         let us = time_us(period);

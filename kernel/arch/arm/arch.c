@@ -26,7 +26,7 @@
 void pok_lab_init(void);
 void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]);
 void pok_lab_display(uint32_t update);
-void pok_lab_link(unsigned active);
+void pok_lab_link(unsigned active, unsigned phase);
 #endif
 
 #define REG32(addr) (*(volatile uint32_t *)(addr))
@@ -564,10 +564,10 @@ uint32_t pok_arm_syscall(uint32_t sp) {
   case LAB_LINK:
     if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_DESTINATION)
       break;
-    if (frame->r12 != 1 || addr > 1)
+    if (frame->r12 != 2 || addr > 1 || frame->r2 > LAB_WAVE_PHASE_MASK)
       result = POK_ERRNO_EINVAL;
     else {
-      pok_lab_link(addr);
+      pok_lab_link(addr, frame->r2);
       result = POK_ERRNO_OK;
     }
     break;

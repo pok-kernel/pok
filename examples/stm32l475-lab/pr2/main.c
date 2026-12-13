@@ -40,6 +40,13 @@ int main(void) {
                        &rc);
   if (rc != NO_ERROR && rc != NO_ACTION)
     failed(4, rc);
+  SAMPLING_PORT_ID_TYPE wave;
+  SAMPLING_PORT_NAME_TYPE wave_name = "wave_in";
+  CREATE_SAMPLING_PORT(wave_name, 1, DESTINATION, LAB_WAVE_REFRESH_NS, &wave,
+                       &rc);
+  if (rc != NO_ERROR && rc != NO_ACTION)
+    failed(7, rc);
+  unsigned phase = 0, last_phase = 0;
   unsigned last_active = 2; /* Publish even after a partition restart. */
   for (;;) {
     uint32_t updates[LAB_BATCH_UPDATES];
@@ -55,11 +62,25 @@ int main(void) {
       failed(5, link_rc);
     unsigned active = link_rc == NO_ERROR && validity == VALID &&
                       link_size == 1 && status == 1;
-    if (active != last_active) {
-      pok_ret_t res = pok_syscall1((pok_syscall_id_t)LAB_LINK, active);
+    if (!active && rc == NOT_AVAILABLE) {
+      uint8_t next_phase;
+      MESSAGE_SIZE_TYPE phase_size;
+      RETURN_CODE_TYPE wave_rc;
+      READ_SAMPLING_MESSAGE(wave, (MESSAGE_ADDR_TYPE)&next_phase, &phase_size,
+                            &validity, &wave_rc);
+      if (wave_rc != NO_ERROR && wave_rc != NO_ACTION)
+        failed(8, wave_rc);
+      /* Keep the last phase (initially zero) if the publisher stops. */
+      if (wave_rc == NO_ERROR && validity == VALID && phase_size == 1 &&
+          next_phase <= LAB_WAVE_PHASE_MASK)
+        phase = next_phase;
+    }
+    if (active != last_active || phase != last_phase) {
+      pok_ret_t res = pok_syscall2((pok_syscall_id_t)LAB_LINK, active, phase);
       if (res != POK_ERRNO_OK)
         failed(6, res);
       last_active = active;
+      last_phase = phase;
     }
     if (rc == NOT_AVAILABLE) {
       asm volatile("wfi" ::: "memory");

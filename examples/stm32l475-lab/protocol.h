@@ -34,6 +34,9 @@ enum {
 };
 
 #define LAB_LINK_REFRESH_NS 3000000000ll
+#define LAB_WAVE_REFRESH_NS 250000000ll
+#define LAB_WAVE_STEP_NS 64000000ull
+#define LAB_WAVE_PHASE_MASK 31u
 
 /* The wire image is row-major RGB. An update packs a one-based component
  * index above the byte, reserving zero for "no update". */
@@ -54,7 +57,7 @@ static inline unsigned char lab_saver_byte(unsigned phase, unsigned row,
   /* An animated RGB diagonal wave. A common phase is used for all 8 rows. */
   unsigned x = component / 3;
   unsigned color = component % 3;
-  unsigned wave = (phase + 2 * x + 2 * row + 10 * color) & 31u;
+  unsigned wave = (phase + 2 * x + 2 * row + 10 * color) & LAB_WAVE_PHASE_MASK;
   unsigned level = wave < 16 ? wave : 31 - wave;
   return (unsigned char)(level * level);
 }

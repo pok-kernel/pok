@@ -104,7 +104,7 @@ def check(qemu, elf, directory):
                              timeout=20)
                     assert number("link_active") == 0
                     phase = number("phase")
-                    wait_for(lambda: number("phase") > phase, "animation did not advance")
+                    wait_for(lambda: number("phase") != phase, "animation did not advance")
                     assert memory("image", 3) == bytes([7, 8, 9])
 
                     frame = bytes([10, 11, 12]) + bytes(range(3, 192))

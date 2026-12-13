@@ -90,6 +90,11 @@ __attribute__((noreturn)) void pok_arm_fault(void) {
     asm volatile("wfi");
 }
 
+#ifdef POK_ARM_LAB
+static volatile uint32_t lab_faults[2][8];
+void pok_arm_check_psp(uint32_t psp, uint32_t exc_return);
+#endif
+
 /* Recover only synchronous faults attributable to the running partition.
  * Stacking faults, imprecise bus faults and faults in handlers stay fatal.
  * In particular, do not inspect or restore the faulting PSP frame. */
@@ -118,6 +123,22 @@ uint32_t pok_arm_partition_fault(uint32_t exc_return, uint32_t exception) {
   else
     pok_arm_fault();
 
+#ifdef POK_ARM_LAB
+  uint32_t psp;
+  asm volatile("mrs %0, psp" : "=r"(psp));
+  pok_arm_check_psp(psp, exc_return);
+  const uint32_t *frame = (const uint32_t *)psp;
+  if (!lab_faults[pid][0]) {
+    lab_faults[pid][1] = status;
+    lab_faults[pid][2] = frame[6];
+    lab_faults[pid][3] = frame[5];
+    lab_faults[pid][4] = frame[7];
+    lab_faults[pid][5] = psp;
+    lab_faults[pid][6] = frame[4];
+    lab_faults[pid][7] = frame[0];
+  }
+  ++lab_faults[pid][0];
+#endif
   SCB_CFSR = status; /* Write one to clear. */
   pok_partitions[pid].mode = POK_PARTITION_MODE_RESTART;
   pok_threads[tid].state = POK_STATE_STOPPED;
@@ -175,6 +196,8 @@ void pok_arm_start_tick(void) {
   POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
 #ifdef POK_ARM_LAB
   pok_lab_init();
+  SYST_RVR = LAB_CORE_HZ / TICK_HZ - 1;
+  SYST_CVR = 0;
 #endif
   SYST_CSR = 7; /* core clock, IRQ, enable */
 }
@@ -405,7 +428,8 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_SOURCE)
       break;
     if (frame->r12 != 1 || (addr & 1u) ||
-        !contains(base + REGION_SIZE, REGION_SIZE, addr, LAB_BATCH_UPDATES * sizeof(uint16_t)))
+        !contains(base + REGION_SIZE, REGION_SIZE, addr,
+                  LAB_BATCH_UPDATES * sizeof(uint16_t)))
       result = POK_ERRNO_EINVAL;
     else {
       pok_lab_receive((uint16_t *)addr);

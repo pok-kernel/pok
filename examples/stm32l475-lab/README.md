@@ -59,6 +59,30 @@ anything after boot.
 - Spar does not generate the USART or TIM2 handlers, the shield driver,
   or the parser. The 2 ms row refresh is independent of the AADL schedule.
 
+## Clock and playback diagnostics
+
+The default remains the reset 4 MHz MSI clock. For hardware-only evaluation
+at 16 MHz, configure with `-Dstm32l475_lab_fast_clock=true`. The lab scales
+SysTick, the USART divisor, the TIM2 prescaler and the DM163 delays together.
+Leave this option off in QEMU builds without FLASH register emulation.
+
+The two board IRQs complete outstanding writes before exception return.
+During sustained playback the nonblocking APEX FIFO may report full; the
+source retries the pending batch in order. The UART has no flow control:
+if the independent receive ring fills, the accumulated input is dropped
+and parsing resumes at the next marker.
+
+For SWD diagnosis, halt only after the stream and queued work have drained.
+`uart_stats` records UART bytes, hardware overruns, other UART errors,
+ring rejections, queued bytes discarded, peak ring usage, applied update
+count and checksum, then wire checksum and drained-event count/checksum.
+The checksums start at zero and use `hash = (hash ^ value) * 16777619`
+modulo 2^32, with the packed update as the applied value. The partition
+ELFs expose `source_stats` and `destination_stats` (message-component
+count, checksum, failure site and error code). Kernel `lab_faults` tracks
+recoverable partition faults. Resume the target after reading; unhalted
+SWD snapshots may be partial when the CPU is sleeping.
+
 ## Verification
 
 With a QEMU build that implements TIM2 on the STM32L475, run:

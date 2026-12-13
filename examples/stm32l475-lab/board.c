@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #define REG(addr) (*(volatile uint32_t *)(addr))
+#define FLASH_ACR 0x40022000u
 #define RCC 0x40021000u
 #define GPIOA 0x48000000u
 #define GPIOB 0x48000400u
@@ -45,6 +46,10 @@ static const struct pin reset = {GPIOC, 3}, latch = {GPIOC, 4},
 static uint8_t image[LAB_IMAGE_BYTES];
 static uint16_t rx[RX_MASK + 1];
 static volatile unsigned head, tail, overflow, idle_rows;
+static volatile struct {
+  unsigned received, ore, other, full, discarded, peak, updates, digest;
+  unsigned wire_digest, drained, drain_digest;
+} uart_stats;
 static unsigned reset_rows = 50;
 static unsigned row, phase, saver;
 
@@ -61,7 +66,8 @@ static void output(struct pin pin, unsigned initial) {
 
 static inline void clock_bit(void) {
   pin_write(clock_pin, 1);
-  asm volatile("nop" ::: "memory"); /* 250 ns at the POK reset clock */
+  asm volatile(".rept %c0\n\tnop\n\t.endr" ::"i"(LAB_CORE_HZ / 4000000)
+               : "memory");
   pin_write(clock_pin, 0);
 }
 
@@ -69,8 +75,9 @@ static void blank_rows(void) {
   for (unsigned i = 0; i < 8; ++i)
     pin_write(rows[i], 0);
   /* Allow the row transistors to turn off before changing the PWM data.
-   * 16 cycles at 4 MHz gives at least 4 us after the last GPIO write. */
-  asm volatile(".rept 16\n\tnop\n\t.endr" ::: "memory");
+   * Wait at least 4 us after the last GPIO write. */
+  asm volatile(".rept %c0\n\tnop\n\t.endr" ::"i"(LAB_CORE_HZ / 250000)
+               : "memory");
 }
 
 static void send_byte(uint8_t byte) {
@@ -89,12 +96,22 @@ void pok_lab_usart1_irq(void) {
   if (!(status & (UART_ERROR | UART_RXNE)))
     return;
   const uint16_t byte = status & UART_RXNE ? REG(USART1 + 0x24) : 0;
+  if (status & UART_RXNE) {
+    ++uart_stats.received;
+    uart_stats.wire_digest = (uart_stats.wire_digest ^ byte) * 16777619u;
+  }
+  uart_stats.ore += !!(status & BIT(3));
+  uart_stats.other += !!(status & (UART_ERROR & ~BIT(3)));
   if (status & UART_ERROR)
     REG(USART1 + 0x20) = status & UART_ERROR;
   const unsigned next = (head + 1) & RX_MASK;
-  if (next == tail)
+  if (next == tail) {
+    ++uart_stats.full;
     overflow = 1;
-  else {
+  } else {
+    unsigned used = (next - tail) & RX_MASK;
+    if (used > uart_stats.peak)
+      uart_stats.peak = used;
     rx[head] = status & UART_ERROR ? LAB_RX_ERROR : byte;
     head = next;
   }
@@ -102,8 +119,11 @@ void pok_lab_usart1_irq(void) {
 
 void pok_lab_display(uint32_t update) {
   idle_rows = LAB_IDLE_ROWS;
-  if (update)
+  if (update) {
+    ++uart_stats.updates;
+    uart_stats.digest = (uart_stats.digest ^ update) * 16777619u;
     image[(update >> 8) - 1] = (uint8_t)update;
+  }
 }
 
 void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]) {
@@ -113,6 +133,7 @@ void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]) {
   unsigned count = 0;
   if (overflow) {
     overflow = 0;
+    uart_stats.discarded += (head - tail) & RX_MASK;
     tail = head;
     events[count++] = LAB_RX_ERROR;
   }
@@ -121,6 +142,10 @@ void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]) {
     tail = (tail + 1) & RX_MASK;
   }
   asm volatile("msr primask, %0" ::"r"(primask) : "memory");
+  for (unsigned i = 0; i < count; ++i) {
+    ++uart_stats.drained;
+    uart_stats.drain_digest = (uart_stats.drain_digest ^ events[i]) * 16777619u;
+  }
   if (count < LAB_BATCH_UPDATES)
     events[count] = LAB_RX_EMPTY;
 }
@@ -163,6 +188,19 @@ void pok_lab_tim2_irq(void) {
 }
 
 void pok_lab_init(void) {
+#ifdef POK_LAB_FAST_CLOCK
+  /* At reset SYSCLK is MSI, with undivided AHB/APB clocks. Set flash
+   * latency before raising MSI to range 8 (16 MHz); no PLL is needed. */
+  REG(FLASH_ACR) = (REG(FLASH_ACR) & ~7u) | 1u;
+  while ((REG(FLASH_ACR) & 7u) != 1u)
+    ;
+  while (!(REG(RCC) & BIT(1)))
+    ;
+  REG(RCC) = (REG(RCC) & ~(15u << 4)) | (8u << 4) | BIT(3);
+  while (!(REG(RCC) & BIT(1)))
+    ;
+
+#endif
   REG(RCC + 0x4c) |= 7u;      /* GPIO A, B and C */
   REG(RCC + 0x58) |= BIT(0);  /* TIM2 */
   REG(RCC + 0x60) |= BIT(14); /* USART1 */
@@ -183,11 +221,11 @@ void pok_lab_init(void) {
   REG(USART1) = 0;
   REG(USART1 + 4) = 0;
   REG(USART1 + 8) = BIT(0); /* EIE */
-  REG(USART1 + 0x0c) = 104; /* 4 MHz / 38400, rounded */
+  REG(USART1 + 0x0c) = (LAB_CORE_HZ + 19200) / 38400;
 
-  REG(TIM2 + 0x28) = 3;    /* 4 MHz / 4 = 1 MHz */
-  REG(TIM2 + 0x2c) = 1999; /* 2 ms update */
-  REG(TIM2 + 0x14) = 1;    /* load the prescaler */
+  REG(TIM2 + 0x28) = LAB_CORE_HZ / 1000000 - 1; /* 1 MHz */
+  REG(TIM2 + 0x2c) = 1999;                      /* 2 ms update */
+  REG(TIM2 + 0x14) = 1;                         /* load the prescaler */
   REG(TIM2 + 0x10) = 0;
   REG(TIM2 + 0x0c) = 1; /* update IRQ */
 

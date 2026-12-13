@@ -16,6 +16,15 @@
 #include <arinc653/queueing.h>
 #include <core/syscall.h>
 
+static volatile uint32_t destination_stats[4];
+
+static __attribute__((noreturn)) void failed(unsigned site, unsigned code) {
+  destination_stats[2] = site;
+  destination_stats[3] = code;
+  for (;;)
+    asm volatile("wfi" ::: "memory");
+}
+
 int main(void) {
   QUEUING_PORT_ID_TYPE port;
   RETURN_CODE_TYPE rc;
@@ -23,7 +32,7 @@ int main(void) {
   CREATE_QUEUING_PORT(name, LAB_BATCH_UPDATES * sizeof(uint32_t),
                       LAB_FIFO_DEPTH, DESTINATION, FIFO, &port, &rc);
   if (rc != NO_ERROR && rc != NO_ACTION)
-    return 1;
+    failed(1, rc);
   for (;;) {
     uint32_t updates[LAB_BATCH_UPDATES];
     MESSAGE_SIZE_TYPE size;
@@ -34,9 +43,14 @@ int main(void) {
     }
     if (rc != NO_ERROR || size <= 0 ||
         size > (MESSAGE_SIZE_TYPE)sizeof(updates) || size % sizeof(updates[0]))
-      return 1;
-    if (pok_syscall2((pok_syscall_id_t)LAB_DISPLAY, (uint32_t)updates,
-                     size / sizeof(updates[0])) != POK_ERRNO_OK)
-      return 1;
+      failed(2, (rc << 24) | (size & 0xffffff));
+    for (unsigned i = 0; i < size / sizeof(updates[0]); ++i) {
+      ++destination_stats[0];
+      destination_stats[1] = (destination_stats[1] ^ updates[i]) * 16777619u;
+    }
+    pok_ret_t res = pok_syscall2((pok_syscall_id_t)LAB_DISPLAY,
+                                 (uint32_t)updates, size / sizeof(updates[0]));
+    if (res != POK_ERRNO_OK)
+      failed(3, res);
   }
 }

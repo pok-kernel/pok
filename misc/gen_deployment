@@ -384,12 +384,20 @@ def gen_meson_manifest(config):
     names = set()
     for partition in option_value(config, "partitions"):
         name = option_value(partition, "name")
-        objects = option_value(partition, "objects")
+        sources = partition.get("sources")
+        objects = partition.get("objects")
         if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", name) or name in names or name in ("kernel", "asm"):
             sys.exit("Invalid or duplicate partition name: " + name)
+        names.add(name)
+        if sources is not None:
+            if (objects is not None or not isinstance(sources, list) or not sources
+                    or any(not isinstance(src, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+\.(c|adb)", src)
+                           for src in sources)):
+                raise ValueError(f"invalid source list for {name}")
+            print(name, *sources)
+            continue
         if not objects or any(not re.fullmatch(r"[a-zA-Z0-9_-]+\.o", obj) for obj in objects):
             sys.exit("Expected a list of .o files for partition " + name)
-        names.add(name)
         print(name, *(obj[:-2] + ".c" for obj in objects))
 
 def gen_meson_header(config, target):

@@ -141,8 +141,14 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
             panic!("expected one payload source");
         };
         let name = ident(&p.name);
-        let source = ident(value.strip_suffix(".c").expect("expected C payload"));
-        writeln!(yaml, "  - name: {name}\n    size: {size}\n    features: [{}]\n    threads: {{count: 1, features: []}}\n    objects: [{source}.o]", features.join(", ")).unwrap();
+        let (stem, extension) = value.rsplit_once('.').expect("payload extension");
+        let stem = ident(stem);
+        let payload = match extension {
+            "c" => format!("objects: [{stem}.o]"),
+            "adb" => format!("sources: [{stem}.adb]"),
+            _ => panic!("expected C or Ada payload"),
+        };
+        writeln!(yaml, "  - name: {name}\n    size: {size}\n    features: [{}]\n    threads: {{count: 1, features: []}}\n    {payload}", features.join(", ")).unwrap();
     }
     writeln!(
         yaml,

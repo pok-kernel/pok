@@ -33,3 +33,6 @@ option('ocarina_node', type: 'combo', choices: ['sender', 'receiver'],
 
 option('stm32l475_console', type: 'combo', choices: ['uart', 'rtt'], value: 'uart',
   description: 'Console backend for B-L475E-IOT01A (RTT is output-only)')
+
+option('stm32_ada_compiler', type: 'string', value: 'arm-eabi-gcc',
+  description: 'Bare-metal GNAT GCC used only for STM32 Ada payloads')

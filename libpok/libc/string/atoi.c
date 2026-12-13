@@ -18,16 +18,19 @@
 #ifdef POK_CONFIG_NEEDS_FUNC_ATOI
 
 int atoi(const char *str) {
+  while (*str == ' ' || (*str >= '\t' && *str <= '\r'))
+    str++;
+
+  int negative = *str == '-';
+  if (*str == '+' || *str == '-')
+    str++;
+
   int res = 0;
-  int i = 0;
-  while (str[i] != '\0') {
-    char c = str[i];
-    if (c < 48 || c > 57)
-      return 0;
-    res = 10 * res + c - 48;
-    i++;
-  }
-  return res;
+  // Accumulate negatively so that INT_MIN is representable.
+  while (*str >= '0' && *str <= '9')
+    res = res * 10 - (*str++ - '0');
+
+  return negative ? res : -res;
 }
 
 #endif

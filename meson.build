@@ -35,6 +35,13 @@ if not cross_arch
     c_args: ['-fno-builtin'])
   test('String equality rejects prefixes', string_equal)
 
+  string_atoi = executable('string-atoi-test',
+    'testsuite/unitary_tests/string-atoi.c',
+    'libpok/libc/string/atoi.c',
+    include_directories: include_directories('libpok/include'),
+    c_args: ['-fno-builtin', '-DPOK_CONFIG_NEEDS_FUNC_ATOI', '-Datoi=pok_test_atoi'])
+  test('atoi converts the initial signed decimal number', string_atoi)
+
   osadl11_receiver = executable('osadl11-receiver-test',
     'testsuite/unitary_tests/osadl11-receiver.c',
     'examples/case-study-osadl11/receive.c',

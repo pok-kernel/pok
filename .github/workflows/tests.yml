@@ -148,6 +148,8 @@ jobs:
           cargo build --locked --manifest-path tools/pok-aadl/Cargo.toml
           PATH=/usr/bin:/bin build-aux/spar/test-stm32l475 \
             tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-aadl"
+          PATH=/usr/bin:/bin build-aux/spar/test-stm32l475-fifo \
+            tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-fifo"
 
   ramses-queueing:
     name: RAMSES queuing smoke test

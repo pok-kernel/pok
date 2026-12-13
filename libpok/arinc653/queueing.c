@@ -18,6 +18,61 @@
 
 #include <arinc653/queueing.h>
 #include <arinc653/types.h>
+#ifdef __arm__
+#include <arinc653/arm-fifo.h>
+#include <core/syscall.h>
+
+static RETURN_CODE_TYPE call(enum arm_fifo_op op, struct arm_fifo_request req) {
+  return (RETURN_CODE_TYPE)pok_syscall2((pok_syscall_id_t)ARM_FIFO_SVC, op,
+                                        (uint32_t)&req);
+}
+
+void CREATE_QUEUING_PORT(QUEUING_PORT_NAME_TYPE name, MESSAGE_SIZE_TYPE size,
+                         MESSAGE_RANGE_TYPE depth,
+                         PORT_DIRECTION_TYPE direction,
+                         QUEUING_DISCIPLINE_TYPE discipline,
+                         QUEUING_PORT_ID_TYPE *id, RETURN_CODE_TYPE *rc) {
+  *rc = call(FIFO_CREATE,
+             (struct arm_fifo_request){(uint32_t)id, (uint32_t)name, size,
+                                       depth, direction, discipline});
+}
+
+void SEND_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, MESSAGE_ADDR_TYPE data,
+                          MESSAGE_SIZE_TYPE size, SYSTEM_TIME_TYPE timeout,
+                          RETURN_CODE_TYPE *rc) {
+  *rc = timeout ? INVALID_PARAM
+                : call(FIFO_SEND, (struct arm_fifo_request){id, (uint32_t)data,
+                                                            size, 0, 0, 0});
+}
+
+void RECEIVE_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, SYSTEM_TIME_TYPE timeout,
+                             MESSAGE_ADDR_TYPE data, MESSAGE_SIZE_TYPE *size,
+                             RETURN_CODE_TYPE *rc) {
+  *rc = timeout
+            ? INVALID_PARAM
+            : call(FIFO_RECV, (struct arm_fifo_request){
+                                  id, (uint32_t)data, (uint32_t)size, 0, 0, 0});
+}
+
+void GET_QUEUING_PORT_ID(QUEUING_PORT_NAME_TYPE name, QUEUING_PORT_ID_TYPE *id,
+                         RETURN_CODE_TYPE *rc) {
+  *rc = call(FIFO_ID, (struct arm_fifo_request){(uint32_t)id, (uint32_t)name, 0,
+                                                0, 0, 0});
+}
+
+void GET_QUEUING_PORT_STATUS(QUEUING_PORT_ID_TYPE id,
+                             QUEUING_PORT_STATUS_TYPE *status,
+                             RETURN_CODE_TYPE *rc) {
+  _Static_assert(sizeof(*status) == sizeof(struct arm_fifo_status),
+                 "FIFO status ABI");
+  *rc = call(FIFO_STATUS,
+             (struct arm_fifo_request){id, (uint32_t)status, 0, 0, 0, 0});
+}
+
+void CLEAR_QUEUING_PORT(QUEUING_PORT_ID_TYPE id, RETURN_CODE_TYPE *rc) {
+  *rc = call(FIFO_CLEAR, (struct arm_fifo_request){id, 0, 0, 0, 0, 0});
+}
+#else
 #include <middleware/port.h>
 #include <types.h>
 
@@ -139,3 +194,5 @@ void CLEAR_QUEUING_PORT(
 }
 
 #endif
+
+#endif /* POK_NEEDS_ARINC653_QUEUEING */

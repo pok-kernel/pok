@@ -473,9 +473,11 @@ endif
 spar_output = get_option('spar_output')
 spar_example = get_option('spar_example')
 arm_lab = 'stm32l475-lab'
-arm_aadl = spar_output != '' and spar_example in ['stm32l475-schedule', arm_lab]
-if spar_output != '' and spar_example == arm_lab and not get_option('pok_examples').contains(arm_lab)
-  error('Select the lab with -Dpok_examples=stm32l475-lab')
+arm_ada_lab = 'stm32l475-lab-ada'
+arm_labs = [arm_lab, arm_ada_lab]
+arm_aadl = spar_output != '' and spar_example in (['stm32l475-schedule'] + arm_labs)
+if spar_output != '' and arm_labs.contains(spar_example) and not get_option('pok_examples').contains(spar_example)
+  error('Select the lab with -Dpok_examples=' + spar_example)
 endif
 if arm_aadl and not arm
   error('The STM32 AADL example requires the B-L475E-IOT01A cross file')
@@ -522,14 +524,14 @@ local_middleware_tests = {
 }
 example_directories = {}
 foreach example : get_option('pok_examples')
-  if arm != (arm_examples.contains(example) or example == arm_lab)
+  if arm != (arm_examples.contains(example) or arm_labs.contains(example))
     error('Example does not support this target: ' + example)
   endif
-  if example == arm_lab and not arm_rtt
+  if arm_labs.contains(example) and not arm_rtt
     error('The STM32L475 lab requires -Dstm32l475_console=rtt')
   endif
-  if example == arm_lab and (spar_output == '' or spar_example != arm_lab)
-    error('The STM32L475 lab requires Spar output from its AADL model; see examples/stm32l475-lab/README.md')
+  if arm_labs.contains(example) and (spar_output == '' or spar_example != example)
+    error('The STM32L475 lab requires Spar output from its AADL model; see examples/' + example + '/README.md')
   endif
   example_directories += {'example-' + example: 'examples' / example}
 endforeach
@@ -563,6 +565,7 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'testsuite/multiprocessing_unitary_tests' / scenario.substring(4)
   endif
   extra_kernel = []
+  extra_kernel_objects = []
   receiver_filter = []
   extra_kernel_args = []
   deployment_libs = []
@@ -621,7 +624,8 @@ foreach scenario : scenarios + example_directories.keys()
   elif scenario == ocarina_scenario
     subdir('build-aux/ocarina')
   else
-    generated_arm = scenario in ['stm32l475-aadl-schedule', 'example-' + arm_lab]
+    is_arm_lab = scenario in ['example-' + arm_lab, 'example-' + arm_ada_lab]
+    generated_arm = scenario == 'stm32l475-aadl-schedule' or is_arm_lab
     config = files((generated_arm ? spar_output : directory) / 'config.yaml')
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
@@ -646,8 +650,32 @@ foreach scenario : scenarios + example_directories.keys()
       lib = static_library(target + '-pok', libpok_c, header,
         include_directories: libpok_includes, c_args: args)
       sources = []
+      partition_objects = []
       foreach i : range(1, fields.length())
-        sources += files(directory / name / fields[i])
+        input = files(directory / name / fields[i])
+        if fields[i].endswith('.adb')
+          if not arm
+            error('Ada manifest sources are currently supported only on STM32')
+          endif
+          ada_cc = find_program(get_option('stm32_ada_compiler'))
+          stem = fields[i].substring(0, -4)
+          spec = directory / name / (stem + '.ads')
+          ada_args = []
+          ada_deps = fs.is_file(spec) ? files(spec) : []
+          if scenario == 'example-' + arm_ada_lab
+            ada_args += ['-I' + meson.project_source_root() / directory]
+            ada_deps += files(directory / 'lab_apex.ads')
+          endif
+          ada_object = custom_target(target + '-' + fields[i],
+            input: input, output: target + '-' + stem + '.o',
+            depend_files: ada_deps,
+            command: [python, files('build-aux/compile-stm32-ada.py'),
+              '@INPUT@', '@OUTPUT@', ada_cc] + arm_cpu + ada_args + ['-c', '-O1', '-gnat2022',
+              '-ffunction-sections', '-fdata-sections', '-fno-stack-protector', '-fno-pie'])
+          partition_objects += [ada_object]
+        else
+          sources += input
+        endif
       endforeach
       # Legacy Make invoked the compiler from the partition directory, so
       # diagnostics using __FILE__ (notably assert) printed just the filename.
@@ -682,7 +710,7 @@ foreach scenario : scenarios + example_directories.keys()
           '-Wl,-z,max-page-size=32']
         slot += 1
       endif
-      partition = executable(target + '.elf', sources, header,
+      partition = executable(target + '.elf', sources, header, objects: partition_objects,
         include_directories: libpok_includes, c_args: source_args, link_with: lib,
         link_args: partition_link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
       if arm
@@ -706,9 +734,21 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
-    if scenario == 'example-' + arm_lab
-      extra_kernel = files(directory / 'board.c')
-      kernel_args += ['-DPOK_ARM_LAB', '-I' + meson.project_source_root() / directory]
+    if is_arm_lab
+      board_dir = 'examples' / arm_lab
+      if scenario == 'example-' + arm_ada_lab
+        ada_cc = find_program(get_option('stm32_ada_compiler'))
+        board = custom_target('stm32l475-ada-board',
+          input: files(directory / 'board.adb'), output: 'stm32l475-ada-board.o',
+          depend_files: files(directory / 'board.ads'),
+          command: [python, files('build-aux/compile-stm32-ada.py'),
+            '@INPUT@', '@OUTPUT@', ada_cc] + arm_cpu + ['-c', '-O2', '-gnat2022',
+            '-ffunction-sections', '-fdata-sections', '-fno-stack-protector', '-fno-pie'])
+        extra_kernel_objects += [board]
+      else
+        extra_kernel = files(board_dir / 'board.c')
+      endif
+      kernel_args += ['-DPOK_ARM_LAB', '-I' + meson.project_source_root() / board_dir]
       asm_args += ['-DPOK_ARM_LAB']
     endif
     if is_standalone_test
@@ -749,7 +789,7 @@ foreach scenario : scenarios + example_directories.keys()
   if get_option('cheddar_trace')
     extra_kernel_args += ['-DPOK_NEEDS_INSTRUMENTATION']
   endif
-  image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive, extra_kernel,
+  image = executable(scenario + '-pok.elf', kernel_c, kernel_header, archive, extra_kernel, objects: extra_kernel_objects,
     include_directories: kernel_includes, c_args: compile_args + kernel_args + extra_kernel_args,
     link_whole: [asm, metadata] + deployment_libs, link_args: link_args + ['-T', ld_dir / 'kernel.lds'],
     link_depends: kernel_lds)

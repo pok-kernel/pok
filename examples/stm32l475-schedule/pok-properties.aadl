@@ -18,7 +18,7 @@ property set POK is
     Slots_Allocation : list of reference (virtual processor) applies to (processor);
     Needed_Memory_Size : AADL_Project::Size applies to (process);
     Additional_Features : list of enumeration
-        (console, libc_stdio, libc_stdlib, timer, shutdown) applies to (process);
+        (console, libc_stdio, libc_stdlib, timer, shutdown, arinc653_time) applies to (process);
     FIFO_Message_Size : AADL_Project::Size applies to (connection);
     STM32_TIM2_Period : AADL_Project::Time applies to (processor);
     Sampling_Message_Size : AADL_Project::Size applies to (connection);

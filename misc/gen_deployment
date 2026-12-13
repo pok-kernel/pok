@@ -330,6 +330,18 @@ def gen_kernel_deployment_h(fd, config):
         configs["ARM_SAMPLING_MAX_SIZE"] = max(channel["size"] for channel in sampling)
         configs["ARM_SAMPLING_CHANNELS"] = "{" + ", ".join(channels) + "}"
 
+    devices = config.get("stm32_lab_devices")
+    if devices is not None:
+        if (option_value(config, "target.arch") != "arm" or queue is None
+                or not channels or set(devices) != {"uart", "pixels", "mode"}):
+            raise ValueError("invalid STM32 matrix device deployment")
+        for role, binding in devices.items():
+            owner, port = binding["partition"], binding["port"]
+            if owner not in partitions or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,28}", port):
+                raise ValueError("invalid STM32 matrix device endpoint")
+            configs["ARM_LAB_" + role.upper() + "_OWNER"] = partitions.index(owner)
+            configs["ARM_LAB_" + role.upper() + "_NAME"] = '"' + port + '"'
+
     if includes:
         add(fd, ["#include <{}>".format(v) for v in sorted(includes)])
         add(fd)
@@ -362,6 +374,8 @@ def gen_partition_deployment_h(fd, config):
                         ("libc", "LIBC_STDLIB"), ("shutdown", "SHUTDOWN")]:
         if has_feature(config, opt):
             needs.add(need)
+    if has_feature(config, "arinc653_time"):
+        needs.add("ARINC653_TIME")
     if has_feature(config, "arm_sampling"):
         needs.add("ARINC653_SAMPLING")
     if has_feature(config, "arm_fifo"):
@@ -384,12 +398,20 @@ def gen_meson_manifest(config):
     names = set()
     for partition in option_value(config, "partitions"):
         name = option_value(partition, "name")
-        objects = option_value(partition, "objects")
+        sources = partition.get("sources")
+        objects = partition.get("objects")
         if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", name) or name in names or name in ("kernel", "asm"):
             sys.exit("Invalid or duplicate partition name: " + name)
+        names.add(name)
+        if sources is not None:
+            if (objects is not None or not isinstance(sources, list) or not sources
+                    or any(not isinstance(src, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+\.(c|adb)", src)
+                           for src in sources)):
+                raise ValueError(f"invalid source list for {name}")
+            print(name, *sources)
+            continue
         if not objects or any(not re.fullmatch(r"[a-zA-Z0-9_-]+\.o", obj) for obj in objects):
             sys.exit("Expected a list of .o files for partition " + name)
-        names.add(name)
         print(name, *(obj[:-2] + ".c" for obj in objects))
 
 def gen_meson_header(config, target):

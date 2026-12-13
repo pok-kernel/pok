@@ -29,6 +29,7 @@ void pok_lab_init(uint32_t period_ns);
 void pok_lab_init(void);
 #endif
 void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]);
+unsigned pok_lab_frame_pending(void);
 void pok_lab_display(uint32_t update);
 void pok_lab_link(unsigned active, unsigned phase);
 #endif
@@ -387,9 +388,12 @@ static uint32_t lab_fifo(uint32_t base, uint32_t owner, uint32_t op,
     for (unsigned i = 0; i < count; ++i) {
       const uint32_t update = updates[i];
       if (update && (!(update >> 8) || (update >> 8) > LAB_IMAGE_BYTES ||
-                     (update & 0xffu) == 0xffu))
+                     (update & 0xffu) == 0xffu ||
+                     ((update >> 8) == LAB_IMAGE_BYTES && i + 1 != count)))
         return FIFO_INVALID_PARAM;
     }
+    if (pok_lab_frame_pending())
+      return FIFO_NOT_AVAILABLE;
     for (unsigned i = 0; i < count; ++i)
       pok_lab_display(updates[i]);
     return FIFO_OK;

@@ -396,6 +396,102 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
 }
 #endif
 
+#ifdef POK_CONFIG_ARM_SAMPLING_SIZE
+#include "../../../libpok/include/arinc653/arm-sampling.h"
+
+static uint8_t sample[POK_CONFIG_ARM_SAMPLING_SIZE];
+static uint32_t sample_size;
+static uint64_t sample_time;
+static bool_t sample_open[2];
+
+static bool_t sample_writable(uint32_t base, uint32_t addr, uint32_t size) {
+  return contains(base + REGION_SIZE, REGION_SIZE, addr, size);
+}
+
+static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
+                              uint32_t addr) {
+  enum { OK, NO_SAMPLE, INVALID_PARAM = 3, INVALID_CONFIG, INVALID_MODE };
+  const uint64_t refresh = 1000ull * POK_CONFIG_ARM_SAMPLING_REFRESH_US;
+  const bool_t source = owner == POK_CONFIG_ARM_SAMPLING_SOURCE;
+  const unsigned end = source ? 0 : 1;
+  struct arm_sampling_request req;
+  if (!source && owner != POK_CONFIG_ARM_SAMPLING_DESTINATION)
+    return INVALID_MODE;
+  if (!contains(base, SLOT_SIZE, addr, sizeof(req)))
+    return INVALID_PARAM;
+  memcpy(&req, (void *)addr, sizeof(req));
+
+  if (op == SAMPLING_CREATE || op == SAMPLING_ID) {
+    const char *name = source ? POK_CONFIG_ARM_SAMPLING_SOURCE_NAME
+                              : POK_CONFIG_ARM_SAMPLING_DESTINATION_NAME;
+    for (unsigned i = 0;; ++i) {
+      if (!contains(base, SLOT_SIZE, req.address, i + 1))
+        return INVALID_PARAM;
+      if (((const char *)req.address)[i] != name[i])
+        return INVALID_CONFIG;
+      if (!name[i])
+        break;
+    }
+    if ((req.id & 3) || !sample_writable(base, req.id, 4))
+      return INVALID_PARAM;
+    if (op == SAMPLING_CREATE &&
+        (req.length != sizeof(sample) || req.direction != end ||
+         req.refresh != refresh))
+      return INVALID_CONFIG;
+    if (op == SAMPLING_ID && !sample_open[end])
+      return INVALID_MODE;
+    *(uint32_t *)req.id = end + 1;
+    const bool_t existed = sample_open[end];
+    sample_open[end] = TRUE;
+    return existed && op == SAMPLING_CREATE ? NO_SAMPLE : OK;
+  }
+  if (req.id != end + 1)
+    return INVALID_PARAM;
+  if (!sample_open[end])
+    return INVALID_MODE;
+
+  const uint64_t now = POK_GETTICK();
+  const bool_t valid = sample_size && now - sample_time <= refresh;
+  switch (op) {
+  case SAMPLING_WRITE:
+    if (!source)
+      return INVALID_MODE;
+    if (!req.length || req.length > sizeof(sample) ||
+        !contains(base, SLOT_SIZE, req.address, req.length))
+      return INVALID_PARAM;
+    memcpy(sample, (void *)req.address, req.length);
+    sample_time = now;
+    sample_size = req.length;
+    return OK;
+  case SAMPLING_READ:
+    if (source)
+      return INVALID_MODE;
+    if (((req.length | req.validity) & 3) || req.length == req.validity ||
+        !sample_writable(base, req.length, 4) ||
+        !sample_writable(base, req.validity, 4) ||
+        !sample_writable(base, req.address, sizeof(sample)) ||
+        (req.length < req.address + sizeof(sample) &&
+         req.address < req.length + 4) ||
+        (req.validity < req.address + sizeof(sample) &&
+         req.address < req.validity + 4))
+      return INVALID_PARAM;
+    memcpy((void *)req.address, sample, sample_size);
+    *(uint32_t *)req.length = sample_size;
+    *(uint32_t *)req.validity = valid;
+    return sample_size ? OK : NO_SAMPLE;
+  case SAMPLING_STATUS: {
+    struct arm_sampling_status out = {refresh, sizeof(sample), end, valid, 0};
+    if (!sample_writable(base, req.address, sizeof(out)))
+      return INVALID_PARAM;
+    memcpy((void *)req.address, &out, sizeof(out));
+    return OK;
+  }
+  default:
+    return INVALID_PARAM;
+  }
+}
+#endif
+
 uint32_t pok_arm_syscall(uint32_t sp) {
   struct exception_frame *frame = (struct exception_frame *)sp;
   const pok_partition_t *part = running_partition();
@@ -413,6 +509,14 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     frame->r0 = frame->r12 == 2 ? fifo_call(base, POK_CURRENT_THREAD.partition,
                                             addr, frame->r2)
                                 : FIFO_INVALID_PARAM;
+    return sp;
+#endif
+#ifdef POK_CONFIG_ARM_SAMPLING_SIZE
+  case ARM_SAMPLING_SVC:
+    frame->r0 =
+        frame->r12 == 2
+            ? sampling_call(base, POK_CURRENT_THREAD.partition, addr, frame->r2)
+            : 3;
     return sp;
 #endif
   case POK_SYSCALL_CONSWRITE:

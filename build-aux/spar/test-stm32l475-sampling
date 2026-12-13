@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Build the standalone Cortex-M4 APEX sampling fixture from AADL.
+set -euo pipefail
+src=$(cd "$(dirname "$0")/../.." && pwd)
+cli=$(realpath "${1:?usage: test-stm32l475-sampling POK_AADL NEW_OUTPUT_DIRECTORY}")
+out=$(realpath -m "${2:?missing output directory}")
+mkdir "$out"
+"$cli" --stm32l475 stm32_sampling_test::lab.arm "$out/generated" \
+  "$src/examples/stm32l475-schedule/sampling-test.aadl" \
+  "$src/examples/stm32l475-schedule/pok-properties.aadl"
+meson setup "$out/build" "$src" --cross-file "$src/build-aux/cross/b-l475e-iot01a.ini" \
+  -Dspar_example=stm32l475-schedule -Dspar_output="$out/generated"
+meson compile -C "$out/build"
+timeout 20 qemu-system-arm -M b-l475e-iot01a -nographic -monitor none \
+  -semihosting -kernel "$out/build/stm32l475-aadl-schedule-pok.elf" >"$out/console"
+grep -Fx '[sampling] latest value, expiry and endpoint checks passed' "$out/console"

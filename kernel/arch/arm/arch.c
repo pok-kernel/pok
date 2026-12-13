@@ -472,7 +472,8 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
   const uint32_t capacity = sampling_channels[index].capacity;
   const uint64_t refresh = 1000ull * sampling_channels[index].refresh_us;
   const uint64_t now = POK_GETTICK();
-  const bool_t valid = samples[index].size && now - samples[index].time <= refresh;
+  const bool_t valid =
+      samples[index].size && now - samples[index].time <= refresh;
   switch (op) {
   case SAMPLING_WRITE:
     if (!source)
@@ -491,8 +492,7 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
         !sample_writable(base, req.length, 4) ||
         !sample_writable(base, req.validity, 4) ||
         !sample_writable(base, req.address, capacity) ||
-        (req.length < req.address + capacity &&
-         req.address < req.length + 4) ||
+        (req.length < req.address + capacity && req.address < req.length + 4) ||
         (req.validity < req.address + capacity &&
          req.address < req.validity + 4))
       return INVALID_PARAM;

@@ -93,9 +93,21 @@ int main(void) {
       ++destination_stats[0];
       destination_stats[1] = (destination_stats[1] ^ updates[i]) * 16777619u;
     }
-    pok_ret_t res = pok_syscall2((pok_syscall_id_t)LAB_DISPLAY,
-                                 (uint32_t)updates, size / sizeof(updates[0]));
-    if (res != POK_ERRNO_OK)
-      failed(3, res);
+    unsigned first = 0, count = size / sizeof(updates[0]);
+    while (first < count) {
+      unsigned end = first + 1;
+      while (end < count && (updates[end - 1] >> 8) != LAB_IMAGE_BYTES)
+        ++end;
+      pok_ret_t res;
+      do {
+        res = pok_syscall2((pok_syscall_id_t)LAB_DISPLAY,
+                           (uint32_t)(updates + first), end - first);
+        if (res == POK_ERRNO_UNAVAILABLE)
+          asm volatile("wfi" ::: "memory");
+      } while (res == POK_ERRNO_UNAVAILABLE);
+      if (res != POK_ERRNO_OK)
+        failed(3, res);
+      first = end;
+    }
   }
 }

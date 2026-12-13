@@ -91,6 +91,10 @@ def check(qemu, elf, directory):
                     request("cont")
                     wait_for(lambda: number("reset_rows") == 0, "TIM2 is not ticking")
                     assert number("link_active") == 0
+                    assert number("saver") == 1
+                    boot_phase = number("phase")
+                    wait_for(lambda: number("phase") != boot_phase,
+                             "animation did not advance before UART traffic")
                     send(bytes([255, 7]))
                     wait_for(lambda: memory("image", 3) == bytes([7, 0, 0]),
                              "first component was not displayed incrementally")
@@ -128,4 +132,4 @@ def check(qemu, elf, directory):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="pok-lab-") as work:
         check(sys.argv[1], sys.argv[2], Path(work))
-    print("Incremental reception, idle animation and resumption passed")
+    print("Boot animation, incremental reception, idle animation and resumption passed")

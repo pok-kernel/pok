@@ -67,7 +67,7 @@ _Static_assert(sizeof(struct exception_frame) == 64, "ARM context layout");
 _Static_assert(POK_USER_STACK_SIZE <= REGION_SIZE,
                "Partition stack fits MPU RAM");
 _Static_assert(POK_CONFIG_NB_PROCESSORS == 1, "Cortex-M4 is single-core here");
-_Static_assert(POK_CONFIG_NB_PARTITIONS <= 2, "Only two partition RAM slots");
+_Static_assert(POK_CONFIG_NB_PARTITIONS <= 3, "Only three partition RAM slots");
 
 static void exit_qemu(uint32_t status) {
   /* ARM semihosting SYS_EXIT_EXTENDED. */
@@ -92,7 +92,7 @@ __attribute__((noreturn)) void pok_arm_fault(void) {
 }
 
 #ifdef POK_ARM_LAB
-static volatile uint32_t lab_faults[2][8];
+static volatile uint32_t lab_faults[POK_CONFIG_NB_PARTITIONS][8];
 void pok_arm_check_psp(uint32_t psp, uint32_t exc_return);
 #endif
 
@@ -658,9 +658,11 @@ uint32_t pok_space_context_create(uint8_t id, uint32_t entry, uint8_t affinity,
 
 void *pok_bsp_mem_alloc(size_t size) {
   static unsigned int slot;
-  if (size != SLOT_SIZE || slot >= POK_CONFIG_NB_PARTITIONS)
+  if (size != SLOT_SIZE || slot >= POK_CONFIG_NB_PARTITIONS || slot >= 3)
     pok_arm_fault();
-  return _partition_ram + SLOT_SIZE * slot++;
+  /* Keep in sync with partition.lds: SRAM1 has only two partition slots. */
+  unsigned int index = slot++;
+  return index == 2 ? (void *)0x10000000u : _partition_ram + SLOT_SIZE * index;
 }
 
 uint32_t pok_space_base_vaddr(uint32_t addr) { return addr; }

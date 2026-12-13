@@ -30,11 +30,12 @@ processor implementation stm32.iot
 subcomponents
     serial : virtual processor partition.slot;
     display : virtual processor partition.slot;
+    screensaver : virtual processor partition.slot;
 properties
     POK::STM32_TIM2_Period => 2 ms;
     POK::Major_Frame => 10 ms;
-    POK::Slots => (5 ms, 5 ms);
-    POK::Slots_Allocation => (reference (serial), reference (display));
+    POK::Slots => (5 ms, 4 ms, 1 ms);
+    POK::Slots_Allocation => (reference (serial), reference (display), reference (screensaver));
 end stm32.iot;
 
 thread parser
@@ -53,7 +54,6 @@ process serial_app
 features
     updates_out : out event data port component_updates;
     link_out : out data port link_status;
-    wave_out : out data port wave_phase;
 end serial_app;
 
 process display_app
@@ -68,7 +68,7 @@ subcomponents
     entry_point : thread parser;
 properties
     POK::Needed_Memory_Size => 32768 Byte;
-    POK::Additional_Features => (console, libc_stdio, libc_stdlib, timer);
+    POK::Additional_Features => (console, libc_stdio, libc_stdlib);
     Source_Text => ("main.c");
 end serial_app.run;
 
@@ -81,6 +81,23 @@ properties
     Source_Text => ("main.c");
 end display_app.run;
 
+thread phase_publisher
+end phase_publisher;
+
+process screensaver_app
+features
+    wave_out : out data port wave_phase;
+end screensaver_app;
+
+process implementation screensaver_app.run
+subcomponents
+    entry_point : thread phase_publisher;
+properties
+    POK::Needed_Memory_Size => 32768 Byte;
+    POK::Additional_Features => (timer);
+    Source_Text => ("main.c");
+end screensaver_app.run;
+
 system lab
 end lab;
 
@@ -89,13 +106,15 @@ subcomponents
     cpu : processor stm32.iot;
     pr1 : process serial_app.run;
     pr2 : process display_app.run;
+    pr3 : process screensaver_app.run;
 connections
     updates : port pr1.updates_out -> pr2.updates_in;
     link : port pr1.link_out -> pr2.link_in;
-    wave : port pr1.wave_out -> pr2.wave_in;
+    wave : port pr3.wave_out -> pr2.wave_in;
 properties
     Actual_Processor_Binding => (reference (cpu.serial)) applies to pr1;
     Actual_Processor_Binding => (reference (cpu.display)) applies to pr2;
+    Actual_Processor_Binding => (reference (cpu.screensaver)) applies to pr3;
     POK::FIFO_Message_Size => 128 Byte applies to updates;
     POK::FIFO_Depth => 32 applies to updates;
     POK::Sampling_Message_Size => 1 Byte applies to link;

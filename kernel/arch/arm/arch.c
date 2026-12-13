@@ -29,6 +29,7 @@ void pok_lab_init(uint32_t period_ns);
 void pok_lab_init(void);
 #endif
 void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]);
+unsigned pok_lab_frame_pending(void);
 void pok_lab_display(uint32_t update);
 void pok_lab_link(unsigned active, unsigned phase);
 #endif
@@ -711,11 +712,15 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       unsigned i;
       for (i = 0; i < frame->r2; ++i) {
         uint32_t update = updates[i];
-        if (update && (!(update >> 8) || (update >> 8) > LAB_IMAGE_BYTES ||
-                       (update & 0xffu) == 0xffu))
+        if (update &&
+            (!(update >> 8) || (update >> 8) > LAB_IMAGE_BYTES ||
+             (update & 0xffu) == 0xffu ||
+             ((update >> 8) == LAB_IMAGE_BYTES && i + 1 != frame->r2)))
           break;
       }
-      if (i == frame->r2) {
+      if (i == frame->r2 && pok_lab_frame_pending()) {
+        result = POK_ERRNO_UNAVAILABLE;
+      } else if (i == frame->r2) {
         for (i = 0; i < frame->r2; ++i)
           pok_lab_display(updates[i]);
         result = POK_ERRNO_OK;

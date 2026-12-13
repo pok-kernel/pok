@@ -44,7 +44,11 @@ static const struct pin rows[] = {
 static const struct pin reset = {GPIOC, 3}, latch = {GPIOC, 4},
                         bank = {GPIOC, 5}, clock_pin = {GPIOB, 1},
                         serial_data = {GPIOA, 4};
-static uint8_t image[LAB_IMAGE_BYTES];
+static uint8_t images[2][LAB_IMAGE_BYTES];
+static volatile uint32_t front_index, frame_ready;
+static unsigned filled;
+
+unsigned pok_lab_frame_pending(void) { return frame_ready; }
 static uint16_t rx[RX_MASK + 1];
 static volatile unsigned head, tail, overflow, link_active;
 static volatile struct {
@@ -131,11 +135,27 @@ void pok_lab_display(uint32_t update) {
   if (update) {
     ++uart_stats.updates;
     uart_stats.digest = (uart_stats.digest ^ update) * 16777619u;
-    image[(update >> 8) - 1] = (uint8_t)update;
+    const unsigned index = update >> 8;
+    if (index == 1)
+      filled = 0;
+    else if (!filled || index != filled + 1) {
+      filled = 0;
+      return;
+    }
+    images[front_index ^ 1u][filled++] = (uint8_t)update;
+    if (filled == LAB_IMAGE_BYTES) {
+      filled = 0;
+      asm volatile("" ::: "memory");
+      frame_ready = 1;
+    }
   }
 }
 
 void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]) {
+  if (frame_ready) {
+    events[0] = LAB_RX_EMPTY;
+    return;
+  }
   /* Bound the atomic drain to one batch. */
   uint32_t primask;
   asm volatile("mrs %0, primask; cpsid i" : "=r"(primask)::"memory");
@@ -178,6 +198,10 @@ void pok_lab_tim2_irq(void) {
   }
 
   if (row == 0) {
+    if (frame_ready) {
+      front_index ^= 1u;
+      frame_ready = 0;
+    }
     link_active = !idle;
     saver = idle;
     if (saver)
@@ -189,7 +213,7 @@ void pok_lab_tim2_irq(void) {
   pin_write(latch, 1);
   for (unsigned i = LAB_ROW_BYTES; i-- > 0;)
     send_byte(saver ? lab_saver_byte(phase, row, i)
-                    : image[row * LAB_ROW_BYTES + i]);
+                    : images[front_index][row * LAB_ROW_BYTES + i]);
   blank_rows();
   pin_write(latch, 0);
   pin_write(rows[row], 1);

@@ -29,10 +29,13 @@ cat one_frame.bin > "$port"
 ```
 
 A frame begins with `0xff` followed by 192 RGB components in row-major
-order. Components update the live image individually; excess bytes are
-ignored until the next marker. UART errors abandon the current frame
-without undoing earlier updates. A full input queue discards the queued
-data and makes the parser wait for a fresh marker.
+order. Only a complete frame is published, at the start of the next
+eight-row scan. The displayed buffer is read-only throughout the scan.
+While a completed back buffer awaits the swap, the USART interrupt keeps
+receiving into the ring; the parser pauses draining it. Extra bytes after
+a complete frame are ignored until the next marker. A UART error or ring
+overflow abandons the partial frame and waits for a new marker, leaving
+the last complete image intact.
 
 The serial partition publishes activity on an ARINC 653 sampling port.
 If the latest sample is absent or older than three seconds, the display
@@ -101,7 +104,7 @@ python3 examples/stm32l475-lab/check-qemu.py /path/to/qemu-system-arm \
   build-lab/example-stm32l475-lab-pok.elf
 ```
 
-This checks animation before any UART traffic, incremental reception,
+This checks animation before any UART traffic, atomic publication of complete frames,
 animation entry and progress after link expiry, retained
 image data, and return to serial display on a fresh frame. It does not
 check the electrical DM163 interface or establish timing margins.

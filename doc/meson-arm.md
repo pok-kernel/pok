@@ -117,3 +117,40 @@ This backend covers a single CPU and up to two portless 32 KiB partitions,
 with one entry thread per partition. The AADL model supplies the bindings,
 memory sizes, schedule, feature flags, and C source names. It does not
 generate application code or implement general AADL thread dispatch or IPC.
+
+## Optional RTT console on hardware
+
+The UART remains the default. To leave USART1 and its pins alone for the
+lab's 38,400-baud binary protocol, cross-build with:
+
+```sh
+meson setup build-arm-rtt --cross-file build-aux/cross/b-l475e-iot01a.ini \
+  -Dstm32l475_console=rtt
+meson compile -C build-arm-rtt
+```
+
+With the image flashed and the board running, open RTT up-channel 0
+(`Terminal`) over SWD. For example, to attach without flashing or
+resetting the board:
+
+```sh
+probe-rs attach --chip STM32L475VG --protocol swd \
+  build-arm-rtt/stm32l475-schedule-pok.elf
+```
+
+A J-Link RTT client can also scan kernel SRAM (`0x20000000`–`0x20007fff`)
+or use the exact `_SEGGER_RTT` address from `arm-none-eabi-nm` on the
+matching kernel ELF. The control block and ring live in kernel BSS,
+outside either partition's MPU regions. The RTT wire format is implemented
+locally under the POK license; no SEGGER source is included.
+
+There is no input channel. Console calls retain their syscall validation
+and report success for valid writes even if some or all output was
+dropped. The ring holds up to 1023 bytes; each backend call copies at
+most 128 bytes and never waits for a reader. A write that interrupts
+another writer is dropped. Interrupt masking is limited to acquiring
+the writer flag; the copy does not extend the caller's interrupt mask.
+The UART-driven QEMU assertions run only with the UART backend.
+As with the UART build, the hello and schedule fixtures use a
+semihosting breakpoint to exit; when running on hardware, stop at
+`pok_shutdown` if you want to avoid executing it.

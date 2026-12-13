@@ -5,6 +5,10 @@ python = import('python').find_installation('python3', modules: ['yaml'])
 ppc = host_machine.cpu_family() == 'ppc'
 sparc = host_machine.cpu_family() == 'sparc'
 arm = host_machine.cpu_family() == 'arm'
+arm_rtt = get_option('stm32l475_console') == 'rtt'
+if arm_rtt and not arm
+  error('The RTT console requires the B-L475E-IOT01A cross file')
+endif
 if arm
   objcopy = find_program('arm-none-eabi-objcopy')
   qemu_arm = find_program('qemu-system-arm', required: false)
@@ -135,7 +139,8 @@ if ppc
     'kernel/arch/ppc/prep/cons.c',
   )
 elif arm
-  kernel_c += files('kernel/arch/arm/arch.c', 'kernel/arch/arm/stm32l475.c')
+  kernel_c += files('kernel/arch/arm/arch.c',
+    arm_rtt ? 'kernel/arch/arm/stm32l475-rtt.c' : 'kernel/arch/arm/stm32l475.c')
 elif sparc
   kernel_c += files(
     'kernel/arch/sparc/arch.c', 'kernel/arch/sparc/space.c',
@@ -493,7 +498,7 @@ if arm
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
   if arm_aadl
     scenarios = ['stm32l475-aadl-schedule']
-  elif qemu_arm.found() and get_option('pok_examples').length() == 0
+  elif not arm_rtt and qemu_arm.found() and get_option('pok_examples').length() == 0
     scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single']
   endif
 endif
@@ -743,7 +748,7 @@ foreach scenario : scenarios + example_directories.keys()
     'arinc653_errors', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
-  if arm and qemu_arm.found()
+  if arm and not arm_rtt and qemu_arm.found()
     test(scenario, python, args: [files('build-aux/test-stm32l475.py'),
       qemu_arm.full_path(), image, scenario], timeout: 20)
   endif

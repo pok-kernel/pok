@@ -32,7 +32,7 @@ subcomponents
     display : virtual processor partition.slot;
     screensaver : virtual processor partition.slot;
 properties
-    POK::STM32_TIM2_Period => 2 ms;
+    POK::STM32_TIM2_Period => 1562500 ns;
     POK::Major_Frame => 10 ms;
     POK::Slots => (5 ms, 4 ms, 1 ms);
     POK::Slots_Allocation => (reference (serial), reference (display), reference (screensaver));

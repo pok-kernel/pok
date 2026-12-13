@@ -710,9 +710,6 @@ foreach scenario : scenarios + example_directories.keys()
       extra_kernel = files(directory / 'board.c')
       kernel_args += ['-DPOK_ARM_LAB', '-I' + meson.project_source_root() / directory]
       asm_args += ['-DPOK_ARM_LAB']
-      if get_option('stm32l475_lab_fast_clock')
-        kernel_args += ['-DPOK_LAB_FAST_CLOCK']
-      endif
     endif
     if is_standalone_test
       kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1']

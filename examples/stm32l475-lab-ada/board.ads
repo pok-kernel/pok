@@ -23,6 +23,8 @@ package Board with Preelaborate is
      with Export, Convention => C, External_Name => "pok_lab_tim2_irq";
    procedure Receive (Buffer : System.Address)
      with Export, Convention => C, External_Name => "pok_lab_receive";
+   function Frame_Pending return Unsigned_32
+     with Export, Convention => C, External_Name => "pok_lab_frame_pending";
    procedure Display (Update : Unsigned_32)
      with Export, Convention => C, External_Name => "pok_lab_display";
    procedure Link (Active, Phase : Unsigned_32)

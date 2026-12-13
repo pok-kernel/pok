@@ -76,6 +76,14 @@ def check(qemu, elf, directory):
                     def number(symbol):
                         return int.from_bytes(memory(symbol, 4), "little")
 
+                    def displayed():
+                        request("stop")
+                        try:
+                            front = number("front_index")
+                            return memory("images", 384)[192 * front:192 * (front + 1)]
+                        finally:
+                            request("cont")
+
                     def send(data):
                         for byte in data:
                             uart.sendall(bytes([byte]))
@@ -91,33 +99,30 @@ def check(qemu, elf, directory):
                     request("cont")
                     wait_for(lambda: number("reset_rows") == 0, "TIM2 is not ticking")
                     assert number("link_active") == 0
-                    assert number("saver") == 1
+                    wait_for(lambda: number("saver") == 1, "screensaver never started")
                     boot_phase = number("phase")
                     wait_for(lambda: number("phase") != boot_phase,
                              "animation did not advance before UART traffic")
-                    send(bytes([255, 7]))
-                    wait_for(lambda: memory("image", 3) == bytes([7, 0, 0]),
-                             "first component was not displayed incrementally")
-                    send(bytes([8, 9]))
-                    wait_for(lambda: memory("image", 3) == bytes([7, 8, 9]),
-                             "remaining components were not received")
-                    assert number("link_active") == 1
-                    assert number("saver") == 0
+                    send(bytes([255, 7, 8, 9]))
+                    wait_for(lambda: number("link_active") == 1, "UART traffic not detected")
+                    assert displayed() == bytes(192), "incomplete frame was displayed"
+
+                    frame = bytes([10, 11, 12]) + bytes(range(3, 192))
+                    send(bytes([255]) + frame)
+                    wait_for(lambda: displayed() == frame, "full frame mismatch")
+                    send(bytes([44, 45, 46, 255, 88, 89]))
+                    time.sleep(0.05)
+                    assert displayed() == frame, "partial replacement changed the front buffer"
+                    replacement = bytes(reversed(frame))
+                    send(bytes([255]) + replacement)
+                    wait_for(lambda: displayed() == replacement, "replacement frame mismatch")
 
                     wait_for(lambda: number("saver") == 1, "idle animation never started",
                              timeout=20)
                     assert number("link_active") == 0
                     phase = number("phase")
                     wait_for(lambda: number("phase") != phase, "animation did not advance")
-                    assert memory("image", 3) == bytes([7, 8, 9])
-
-                    frame = bytes([10, 11, 12]) + bytes(range(3, 192))
-                    send(bytes([255]) + frame)
-                    wait_for(lambda: number("saver") == 0, "animation did not yield to RX")
-                    wait_for(lambda: memory("image", 192) == frame, "full frame mismatch")
-                    send(bytes([44, 45, 46]))
-                    time.sleep(0.05)
-                    assert memory("image", 192) == frame, "accepted bytes after full frame"
+                    assert displayed() == replacement
                     uart.setblocking(False)
                     try:
                         data = uart.recv(1)

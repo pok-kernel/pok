@@ -13,8 +13,10 @@ alongside the inter-partition ports and 5/4/1 ms schedule. In this deployment:
   returns the parser to frame-marker search.
 - The display sends ordered pixel batches over an APEX FIFO endpoint. POK
   validates the entire batch before feeding the framebuffer sink. The device
-  endpoint consumes the bounded batch synchronously rather than buffering it
-  a second time; the ordinary inter-partition update FIFO still has depth 32.
+  endpoint writes to the back buffer; the ordinary inter-partition update
+  FIFO still has depth 32. Only a complete back buffer is swapped in, at
+  row 0. While it waits, writes return `NOT_AVAILABLE` and UART bytes
+  accumulate in the receive ring.
 - A one-byte APEX sampling write publishes display mode and phase. TIM2
   latches them at the start of a scan and refreshes independently of partition
   scheduling. The driver holds the last mode until the application updates it.

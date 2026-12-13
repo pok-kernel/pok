@@ -108,14 +108,27 @@ package body Display is
          elsif Queue_Result /= OK or else Size not in 4 .. 128 or else Size mod 4 /= 0 then
             Fail (Queue_Result);
          else
-            loop
-               Send (TX, Updates'Address, Size, 0, Result);
-               exit when Result /= Not_Available;
-               Idle;
-            end loop;
-            if Result /= OK then
-               Fail (Result);
-            end if;
+            declare
+               First : Natural := 1;
+               Count : constant Natural := Natural (Size / 4);
+               Last : Natural;
+            begin
+               while First <= Count loop
+                  Last := First;
+                  while Last < Count and then Shift_Right (Updates (Last), 8) /= 192 loop
+                     Last := Last + 1;
+                  end loop;
+                  loop
+                     Send (TX, Updates (First)'Address, Word (4 * (Last - First + 1)), 0, Result);
+                     exit when Result /= Not_Available;
+                     Idle;
+                  end loop;
+                  if Result /= OK then
+                     Fail (Result);
+                  end if;
+                  First := Last + 1;
+               end loop;
+            end;
          end if;
       end loop;
    end Run;

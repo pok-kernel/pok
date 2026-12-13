@@ -99,8 +99,14 @@ package body Board is
    RX : array (Ring_Index) of Unsigned_16 with Volatile_Components;
    Head, Tail : Ring_Index with Volatile;
    Overflow : Boolean with Volatile;
-   Image : array (0 .. 191) of Unsigned_8 with Volatile_Components,
-     Export, Convention => C, External_Name => "image";
+   Images : array (0 .. 1, 0 .. 191) of Unsigned_8
+     with Volatile_Components, Export, Convention => C, External_Name => "images";
+   Front : U32 with Atomic, Export, Convention => C, External_Name => "front_index";
+   Ready : U32 with Atomic;
+   Filled : Natural range 0 .. 192 := 0;
+
+   function Frame_Pending return Unsigned_32 is (Ready);
+
    Display_State : U32 with Atomic;
    Row : Natural range 0 .. 7 := 0;
    Phase : U32 with Volatile, Export, Convention => C, External_Name => "phase";
@@ -155,6 +161,10 @@ package body Board is
       Mask : U32;
       Count : Natural := 0;
    begin
+      if Ready /= 0 then
+         Events (0) := 256;
+         return;
+      end if;
       Asm ("mrs %0, primask" & ASCII.LF & "cpsid i",
            Outputs => U32'Asm_Output ("=r", Mask),
            Clobber => "memory", Volatile => True);
@@ -182,11 +192,23 @@ package body Board is
    end Receive;
 
    procedure Display (Update : Unsigned_32) is
+      Index : constant U32 := Shift_Right (Update, 8);
    begin
       if Update /= 0 then
          Stats.Updates := Stats.Updates + 1;
          Stats.Digest := (Stats.Digest xor Update) * 16_777_619;
-         Image (Natural (Shift_Right (Update, 8)) - 1) := Unsigned_8 (Update and 255);
+         if Index = 1 then
+            Filled := 0;
+         elsif Filled = 0 or else Index /= U32 (Filled + 1) then
+            Filled := 0;
+            return;
+         end if;
+         Images (Natural (Front xor 1), Filled) := Unsigned_8 (Update and 255);
+         Filled := Filled + 1;
+         if Filled = 192 then
+            Filled := 0;
+            Ready := 1;
+         end if;
       end if;
    end Display;
 
@@ -216,6 +238,10 @@ package body Board is
       end if;
 
       if Row = 0 then
+         if Ready /= 0 then
+            Front := Front xor 1;
+            Ready := 0;
+         end if;
          Saver := (State and 1) xor 1;
          Link_Active := State and 1;
          if Saver /= 0 then
@@ -230,7 +256,7 @@ package body Board is
             Level := (if Wave < 16 then Wave else 31 - Wave);
             Send_Byte (Unsigned_8 (Level * Level));
          else
-            Send_Byte (Image (24 * Row + I));
+            Send_Byte (Images (Natural (Front), 24 * Row + I));
          end if;
       end loop;
       for P of Rows loop

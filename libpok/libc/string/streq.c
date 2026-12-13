@@ -18,26 +18,14 @@
 
 #ifdef POK_CONFIG_NEEDS_FUNC_STREQ
 
-/*
-** XXX: This is really crap !
-**
-** Please use strcmp instead.
-*/
 int streq(char *s1, char *s2) {
-  char *s11 = s1;
-  char *s22 = s2;
-
-  uint8_t minlen = strlen(s1) < strlen(s2) ? strlen(s1) : strlen(s2);
-  while (((s11 != NULL) && (s22 != NULL)) && (minlen > 0)) {
-    if (*s11 != *s22) {
-      return 0;
-    }
-    minlen--;
-    s11++;
-    s22++;
+  while (*s1 == *s2) {
+    if (*s1 == '\0')
+      return 1;
+    ++s1;
+    ++s2;
   }
-
-  return 1;
+  return 0;
 }
 
 #endif

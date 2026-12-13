@@ -1,0 +1,200 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2026 POK team
+ */
+
+#include "protocol.h"
+#include <stdint.h>
+
+#define REG(addr) (*(volatile uint32_t *)(addr))
+#define RCC 0x40021000u
+#define GPIOA 0x48000000u
+#define GPIOB 0x48000400u
+#define GPIOC 0x48000800u
+#define TIM2 0x40000000u
+#define USART1 0x40013800u
+#define NVIC_ISER 0xe000e100u
+#define NVIC_IPR ((volatile uint8_t *)0xe000e400u)
+#define BIT(n) (1u << (n))
+
+enum { TIM2_IRQ = 28, USART1_IRQ = 37, RX_MASK = 255 };
+enum { UART_ERROR = 0xf, UART_RXNE = BIT(5) };
+
+struct pin {
+  uint32_t port;
+  unsigned bit;
+};
+
+static const struct pin rows[] = {
+    {GPIOB, 2}, {GPIOA, 15}, {GPIOA, 2}, {GPIOA, 7},
+    {GPIOA, 6}, {GPIOA, 5},  {GPIOB, 0}, {GPIOA, 3},
+};
+
+static const struct pin reset = {GPIOC, 3}, latch = {GPIOC, 4},
+                        bank = {GPIOC, 5}, clock_pin = {GPIOB, 1},
+                        serial_data = {GPIOA, 4};
+static uint8_t image[LAB_IMAGE_BYTES];
+static uint16_t rx[RX_MASK + 1];
+static volatile unsigned head, tail, overflow, idle_rows;
+static unsigned reset_rows = 50;
+static unsigned row, phase, saver;
+
+static inline void pin_write(struct pin pin, unsigned high) {
+  REG(pin.port + 0x18) = BIT(pin.bit + (high ? 0 : 16));
+}
+
+static void output(struct pin pin, unsigned initial) {
+  const unsigned shift = 2 * pin.bit;
+  pin_write(pin, initial);
+  REG(pin.port + 8) |= 3u << shift; /* very high speed */
+  REG(pin.port) = (REG(pin.port) & ~(3u << shift)) | (1u << shift);
+}
+
+static inline void clock_bit(void) {
+  pin_write(clock_pin, 1);
+  asm volatile("nop" ::: "memory"); /* 250 ns at the POK reset clock */
+  pin_write(clock_pin, 0);
+}
+
+static void blank_rows(void) {
+  for (unsigned i = 0; i < 8; ++i)
+    pin_write(rows[i], 0);
+  /* Allow the row transistors to turn off before changing the PWM data.
+   * 16 cycles at 4 MHz gives at least 4 us after the last GPIO write. */
+  asm volatile(".rept 16\n\tnop\n\t.endr" ::: "memory");
+}
+
+static void send_byte(uint8_t byte) {
+  for (unsigned bit = 0x80; bit; bit >>= 1) {
+    pin_write(serial_data, byte & bit);
+    clock_bit();
+  }
+}
+
+void pok_lab_usart1_irq(void) {
+  const unsigned status = REG(USART1 + 0x1c);
+  if (!(status & (UART_ERROR | UART_RXNE)))
+    return;
+  const uint16_t byte = status & UART_RXNE ? REG(USART1 + 0x24) : 0;
+  if (status & UART_ERROR)
+    REG(USART1 + 0x20) = status & UART_ERROR;
+  idle_rows = LAB_IDLE_ROWS;
+  const unsigned next = (head + 1) & RX_MASK;
+  if (next == tail)
+    overflow = 1;
+  else {
+    rx[head] = status & UART_ERROR ? LAB_RX_ERROR : byte;
+    head = next;
+  }
+}
+
+uint16_t pok_lab_exchange(uint32_t update) {
+  if (update)
+    image[(update >> 8) - 1] = (uint8_t)update;
+
+  /* USART can preempt SVC. Keep just the queue mutation atomic. */
+  uint32_t primask;
+  asm volatile("mrs %0, primask; cpsid i" : "=r"(primask)::"memory");
+  uint16_t event = LAB_RX_EMPTY;
+  if (overflow) {
+    overflow = 0;
+    tail = head;
+    event = LAB_RX_ERROR;
+  } else if (tail != head) {
+    event = rx[tail];
+    tail = (tail + 1) & RX_MASK;
+  }
+  asm volatile("msr primask, %0" ::"r"(primask) : "memory");
+  return event;
+}
+
+void pok_lab_tim2_irq(void) {
+  REG(TIM2 + 0x10) = 0;
+
+  /* Atomic against the higher-priority UART resetting the idle countdown. */
+  asm volatile("cpsid i" ::: "memory");
+  const unsigned idle = idle_rows == 0;
+  if (!idle)
+    --idle_rows;
+  asm volatile("cpsie i" ::: "memory");
+
+  if (reset_rows) {
+    if (--reset_rows == 0) {
+      pin_write(reset, 1);
+      pin_write(bank, 0);
+      pin_write(serial_data, 1);
+      for (unsigned bit = 0; bit < 144; ++bit)
+        clock_bit();
+      pin_write(latch, 0);
+    }
+    return;
+  }
+
+  if (row == 0) {
+    saver = idle;
+    if (saver)
+      ++phase;
+  }
+  /* Shift while the previous row is still lit, then blank it before the
+   * latch edge so the updated PWM values never illuminate the old row. */
+  pin_write(bank, 1);
+  pin_write(latch, 1);
+  for (unsigned i = LAB_ROW_BYTES; i-- > 0;)
+    send_byte(saver ? lab_saver_byte(phase >> 2, row, i)
+                    : image[row * LAB_ROW_BYTES + i]);
+  blank_rows();
+  pin_write(latch, 0);
+  pin_write(rows[row], 1);
+  row = (row + 1) & 7u;
+}
+
+void pok_lab_init(void) {
+  REG(RCC + 0x4c) |= 7u;      /* GPIO A, B and C */
+  REG(RCC + 0x58) |= BIT(0);  /* TIM2 */
+  REG(RCC + 0x60) |= BIT(14); /* USART1 */
+  (void)REG(RCC + 0x60);      /* allow peripheral clocks to settle */
+  output(reset, 0);
+  output(latch, 1);
+  output(bank, 1);
+  output(clock_pin, 0);
+  output(serial_data, 0);
+  for (unsigned i = 0; i < 8; ++i)
+    output(rows[i], 0);
+
+  /* USART1 RX on PB7 (AF7), 38400 8N1, USART1SEL=PCLK2. */
+  REG(RCC + 0x88) &= ~3u;
+  REG(GPIOB + 0x20) = (REG(GPIOB + 0x20) & ~(15u << 28)) | (7u << 28);
+  REG(GPIOB + 0x0c) = (REG(GPIOB + 0x0c) & ~(3u << 14)) | (1u << 14);
+  REG(GPIOB) = (REG(GPIOB) & ~(3u << 14)) | (2u << 14);
+  REG(USART1) = 0;
+  REG(USART1 + 4) = 0;
+  REG(USART1 + 8) = BIT(0); /* EIE */
+  REG(USART1 + 0x0c) = 104; /* 4 MHz / 38400, rounded */
+
+  REG(TIM2 + 0x28) = 3;    /* 4 MHz / 4 = 1 MHz */
+  REG(TIM2 + 0x2c) = 1999; /* 2 ms update */
+  REG(TIM2 + 0x14) = 1;    /* load the prescaler */
+  REG(TIM2 + 0x10) = 0;
+  REG(TIM2 + 0x0c) = 1; /* update IRQ */
+
+  /* UART can preempt all three. TIM2 must not be preempted by either
+   * scheduler exception, whose entry assumes a thread-mode exception. */
+  REG(0xe000ed1c) = 0x10000000u; /* SVC */
+  REG(0xe000ed20) = 0x10000000u; /* SysTick */
+  NVIC_IPR[TIM2_IRQ] = 0x10;
+  NVIC_IPR[USART1_IRQ] = 0;
+  idle_rows = LAB_IDLE_ROWS;
+  REG(NVIC_ISER) = BIT(TIM2_IRQ);
+  REG(NVIC_ISER + 4) = BIT(USART1_IRQ - 32);
+  REG(USART1) = BIT(5) | BIT(2) | BIT(0); /* RXNEIE, RE, UE */
+  REG(TIM2) = 1;
+}

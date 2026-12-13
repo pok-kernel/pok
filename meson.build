@@ -471,7 +471,12 @@ if ocarina_output != ''
   scenarios += [ocarina_scenario]
 endif
 spar_output = get_option('spar_output')
-arm_aadl = spar_output != '' and get_option('spar_example') == 'stm32l475-schedule'
+spar_example = get_option('spar_example')
+arm_lab = 'stm32l475-lab'
+arm_aadl = spar_output != '' and spar_example in ['stm32l475-schedule', arm_lab]
+if spar_output != '' and spar_example == arm_lab and not get_option('pok_examples').contains(arm_lab)
+  error('Select the lab with -Dpok_examples=stm32l475-lab')
+endif
 if arm_aadl and not arm
   error('The STM32 AADL example requires the B-L475E-IOT01A cross file')
 endif
@@ -496,7 +501,7 @@ if arm
     error('Cortex-M4 supports only the STM32 Spar deployment')
   endif
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
-  if arm_aadl
+  if arm_aadl and spar_example == 'stm32l475-schedule'
     scenarios = ['stm32l475-aadl-schedule']
   elif not arm_rtt and qemu_arm.found() and get_option('pok_examples').length() == 0
     scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single']
@@ -517,8 +522,14 @@ local_middleware_tests = {
 }
 example_directories = {}
 foreach example : get_option('pok_examples')
-  if arm != arm_examples.contains(example)
+  if arm != (arm_examples.contains(example) or example == arm_lab)
     error('Example does not support this target: ' + example)
+  endif
+  if example == arm_lab and not arm_rtt
+    error('The STM32L475 lab requires -Dstm32l475_console=rtt')
+  endif
+  if example == arm_lab and (spar_output == '' or spar_example != arm_lab)
+    error('The STM32L475 lab requires Spar output from its AADL model; see examples/stm32l475-lab/README.md')
   endif
   example_directories += {'example-' + example: 'examples' / example}
 endforeach
@@ -610,7 +621,8 @@ foreach scenario : scenarios + example_directories.keys()
   elif scenario == ocarina_scenario
     subdir('build-aux/ocarina')
   else
-    config = files((scenario == 'stm32l475-aadl-schedule' ? spar_output : directory) / 'config.yaml')
+    generated_arm = scenario in ['stm32l475-aadl-schedule', 'example-' + arm_lab]
+    config = files((generated_arm ? spar_output : directory) / 'config.yaml')
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
     # as reconfiguration dependencies even if only the source manifest changes.
@@ -694,6 +706,11 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
+    if scenario == 'example-' + arm_lab
+      extra_kernel = files(directory / 'board.c')
+      kernel_args += ['-DPOK_ARM_LAB', '-I' + meson.project_source_root() / directory]
+      asm_args += ['-DPOK_ARM_LAB']
+    endif
     if is_standalone_test
       kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1']
       # The timed mutex fixture measures guest time from its partition.

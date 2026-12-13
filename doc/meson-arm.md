@@ -154,3 +154,8 @@ The UART-driven QEMU assertions run only with the UART backend.
 As with the UART build, the hello and schedule fixtures use a
 semihosting breakpoint to exit; when running on hardware, stop at
 `pok_shutdown` if you want to avoid executing it.
+
+## Serial RGB matrix lab
+
+See the [STM32L475 lab example](../examples/stm32l475-lab/README.md) for
+the opt-in RTT build, serial protocol and board verification procedure.

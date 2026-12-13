@@ -21,6 +21,12 @@
 #include <core/time.h>
 #include <libc.h>
 
+#ifdef POK_ARM_LAB
+#include "protocol.h"
+void pok_lab_init(void);
+uint16_t pok_lab_exchange(uint32_t update);
+#endif
+
 #define REG32(addr) (*(volatile uint32_t *)(addr))
 #define SYST_CSR REG32(0xe000e010)
 #define SYST_RVR REG32(0xe000e014)
@@ -166,6 +172,9 @@ pok_ret_t pok_arch_idle(void) {
 
 void pok_arm_start_tick(void) {
   POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
+#ifdef POK_ARM_LAB
+  pok_lab_init();
+#endif
   SYST_CSR = 7; /* core clock, IRQ, enable */
 }
 
@@ -279,6 +288,20 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       result = pok_cons_write((const char *)addr, frame->r2) ? POK_ERRNO_OK
                                                              : POK_ERRNO_EINVAL;
     break;
+#ifdef POK_ARM_LAB
+  case LAB_EXCHANGE:
+    if (frame->r12 != 2 || (addr & 1u) ||
+        !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint16_t)) ||
+        (frame->r2 &&
+         (!(frame->r2 >> 8) || (frame->r2 >> 8) > LAB_IMAGE_BYTES ||
+          (frame->r2 & 0xffu) == 0xffu)))
+      result = POK_ERRNO_EINVAL;
+    else {
+      *(uint16_t *)addr = pok_lab_exchange(frame->r2);
+      result = POK_ERRNO_OK;
+    }
+    break;
+#endif
   case POK_SYSCALL_GETTICK:
     if (frame->r12 != 2 || (addr & 7u) ||
         !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint64_t)))

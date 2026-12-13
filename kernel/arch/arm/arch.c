@@ -26,7 +26,7 @@
 void pok_lab_init(void);
 void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]);
 void pok_lab_display(uint32_t update);
-void pok_lab_link(unsigned active);
+void pok_lab_link(unsigned active, unsigned phase);
 #endif
 
 #define REG32(addr) (*(volatile uint32_t *)(addr))
@@ -397,13 +397,21 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
 }
 #endif
 
-#ifdef POK_CONFIG_ARM_SAMPLING_SIZE
+#ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
 #include "../../../libpok/include/arinc653/arm-sampling.h"
 
-static uint8_t sample[POK_CONFIG_ARM_SAMPLING_SIZE];
-static uint32_t sample_size;
-static uint64_t sample_time;
-static bool_t sample_open[2];
+static const struct {
+  uint32_t owner[2];
+  const char *name[2];
+  uint32_t capacity, refresh_us;
+} sampling_channels[] = POK_CONFIG_ARM_SAMPLING_CHANNELS;
+
+static struct {
+  uint64_t time;
+  uint32_t size;
+  bool_t open[2];
+  uint8_t bytes[POK_CONFIG_ARM_SAMPLING_MAX_SIZE];
+} samples[sizeof(sampling_channels) / sizeof(sampling_channels[0])];
 
 static bool_t sample_writable(uint32_t base, uint32_t addr, uint32_t size) {
   return contains(base + REGION_SIZE, REGION_SIZE, addr, size);
@@ -412,57 +420,70 @@ static bool_t sample_writable(uint32_t base, uint32_t addr, uint32_t size) {
 static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
                               uint32_t addr) {
   enum { OK, NO_SAMPLE, INVALID_PARAM = 3, INVALID_CONFIG, INVALID_MODE };
-  const uint64_t refresh = 1000ull * POK_CONFIG_ARM_SAMPLING_REFRESH_US;
-  const bool_t source = owner == POK_CONFIG_ARM_SAMPLING_SOURCE;
-  const unsigned end = source ? 0 : 1;
   struct arm_sampling_request req;
-  if (!source && owner != POK_CONFIG_ARM_SAMPLING_DESTINATION)
-    return INVALID_MODE;
+  const unsigned channels = sizeof(samples) / sizeof(samples[0]);
   if (!contains(base, SLOT_SIZE, addr, sizeof(req)))
     return INVALID_PARAM;
   memcpy(&req, (void *)addr, sizeof(req));
 
+  unsigned index, end;
   if (op == SAMPLING_CREATE || op == SAMPLING_ID) {
-    const char *name = source ? POK_CONFIG_ARM_SAMPLING_SOURCE_NAME
-                              : POK_CONFIG_ARM_SAMPLING_DESTINATION_NAME;
-    for (unsigned i = 0;; ++i) {
-      if (!contains(base, SLOT_SIZE, req.address, i + 1))
-        return INVALID_PARAM;
-      if (((const char *)req.address)[i] != name[i])
-        return INVALID_CONFIG;
-      if (!name[i])
-        break;
+    for (index = 0; index < channels; ++index) {
+      end = sampling_channels[index].owner[0] == owner ? 0 : 1;
+      if (sampling_channels[index].owner[end] != owner)
+        continue;
+      const char *name = sampling_channels[index].name[end];
+      unsigned i = 0;
+      for (;; ++i) {
+        if (!contains(base, SLOT_SIZE, req.address, i + 1))
+          return INVALID_PARAM;
+        if (((const char *)req.address)[i] != name[i])
+          break;
+        if (!name[i])
+          goto found;
+      }
     }
+    return INVALID_CONFIG;
+  found:
     if ((req.id & 3) || !sample_writable(base, req.id, 4))
       return INVALID_PARAM;
     if (op == SAMPLING_CREATE &&
-        (req.length != sizeof(sample) || req.direction != end ||
-         req.refresh != refresh))
+        (req.length != sampling_channels[index].capacity ||
+         req.direction != end ||
+         req.refresh != 1000ull * sampling_channels[index].refresh_us))
       return INVALID_CONFIG;
-    if (op == SAMPLING_ID && !sample_open[end])
+    const bool_t existed = samples[index].open[end];
+    if (op == SAMPLING_ID && !existed)
       return INVALID_MODE;
-    *(uint32_t *)req.id = end + 1;
-    const bool_t existed = sample_open[end];
-    sample_open[end] = TRUE;
+    *(uint32_t *)req.id = 2 * index + end + 1;
+    samples[index].open[end] = TRUE;
     return existed && op == SAMPLING_CREATE ? NO_SAMPLE : OK;
   }
-  if (req.id != end + 1)
+  if (!req.id || req.id > 2 * channels)
     return INVALID_PARAM;
-  if (!sample_open[end])
+  index = (req.id - 1) / 2;
+  end = (req.id - 1) % 2;
+  if (sampling_channels[index].owner[end] != owner)
+    return INVALID_PARAM;
+  if (!samples[index].open[end])
     return INVALID_MODE;
 
+  const bool_t source = end == 0;
+  const uint32_t capacity = sampling_channels[index].capacity;
+  const uint64_t refresh = 1000ull * sampling_channels[index].refresh_us;
   const uint64_t now = POK_GETTICK();
-  const bool_t valid = sample_size && now - sample_time <= refresh;
+  const bool_t valid =
+      samples[index].size && now - samples[index].time <= refresh;
   switch (op) {
   case SAMPLING_WRITE:
     if (!source)
       return INVALID_MODE;
-    if (!req.length || req.length > sizeof(sample) ||
+    if (!req.length || req.length > capacity ||
         !contains(base, SLOT_SIZE, req.address, req.length))
       return INVALID_PARAM;
-    memcpy(sample, (void *)req.address, req.length);
-    sample_time = now;
-    sample_size = req.length;
+    memcpy(samples[index].bytes, (void *)req.address, req.length);
+    samples[index].time = now;
+    samples[index].size = req.length;
     return OK;
   case SAMPLING_READ:
     if (source)
@@ -470,18 +491,17 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
     if (((req.length | req.validity) & 3) || req.length == req.validity ||
         !sample_writable(base, req.length, 4) ||
         !sample_writable(base, req.validity, 4) ||
-        !sample_writable(base, req.address, sizeof(sample)) ||
-        (req.length < req.address + sizeof(sample) &&
-         req.address < req.length + 4) ||
-        (req.validity < req.address + sizeof(sample) &&
+        !sample_writable(base, req.address, capacity) ||
+        (req.length < req.address + capacity && req.address < req.length + 4) ||
+        (req.validity < req.address + capacity &&
          req.address < req.validity + 4))
       return INVALID_PARAM;
-    memcpy((void *)req.address, sample, sample_size);
-    *(uint32_t *)req.length = sample_size;
+    memcpy((void *)req.address, samples[index].bytes, samples[index].size);
+    *(uint32_t *)req.length = samples[index].size;
     *(uint32_t *)req.validity = valid;
-    return sample_size ? OK : NO_SAMPLE;
+    return samples[index].size ? OK : NO_SAMPLE;
   case SAMPLING_STATUS: {
-    struct arm_sampling_status out = {refresh, sizeof(sample), end, valid, 0};
+    struct arm_sampling_status out = {refresh, capacity, end, valid, 0};
     if (!sample_writable(base, req.address, sizeof(out)))
       return INVALID_PARAM;
     memcpy((void *)req.address, &out, sizeof(out));
@@ -512,7 +532,7 @@ uint32_t pok_arm_syscall(uint32_t sp) {
                                 : FIFO_INVALID_PARAM;
     return sp;
 #endif
-#ifdef POK_CONFIG_ARM_SAMPLING_SIZE
+#ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
   case ARM_SAMPLING_SVC:
     frame->r0 =
         frame->r12 == 2
@@ -544,10 +564,10 @@ uint32_t pok_arm_syscall(uint32_t sp) {
   case LAB_LINK:
     if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_DESTINATION)
       break;
-    if (frame->r12 != 1 || addr > 1)
+    if (frame->r12 != 2 || addr > 1 || frame->r2 > LAB_WAVE_PHASE_MASK)
       result = POK_ERRNO_EINVAL;
     else {
-      pok_lab_link(addr);
+      pok_lab_link(addr, frame->r2);
       result = POK_ERRNO_OK;
     }
     break;

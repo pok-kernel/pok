@@ -51,6 +51,7 @@ static volatile struct {
   unsigned wire_digest, drained, drain_digest;
 } uart_stats;
 static unsigned reset_rows = 1u + 99999u / POK_CONFIG_STM32_TIM2_PERIOD_US;
+static volatile unsigned display_state;
 static unsigned row, phase, saver;
 
 static inline void pin_write(struct pin pin, unsigned high) {
@@ -117,7 +118,10 @@ void pok_lab_usart1_irq(void) {
   }
 }
 
-void pok_lab_link(unsigned active) { link_active = active; }
+void pok_lab_link(unsigned active, unsigned next_phase) {
+  /* Called by SVC. Publish both fields together for the scan interrupt. */
+  display_state = (next_phase << 1) | active;
+}
 
 void pok_lab_display(uint32_t update) {
   if (update) {
@@ -154,7 +158,8 @@ void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]) {
 void pok_lab_tim2_irq(void) {
   REG(TIM2 + 0x10) = 0;
 
-  const unsigned idle = !link_active;
+  const unsigned state = display_state;
+  const unsigned idle = !(state & 1u);
 
   if (reset_rows) {
     if (--reset_rows == 0) {
@@ -169,16 +174,17 @@ void pok_lab_tim2_irq(void) {
   }
 
   if (row == 0) {
+    link_active = !idle;
     saver = idle;
     if (saver)
-      ++phase;
+      phase = state >> 1;
   }
   /* Shift while the previous row is still lit, then blank it before the
    * latch edge so the updated PWM values never illuminate the old row. */
   pin_write(bank, 1);
   pin_write(latch, 1);
   for (unsigned i = LAB_ROW_BYTES; i-- > 0;)
-    send_byte(saver ? lab_saver_byte(phase >> 2, row, i)
+    send_byte(saver ? lab_saver_byte(phase, row, i)
                     : image[row * LAB_ROW_BYTES + i]);
   blank_rows();
   pin_write(latch, 0);

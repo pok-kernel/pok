@@ -39,7 +39,11 @@ If the latest sample is absent or older than three seconds, the display
 partition requests the moving RGB wave. It leaves the receive framebuffer
 intact. A fresh sample switches back at the next scan boundary. Send a marker
 to begin a fresh frame. The animation also appears when no host sends
-anything after boot.
+anything after boot. A second sampling port carries only the one-byte wave
+phase, derived from system time and published by the serial partition when
+it has no UART data to drain. The display uses the latest valid phase while
+idle and holds the last phase if samples stop. TIM2 latches that phase at
+the start of a full scan so all eight rows use the same value.
 
 ## Deployment
 

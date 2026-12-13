@@ -36,25 +36,52 @@ data and makes the parser wait for a fresh marker.
 
 After three seconds with no USART traffic, the matrix switches at a scan
 boundary to a moving RGB wave. It leaves the receive framebuffer intact.
-Traffic switches back to that buffer by the next full scan; send a marker
+After an activity message reaches the display partition, the next full scan
+switches back to that buffer; send a marker
 to begin a fresh frame. The animation also appears when no host sends
 anything after boot.
 
 ## Deployment
 
-- One unprivileged 32 KiB partition parses the wire stream. A narrow, lab-only
-  SVC publishes at most one validated RGB component and returns one queued
-  receive event through a checked partition pointer.
-- The USART1 ISR owns the receive queue and can preempt the TIM2 row handler.
-  TIM2 scans every 2 ms (nominally 62.5 complete scans/s) independently of
-  the POK SysTick schedule. GPIO, timers, UART and framebuffer remain
-  privileged.
-- Spar generates the deployment YAML from the AADL model: one bound
-  partition, one C entry thread, and a single 10 ms slot per major frame.
-  Meson uses that YAML to generate the deployment headers. Regenerate
-  the YAML after changing the model and point Meson at the new output.
+- The unprivileged serial partition parses the wire stream and sends ordered
+  batches of up to 32 ordered 4-byte updates (or activity notifications) through an ARINC 653 FIFO
+  queuing port. The display partition receives them and publishes validated
+  updates to the framebuffer. Neither partition can call the other's board
+  service.
+- The AADL model configures the 32-message FIFO and two 32 KiB partitions,
+  each with one C entry thread and a 5 ms slot. Regenerate the YAML after
+  changing the model and point Meson at the new output.
+- A full FIFO makes the sender hold the pending batch until the display
+  drains the queue. If the separate USART receive ring overflows in the
+  meantime, the parser waits for a new frame marker.
+- USART1 and TIM2 remain privileged. TIM2 scans every 2 ms (nominally
+  62.5 complete scans/s) independently of both partition windows.
 - Spar does not generate the USART or TIM2 handlers, the shield driver,
   or the parser. The 2 ms row refresh is independent of the AADL schedule.
+
+## Clock and playback diagnostics
+
+The default remains the reset 4 MHz MSI clock. For hardware-only evaluation
+at 16 MHz, configure with `-Dstm32l475_lab_fast_clock=true`. The lab scales
+SysTick, the USART divisor, the TIM2 prescaler and the DM163 delays together.
+Leave this option off in QEMU builds without FLASH register emulation.
+
+The two board IRQs complete outstanding writes before exception return.
+During sustained playback the nonblocking APEX FIFO may report full; the
+source retries the pending batch in order. The UART has no flow control:
+if the independent receive ring fills, the accumulated input is dropped
+and parsing resumes at the next marker.
+
+For SWD diagnosis, halt only after the stream and queued work have drained.
+`uart_stats` records UART bytes, hardware overruns, other UART errors,
+ring rejections, queued bytes discarded, peak ring usage, applied update
+count and checksum, then wire checksum and drained-event count/checksum.
+The checksums start at zero and use `hash = (hash ^ value) * 16777619`
+modulo 2^32, with the packed update as the applied value. The partition
+ELFs expose `source_stats` and `destination_stats` (message-component
+count, checksum, failure site and error code). Kernel `lab_faults` tracks
+recoverable partition faults. Resume the target after reading; unhalted
+SWD snapshots may be partial when the CPU is sleeping.
 
 ## Verification
 

@@ -26,11 +26,11 @@
 .rept 28
 .word Fault_Handler
 .endr
-.word pok_lab_tim2_irq
+.word Lab_TIM2_Handler
 .rept 8
 .word Fault_Handler
 .endr
-.word pok_lab_usart1_irq
+.word Lab_USART1_Handler
 .rept 44
 .word Fault_Handler
 .endr
@@ -92,6 +92,21 @@ Reset_Handler:
 
 exception SVC_Handler, pok_arm_syscall
 exception SysTick_Handler, pok_arm_tick
+
+#ifdef POK_ARM_LAB
+/* Complete peripheral and SRAM writes before exception return. */
+.macro lab_irq name, handler
+.thumb_func
+\name:
+    push {r3, lr}
+    bl \handler
+    pop {r3, lr}
+    dsb
+    bx lr
+.endm
+lab_irq Lab_TIM2_Handler, pok_lab_tim2_irq
+lab_irq Lab_USART1_Handler, pok_lab_usart1_irq
+#endif
 
 .thumb_func
 PartitionFault_Handler:

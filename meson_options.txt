@@ -33,3 +33,6 @@ option('ocarina_node', type: 'combo', choices: ['sender', 'receiver'],
 
 option('stm32l475_console', type: 'combo', choices: ['uart', 'rtt'], value: 'uart',
   description: 'Console backend for B-L475E-IOT01A (RTT is output-only)')
+
+option('stm32l475_lab_fast_clock', type: 'boolean', value: false,
+  description: 'Run the STM32L475 lab at 16 MHz (disable for QEMU without FLASH registers)')

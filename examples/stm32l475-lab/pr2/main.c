@@ -14,6 +14,7 @@
 
 #include "../protocol.h"
 #include <arinc653/queueing.h>
+#include <arinc653/sampling.h>
 #include <core/syscall.h>
 
 static volatile uint32_t destination_stats[4];
@@ -33,10 +34,33 @@ int main(void) {
                       LAB_FIFO_DEPTH, DESTINATION, FIFO, &port, &rc);
   if (rc != NO_ERROR && rc != NO_ACTION)
     failed(1, rc);
+  SAMPLING_PORT_ID_TYPE link;
+  SAMPLING_PORT_NAME_TYPE link_name = "link_in";
+  CREATE_SAMPLING_PORT(link_name, 1, DESTINATION, LAB_LINK_REFRESH_NS, &link,
+                       &rc);
+  if (rc != NO_ERROR && rc != NO_ACTION)
+    failed(4, rc);
+  unsigned last_active = 2; /* Publish even after a partition restart. */
   for (;;) {
     uint32_t updates[LAB_BATCH_UPDATES];
     MESSAGE_SIZE_TYPE size;
     RECEIVE_QUEUING_MESSAGE(port, 0, (MESSAGE_ADDR_TYPE)updates, &size, &rc);
+    RETURN_CODE_TYPE link_rc;
+    MESSAGE_SIZE_TYPE link_size;
+    VALIDITY_TYPE validity;
+    uint8_t status;
+    READ_SAMPLING_MESSAGE(link, (MESSAGE_ADDR_TYPE)&status, &link_size,
+                          &validity, &link_rc);
+    if (link_rc != NO_ERROR && link_rc != NO_ACTION)
+      failed(5, link_rc);
+    unsigned active = link_rc == NO_ERROR && validity == VALID &&
+                      link_size == 1 && status == 1;
+    if (active != last_active) {
+      pok_ret_t res = pok_syscall1((pok_syscall_id_t)LAB_LINK, active);
+      if (res != POK_ERRNO_OK)
+        failed(6, res);
+      last_active = active;
+    }
     if (rc == NOT_AVAILABLE) {
       asm volatile("wfi" ::: "memory");
       continue;

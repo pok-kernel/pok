@@ -90,16 +90,19 @@ def check(qemu, elf, directory):
                     request("qmp_capabilities")
                     request("cont")
                     wait_for(lambda: number("reset_rows") == 0, "TIM2 is not ticking")
+                    assert number("link_active") == 0
                     send(bytes([255, 7]))
                     wait_for(lambda: memory("image", 3) == bytes([7, 0, 0]),
                              "first component was not displayed incrementally")
                     send(bytes([8, 9]))
                     wait_for(lambda: memory("image", 3) == bytes([7, 8, 9]),
                              "remaining components were not received")
+                    assert number("link_active") == 1
                     assert number("saver") == 0
 
                     wait_for(lambda: number("saver") == 1, "idle animation never started",
                              timeout=20)
+                    assert number("link_active") == 0
                     phase = number("phase")
                     wait_for(lambda: number("phase") > phase, "animation did not advance")
                     assert memory("image", 3) == bytes([7, 8, 9])

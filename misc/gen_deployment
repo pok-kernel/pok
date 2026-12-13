@@ -279,6 +279,12 @@ def gen_kernel_deployment_h(fd, config):
         configs["PARTITIONS_SCHEDULER"] = c_list(["POK_SCHED_{}".format(v) for v in schedulers], is_symbol=True)
         includes.add("core/schedvalues.h")
 
+    period = config.get("stm32_tim2_period_us")
+    if period is not None:
+        if option_value(config, "target.bsp") != "b-l475e-iot01a" or type(period) is not int or not 1 <= period <= 0xffffffff:
+            raise ValueError("invalid STM32 TIM2 period (microseconds)")
+        configs["STM32_TIM2_PERIOD_US"] = period
+
     queue = config.get("arm_fifo")
     if queue is not None:
         source, destination = queue["source"], queue["destination"]

@@ -30,7 +30,6 @@ enum {
   LAB_DISPLAY = 709,
   LAB_FIFO_DEPTH = 32,
   LAB_BATCH_UPDATES = 32,
-  LAB_IDLE_ROWS = 1500, /* 3 seconds at one row every 2 ms */
 };
 
 /* The wire image is row-major RGB. An update packs a one-based component

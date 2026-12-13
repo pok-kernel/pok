@@ -41,3 +41,26 @@ build-aux/test-ppc-prep build-arrays2 ocarina_data_arrays2 'Received value: Bonj
 
 QEMU checks that the receiver gets the sampled array. The test stops the
 emulator because the example keeps running.
+
+## Reproduce the AeroTech09 first-tick stall (#214)
+
+Build the AeroTech09 example as above, replacing `data-arrays2` with
+`case-study-aerotech09`, then run
+`build-aux/ocarina/test-aerotech09-prep BUILD_DIR`. The test requires the
+first four orders in sequence, a received temperature and no fatal errors.
+
+To reproduce the missed first deadline deterministically, temporarily insert
+this delay just after `time_last = get_ppc_tb();` in
+`pok_bsp_time_init()` in `kernel/arch/ppc/timer.c`, then rebuild:
+
+```c
+while (get_ppc_tb() - time_last < 5 * time_inter) {
+}
+```
+
+This advances the time base by at least five ticks between the initial
+time-base read and timer arming, as can happen when the host deschedules
+QEMU. The old initialization rejects the expired deadline without arming the
+timer: the ROM prints its boot banner but never reaches the receiving
+partition in the 10-second test. With unconditional first-tick arming, the same delayed build
+passes the unchanged payload checks. Remove the injected delay after testing.

@@ -39,17 +39,17 @@ end stm32.iot;
 thread parser
 end parser;
 
-data component_update
-end component_update;
+data component_updates
+end component_updates;
 
 process serial_app
 features
-    updates_out : out event data port component_update;
+    updates_out : out event data port component_updates;
 end serial_app;
 
 process display_app
 features
-    updates_in : in event data port component_update;
+    updates_in : in event data port component_updates;
 end display_app;
 
 process implementation serial_app.run
@@ -83,8 +83,8 @@ connections
 properties
     Actual_Processor_Binding => (reference (cpu.serial)) applies to pr1;
     Actual_Processor_Binding => (reference (cpu.display)) applies to pr2;
-    POK::FIFO_Message_Size => 4 Byte applies to updates;
-    POK::FIFO_Depth => 64 applies to updates;
+    POK::FIFO_Message_Size => 128 Byte applies to updates;
+    POK::FIFO_Depth => 32 applies to updates;
 end lab.arm;
 
 end stm32_lab;

@@ -20,20 +20,23 @@ int main(void) {
   QUEUING_PORT_ID_TYPE port;
   RETURN_CODE_TYPE rc;
   QUEUING_PORT_NAME_TYPE name = "updates_in";
-  CREATE_QUEUING_PORT(name, sizeof(uint32_t), LAB_FIFO_DEPTH, DESTINATION, FIFO,
-                      &port, &rc);
+  CREATE_QUEUING_PORT(name, LAB_BATCH_UPDATES * sizeof(uint32_t),
+                      LAB_FIFO_DEPTH, DESTINATION, FIFO, &port, &rc);
   if (rc != NO_ERROR && rc != NO_ACTION)
     return 1;
   for (;;) {
-    uint32_t update;
+    uint32_t updates[LAB_BATCH_UPDATES];
     MESSAGE_SIZE_TYPE size;
-    RECEIVE_QUEUING_MESSAGE(port, 0, (MESSAGE_ADDR_TYPE)&update, &size, &rc);
+    RECEIVE_QUEUING_MESSAGE(port, 0, (MESSAGE_ADDR_TYPE)updates, &size, &rc);
     if (rc == NOT_AVAILABLE) {
       asm volatile("wfi" ::: "memory");
       continue;
     }
-    if (rc != NO_ERROR || size != sizeof(update) ||
-        pok_syscall1((pok_syscall_id_t)LAB_DISPLAY, update) != POK_ERRNO_OK)
+    if (rc != NO_ERROR || size <= 0 ||
+        size > (MESSAGE_SIZE_TYPE)sizeof(updates) || size % sizeof(updates[0]))
+      return 1;
+    if (pok_syscall2((pok_syscall_id_t)LAB_DISPLAY, (uint32_t)updates,
+                     size / sizeof(updates[0])) != POK_ERRNO_OK)
       return 1;
   }
 }

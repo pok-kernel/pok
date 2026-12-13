@@ -74,9 +74,13 @@ static void blank_rows(void) {
 }
 
 static void send_byte(uint8_t byte) {
-  for (unsigned bit = 0x80; bit; bit >>= 1) {
-    pin_write(serial_data, byte & bit);
+  /* Fixed DM163 pins: use one BSRR write per data bit, without a branch
+   * or a variable bit position. Keep the existing SCK high-time delay. */
+  for (unsigned i = 0; i < 8; ++i) {
+    unsigned high = (byte >> 7) & 1u;
+    REG(GPIOA + 0x18) = (high << 4) | ((high ^ 1u) << 20);
     clock_bit();
+    byte <<= 1;
   }
 }
 
@@ -102,22 +106,23 @@ void pok_lab_display(uint32_t update) {
     image[(update >> 8) - 1] = (uint8_t)update;
 }
 
-uint16_t pok_lab_receive(void) {
-
-  /* USART can preempt SVC. Keep just the queue mutation atomic. */
+void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]) {
+  /* USART can preempt SVC. Bound the atomic drain to one batch. */
   uint32_t primask;
   asm volatile("mrs %0, primask; cpsid i" : "=r"(primask)::"memory");
-  uint16_t event = LAB_RX_EMPTY;
+  unsigned count = 0;
   if (overflow) {
     overflow = 0;
     tail = head;
-    event = LAB_RX_ERROR;
-  } else if (tail != head) {
-    event = rx[tail];
+    events[count++] = LAB_RX_ERROR;
+  }
+  while (count < LAB_BATCH_UPDATES && tail != head) {
+    events[count++] = rx[tail];
     tail = (tail + 1) & RX_MASK;
   }
   asm volatile("msr primask, %0" ::"r"(primask) : "memory");
-  return event;
+  if (count < LAB_BATCH_UPDATES)
+    events[count] = LAB_RX_EMPTY;
 }
 
 void pok_lab_tim2_irq(void) {

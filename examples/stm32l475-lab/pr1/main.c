@@ -21,25 +21,30 @@ int main(void) {
   RETURN_CODE_TYPE rc;
   unsigned next = LAB_IMAGE_BYTES;
   QUEUING_PORT_NAME_TYPE name = "updates_out";
-  CREATE_QUEUING_PORT(name, sizeof(uint32_t), LAB_FIFO_DEPTH, SOURCE, FIFO,
-                      &port, &rc);
+  CREATE_QUEUING_PORT(name, LAB_BATCH_UPDATES * sizeof(uint32_t),
+                      LAB_FIFO_DEPTH, SOURCE, FIFO, &port, &rc);
   if (rc != NO_ERROR && rc != NO_ACTION)
     return 1;
   for (;;) {
-    uint16_t event;
-    if (pok_syscall1((pok_syscall_id_t)LAB_RECEIVE, (uint32_t)&event) !=
+    uint32_t updates[LAB_BATCH_UPDATES];
+    unsigned count = 0;
+    uint16_t events[LAB_BATCH_UPDATES];
+    if (pok_syscall1((pok_syscall_id_t)LAB_RECEIVE, (uint32_t)events) !=
         POK_ERRNO_OK)
       return 1;
-    if (event == LAB_RX_EMPTY) {
+    while (count < LAB_BATCH_UPDATES && events[count] != LAB_RX_EMPTY) {
+      updates[count] = lab_parse(&next, events[count]);
+      ++count;
+    }
+    if (!count) {
       asm volatile("wfi" ::: "memory");
       continue;
     }
-    uint32_t update = lab_parse(&next, event);
-    /* Keep this update until accepted. If the RX ring overflows meanwhile,
+    /* Keep this batch until accepted. If the RX ring overflows meanwhile,
      * LAB_RX_ERROR puts the parser back into marker search. */
     do {
-      SEND_QUEUING_MESSAGE(port, (MESSAGE_ADDR_TYPE)&update, sizeof(update), 0,
-                           &rc);
+      SEND_QUEUING_MESSAGE(port, (MESSAGE_ADDR_TYPE)updates,
+                           count * sizeof(updates[0]), 0, &rc);
       if (rc == NOT_AVAILABLE)
         asm volatile("wfi" ::: "memory");
     } while (rc == NOT_AVAILABLE);

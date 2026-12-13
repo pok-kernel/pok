@@ -23,7 +23,8 @@ enum {
   LAB_NO_UPDATE = 0,
   LAB_RECEIVE = 708,
   LAB_DISPLAY = 709,
-  LAB_FIFO_DEPTH = 64,
+  LAB_FIFO_DEPTH = 32,
+  LAB_BATCH_UPDATES = 32,
   LAB_IDLE_ROWS = 1500, /* 3 seconds at one row every 2 ms */
 };
 

@@ -24,7 +24,7 @@
 #ifdef POK_ARM_LAB
 #include "protocol.h"
 void pok_lab_init(void);
-uint16_t pok_lab_receive(void);
+void pok_lab_receive(uint16_t events[LAB_BATCH_UPDATES]);
 void pok_lab_display(uint32_t update);
 #endif
 
@@ -405,23 +405,34 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_SOURCE)
       break;
     if (frame->r12 != 1 || (addr & 1u) ||
-        !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint16_t)))
+        !contains(base + REGION_SIZE, REGION_SIZE, addr, LAB_BATCH_UPDATES * sizeof(uint16_t)))
       result = POK_ERRNO_EINVAL;
     else {
-      *(uint16_t *)addr = pok_lab_receive();
+      pok_lab_receive((uint16_t *)addr);
       result = POK_ERRNO_OK;
     }
     break;
   case LAB_DISPLAY:
     if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_DESTINATION)
       break;
-    if (frame->r12 != 1 ||
-        (addr && (!(addr >> 8) || (addr >> 8) > LAB_IMAGE_BYTES ||
-                  (addr & 0xffu) == 0xffu)))
-      result = POK_ERRNO_EINVAL;
-    else {
-      pok_lab_display(addr);
-      result = POK_ERRNO_OK;
+    result = POK_ERRNO_EINVAL;
+    if (frame->r12 == 2 && !(addr & 3u) && frame->r2 &&
+        frame->r2 <= LAB_BATCH_UPDATES &&
+        contains(base + REGION_SIZE, REGION_SIZE, addr,
+                 frame->r2 * sizeof(uint32_t))) {
+      const uint32_t *updates = (const uint32_t *)addr;
+      unsigned i;
+      for (i = 0; i < frame->r2; ++i) {
+        uint32_t update = updates[i];
+        if (update && (!(update >> 8) || (update >> 8) > LAB_IMAGE_BYTES ||
+                       (update & 0xffu) == 0xffu))
+          break;
+      }
+      if (i == frame->r2) {
+        for (i = 0; i < frame->r2; ++i)
+          pok_lab_display(updates[i]);
+        result = POK_ERRNO_OK;
+      }
     }
     break;
 #endif

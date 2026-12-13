@@ -44,14 +44,14 @@ anything after boot.
 ## Deployment
 
 - The unprivileged serial partition parses the wire stream and sends ordered
-  4-byte updates (or activity notifications) through an ARINC 653 FIFO
+  batches of up to 32 ordered 4-byte updates (or activity notifications) through an ARINC 653 FIFO
   queuing port. The display partition receives them and publishes validated
   updates to the framebuffer. Neither partition can call the other's board
   service.
-- The AADL model configures the 64-message FIFO and two 32 KiB partitions,
+- The AADL model configures the 32-message FIFO and two 32 KiB partitions,
   each with one C entry thread and a 5 ms slot. Regenerate the YAML after
   changing the model and point Meson at the new output.
-- A full FIFO makes the sender hold the pending update until the display
+- A full FIFO makes the sender hold the pending batch until the display
   drains the queue. If the separate USART receive ring overflows in the
   meantime, the parser waits for a new frame marker.
 - USART1 and TIM2 remain privileged. TIM2 scans every 2 ms (nominally

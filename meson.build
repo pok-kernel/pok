@@ -19,6 +19,15 @@ endif
 cross_arch = ppc or sparc or arm
 
 if not cross_arch
+  string_compare = executable('string-compare-test',
+    'testsuite/unitary_tests/string-compare.c',
+    'libpok/libc/string/strcmp.c',
+    include_directories: include_directories('libpok/include'),
+    c_args: ['-fno-builtin', '-fsigned-char',
+      '-DPOK_CONFIG_NEEDS_FUNC_STRCMP', '-DPOK_CONFIG_NEEDS_FUNC_STRNCMP',
+      '-Dstrcmp=pok_test_strcmp', '-Dstrncmp=pok_test_strncmp'])
+  test('String comparison uses unsigned byte ordering', string_compare)
+
   osadl11_receiver = executable('osadl11-receiver-test',
     'testsuite/unitary_tests/osadl11-receiver.c',
     'examples/case-study-osadl11/receive.c',

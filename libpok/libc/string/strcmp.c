@@ -18,15 +18,14 @@
 #ifdef POK_CONFIG_NEEDS_FUNC_STRCMP
 
 __attribute__((weak)) int strcmp(const char *s1, const char *s2) {
-  unsigned int i;
-  for (i = 0;; i++) {
-    if (s1[i] == '\0' && s2[i] == '\0')
-      return 0;
-    if (s1[i] < s2[i])
-      return -1;
-    if (s1[i] > s2[i])
-      return 1;
+  const unsigned char *a = (const unsigned char *)s1;
+  const unsigned char *b = (const unsigned char *)s2;
+
+  while (*a != 0 && *a == *b) {
+    ++a;
+    ++b;
   }
+  return (*a > *b) - (*a < *b);
 }
 
 #endif
@@ -34,14 +33,14 @@ __attribute__((weak)) int strcmp(const char *s1, const char *s2) {
 #ifdef POK_CONFIG_NEEDS_FUNC_STRNCMP
 
 __attribute__((weak)) int strncmp(const char *s1, const char *s2, size_t size) {
-  unsigned int i;
-  for (i = 0; i < size; i++) {
-    if (s1[i] == '\0' && s2[i] == '\0')
-      return 0;
-    if (s1[i] < s2[i])
-      return -1;
-    if (s1[i] > s2[i])
-      return 1;
+  const unsigned char *a = (const unsigned char *)s1;
+  const unsigned char *b = (const unsigned char *)s2;
+
+  for (size_t i = 0; i < size; ++i) {
+    if (a[i] != b[i])
+      return (a[i] > b[i]) - (a[i] < b[i]);
+    if (a[i] == 0)
+      break;
   }
   return 0;
 }

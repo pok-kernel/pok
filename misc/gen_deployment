@@ -330,6 +330,18 @@ def gen_kernel_deployment_h(fd, config):
         configs["ARM_SAMPLING_MAX_SIZE"] = max(channel["size"] for channel in sampling)
         configs["ARM_SAMPLING_CHANNELS"] = "{" + ", ".join(channels) + "}"
 
+    devices = config.get("stm32_lab_devices")
+    if devices is not None:
+        if (option_value(config, "target.arch") != "arm" or queue is None
+                or not channels or set(devices) != {"uart", "pixels", "mode"}):
+            raise ValueError("invalid STM32 matrix device deployment")
+        for role, binding in devices.items():
+            owner, port = binding["partition"], binding["port"]
+            if owner not in partitions or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,28}", port):
+                raise ValueError("invalid STM32 matrix device endpoint")
+            configs["ARM_LAB_" + role.upper() + "_OWNER"] = partitions.index(owner)
+            configs["ARM_LAB_" + role.upper() + "_NAME"] = '"' + port + '"'
+
     if includes:
         add(fd, ["#include <{}>".format(v) for v in sorted(includes)])
         add(fd)

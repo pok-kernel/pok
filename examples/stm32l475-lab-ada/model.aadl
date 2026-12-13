@@ -50,14 +50,28 @@ end link_status;
 data wave_phase
 end wave_phase;
 
+device uart
+features
+    events_out : out event data port;
+end uart;
+
+device matrix
+features
+    pixels_in : in event data port;
+    mode_in : in data port;
+end matrix;
+
 process serial_app
 features
+    uart_in : in event data port;
     updates_out : out event data port component_updates;
     link_out : out data port link_status;
 end serial_app;
 
 process display_app
 features
+    pixels_out : out event data port;
+    mode_out : out data port;
     updates_in : in event data port component_updates;
     link_in : in data port link_status;
     wave_in : in data port wave_phase;
@@ -69,7 +83,7 @@ subcomponents
 properties
     POK::Needed_Memory_Size => 32768 Byte;
     POK::Additional_Features => (console, libc_stdio, libc_stdlib);
-    Source_Text => ("main.c");
+    Source_Text => ("serial_rx.adb");
 end serial_app.run;
 
 process implementation display_app.run
@@ -78,7 +92,7 @@ subcomponents
 properties
     POK::Needed_Memory_Size => 32768 Byte;
     POK::Additional_Features => (console, libc_stdio, libc_stdlib);
-    Source_Text => ("main.c");
+    Source_Text => ("display.adb");
 end display_app.run;
 
 thread phase_publisher
@@ -104,10 +118,15 @@ end lab;
 system implementation lab.arm
 subcomponents
     cpu : processor stm32.iot;
+    usart1 : device uart;
+    dm163 : device matrix;
     pr1 : process serial_app.run;
     pr2 : process display_app.run;
     pr3 : process screensaver_app.run;
 connections
+    input : port usart1.events_out -> pr1.uart_in { POK::FIFO_Message_Size => 64 Byte; POK::FIFO_Depth => 1; };
+    pixels : port pr2.pixels_out -> dm163.pixels_in { POK::FIFO_Message_Size => 128 Byte; POK::FIFO_Depth => 1; };
+    display_mode : port pr2.mode_out -> dm163.mode_in { POK::Sampling_Message_Size => 1 Byte; POK::Sampling_Refresh_Period => 250 ms; };
     updates : port pr1.updates_out -> pr2.updates_in;
     link : port pr1.link_out -> pr2.link_in;
     wave : port pr3.wave_out -> pr2.wave_in;

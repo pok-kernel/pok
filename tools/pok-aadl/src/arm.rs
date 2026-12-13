@@ -39,13 +39,22 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     let mut yaml = String::from("target:\n  arch: arm\n  bsp: b-l475e-iot01a\npartitions:\n");
     let mut fifo = None;
     let mut sampling = Vec::new();
+    let mut devices = std::collections::BTreeMap::new();
     let mut connected = std::collections::BTreeSet::new();
     for link in &root.connections {
         assert_eq!(link.kind, ConnectionKind::Port);
         assert!(!link.is_bidirectional);
         let mut endpoint = |path: &str, direction| {
             let (owner, feature) = path.split_once('.').expect("process.port");
-            let p = parts.iter().find(|p| p.name == owner).expect("port owner");
+            let p = root
+                .children
+                .iter()
+                .find(|p| p.name == owner)
+                .expect("port owner");
+            assert!(matches!(
+                p.category,
+                ComponentCategory::Process | ComponentCategory::Device
+            ));
             let f = p
                 .features
                 .iter()
@@ -53,10 +62,16 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
                 .expect("port feature");
             assert_eq!(f.direction, Some(direction));
             assert!(connected.insert(path.to_owned()), "port connected twice");
-            (ident(owner).to_owned(), ident(feature).to_owned(), f.kind)
+            (
+                ident(owner).to_owned(),
+                ident(feature).to_owned(),
+                f.kind,
+                p.category == ComponentCategory::Device,
+            )
         };
-        let (src, tx, kind) = endpoint(link.source.as_deref().unwrap(), Direction::Out);
-        let (dst, rx, other_kind) = endpoint(link.destination.as_deref().unwrap(), Direction::In);
+        let (src, tx, kind, src_device) = endpoint(link.source.as_deref().unwrap(), Direction::Out);
+        let (dst, rx, other_kind, dst_device) =
+            endpoint(link.destination.as_deref().unwrap(), Direction::In);
         assert_ne!(src, dst);
         assert_eq!(kind, other_kind);
         let integer = |key: &str, units: Option<&str>| {
@@ -66,6 +81,33 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
             assert_eq!(unit.as_deref(), units);
             *value
         };
+        if src_device || dst_device {
+            assert_ne!(src_device, dst_device);
+            let (key, partition, port) =
+                match (src.as_str(), tx.as_str(), dst.as_str(), rx.as_str(), kind) {
+                    ("usart1", "events_out", _, _, FeatureKind::EventDataPort) if src_device => {
+                        assert_eq!(integer("POK::FIFO_Message_Size", Some("Byte")), 64);
+                        assert_eq!(integer("POK::FIFO_Depth", None), 1);
+                        ("uart", dst, rx)
+                    }
+                    (_, _, "dm163", "pixels_in", FeatureKind::EventDataPort) if dst_device => {
+                        assert_eq!(integer("POK::FIFO_Message_Size", Some("Byte")), 128);
+                        assert_eq!(integer("POK::FIFO_Depth", None), 1);
+                        ("pixels", src, tx)
+                    }
+                    (_, _, "dm163", "mode_in", FeatureKind::DataPort) if dst_device => {
+                        assert_eq!(integer("POK::Sampling_Message_Size", Some("Byte")), 1);
+                        assert_eq!(
+                            time_ns(&link.typed_properties["POK::Sampling_Refresh_Period"]),
+                            250_000_000
+                        );
+                        ("mode", src, tx)
+                    }
+                    _ => panic!("unsupported STM32 board device connection"),
+                };
+            assert!(devices.insert(key, (partition, port)).is_none());
+            continue;
+        }
         match kind {
             FeatureKind::EventDataPort => {
                 let size = integer("POK::FIFO_Message_Size", Some("Byte"));
@@ -172,6 +214,17 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     }
     for (src, tx, dst, rx, size, refresh) in sampling {
         writeln!(yaml, "  - source: {src}\n    destination: {dst}\n    source_name: {tx}\n    destination_name: {rx}\n    size: {size}\n    refresh_us: {refresh}").unwrap();
+    }
+    if !devices.is_empty() {
+        assert_eq!(
+            devices.len(),
+            3,
+            "expected all three STM32 matrix device endpoints"
+        );
+        writeln!(yaml, "stm32_lab_devices:").unwrap();
+        for (key, (partition, port)) in devices {
+            writeln!(yaml, "  {key}: {{partition: {partition}, port: {port}}}").unwrap();
+        }
     }
     if let Some(period) = cpu.typed_properties.get("POK::STM32_TIM2_Period") {
         let ns = time_ns(period);

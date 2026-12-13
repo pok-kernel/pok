@@ -307,6 +307,89 @@ static bool_t fifo_writable(uint32_t base, uint32_t addr, uint32_t size) {
   return contains(base + REGION_SIZE, REGION_SIZE, addr, size);
 }
 
+#if defined(POK_ARM_LAB) && defined(POK_CONFIG_ARM_LAB_UART_OWNER)
+/* These endpoints use the UART ring and the bounded framebuffer sink,
+ * rather than allocating another queue between the APEX call and the driver. */
+static bool_t lab_port_name(uint32_t base, uint32_t address, const char *name) {
+  for (unsigned i = 0;; ++i) {
+    if (!contains(base, SLOT_SIZE, address, i + 1) ||
+        ((const char *)address)[i] != name[i])
+      return FALSE;
+    if (!name[i])
+      return TRUE;
+  }
+}
+
+static uint32_t lab_fifo(uint32_t base, uint32_t owner, uint32_t op,
+                         const struct arm_fifo_request *req) {
+  static bool_t open[2];
+  const bool_t lookup = op == FIFO_CREATE || op == FIFO_ID;
+  unsigned index;
+  if (owner == POK_CONFIG_ARM_LAB_UART_OWNER &&
+      (lookup ? lab_port_name(base, req->address, POK_CONFIG_ARM_LAB_UART_NAME)
+              : req->id == 3))
+    index = 0;
+  else if (owner == POK_CONFIG_ARM_LAB_PIXELS_OWNER &&
+           (lookup ? lab_port_name(base, req->address,
+                                   POK_CONFIG_ARM_LAB_PIXELS_NAME)
+                   : req->id == 4))
+    index = 1;
+  else
+    return (~0u);
+  const unsigned length = LAB_BATCH_UPDATES * (index ? 4 : 2);
+  if (lookup) {
+    if ((req->id & 3) || !fifo_writable(base, req->id, 4))
+      return FIFO_INVALID_PARAM;
+    if (op == FIFO_CREATE && (req->length != length || req->depth != 1 ||
+                              req->direction != !index || req->discipline))
+      return FIFO_INVALID_CONFIG;
+    if (op == FIFO_ID && !open[index])
+      return FIFO_INVALID_MODE;
+    *(uint32_t *)req->id = index + 3;
+    if (open[index] && op == FIFO_CREATE)
+      return FIFO_NO_ACTION;
+    open[index] = TRUE;
+    return FIFO_OK;
+  }
+  if (!open[index])
+    return FIFO_INVALID_MODE;
+  if (op == FIFO_RECV && !index) {
+    if ((req->length & 3) || !fifo_writable(base, req->length, 4) ||
+        !fifo_writable(base, req->address, length) ||
+        (req->length < req->address + length && req->address < req->length + 4))
+      return FIFO_INVALID_PARAM;
+    uint16_t events[LAB_BATCH_UPDATES];
+    pok_lab_receive(events);
+    unsigned count = 0;
+    while (count < LAB_BATCH_UPDATES && events[count] != LAB_RX_EMPTY)
+      ++count;
+    if (!count)
+      return FIFO_NOT_AVAILABLE;
+    memcpy((void *)req->address, events, count * sizeof(*events));
+    *(uint32_t *)req->length = count * sizeof(*events);
+    return FIFO_OK;
+  }
+  if (op == FIFO_SEND && index) {
+    if ((req->address & 3) || (req->length & 3) || !req->length ||
+        req->length > length ||
+        !contains(base, SLOT_SIZE, req->address, req->length))
+      return FIFO_INVALID_PARAM;
+    const uint32_t *updates = (const uint32_t *)req->address;
+    const unsigned count = req->length / sizeof(*updates);
+    for (unsigned i = 0; i < count; ++i) {
+      const uint32_t update = updates[i];
+      if (update && (!(update >> 8) || (update >> 8) > LAB_IMAGE_BYTES ||
+                     (update & 0xffu) == 0xffu))
+        return FIFO_INVALID_PARAM;
+    }
+    for (unsigned i = 0; i < count; ++i)
+      pok_lab_display(updates[i]);
+    return FIFO_OK;
+  }
+  return FIFO_INVALID_MODE;
+}
+#endif
+
 static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
                           uint32_t addr) {
   struct arm_fifo_request req;
@@ -314,12 +397,17 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
   const unsigned end = source ? 0 : 1;
   const char *name = source ? POK_CONFIG_ARM_FIFO_SOURCE_NAME
                             : POK_CONFIG_ARM_FIFO_DESTINATION_NAME;
-  if (owner != POK_CONFIG_ARM_FIFO_SOURCE &&
-      owner != POK_CONFIG_ARM_FIFO_DESTINATION)
-    return FIFO_INVALID_CONFIG;
   if (!contains(base, SLOT_SIZE, addr, sizeof(req)))
     return FIFO_INVALID_PARAM;
   memcpy(&req, (void *)addr, sizeof(req));
+#if defined(POK_ARM_LAB) && defined(POK_CONFIG_ARM_LAB_UART_OWNER)
+  const uint32_t device = lab_fifo(base, owner, op, &req);
+  if (device != (~0u))
+    return device;
+#endif
+  if (owner != POK_CONFIG_ARM_FIFO_SOURCE &&
+      owner != POK_CONFIG_ARM_FIFO_DESTINATION)
+    return FIFO_INVALID_CONFIG;
   if (op == FIFO_CREATE || op == FIFO_ID) {
     for (unsigned i = 0;; ++i) {
       if (!contains(base, SLOT_SIZE, req.address, i + 1))
@@ -427,6 +515,38 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
   memcpy(&req, (void *)addr, sizeof(req));
 
   unsigned index, end;
+#if defined(POK_ARM_LAB) && defined(POK_CONFIG_ARM_LAB_MODE_OWNER)
+  static bool_t mode_open;
+  const bool_t lookup = op == SAMPLING_CREATE || op == SAMPLING_ID;
+  const unsigned mode_id = 2 * channels + 1;
+  if (owner == POK_CONFIG_ARM_LAB_MODE_OWNER &&
+      (lookup ? lab_port_name(base, req.address, POK_CONFIG_ARM_LAB_MODE_NAME)
+              : req.id == mode_id)) {
+    if (lookup) {
+      if ((req.id & 3) || !sample_writable(base, req.id, 4))
+        return INVALID_PARAM;
+      if (op == SAMPLING_CREATE &&
+          (req.length != 1 || req.direction || req.refresh != 250000000ull))
+        return INVALID_CONFIG;
+      if (op == SAMPLING_ID && !mode_open)
+        return INVALID_MODE;
+      *(uint32_t *)req.id = mode_id;
+      if (op == SAMPLING_CREATE && mode_open)
+        return NO_SAMPLE;
+      mode_open = TRUE;
+      return OK;
+    }
+    if (op != SAMPLING_WRITE || !mode_open)
+      return INVALID_MODE;
+    if (req.length != 1 || !contains(base, SLOT_SIZE, req.address, 1))
+      return INVALID_PARAM;
+    const unsigned mode = *(const uint8_t *)req.address;
+    if ((mode >> 1) > LAB_WAVE_PHASE_MASK)
+      return INVALID_PARAM;
+    pok_lab_link(mode & 1, mode >> 1);
+    return OK;
+  }
+#endif
   if (op == SAMPLING_CREATE || op == SAMPLING_ID) {
     for (index = 0; index < channels; ++index) {
       end = sampling_channels[index].owner[0] == owner ? 0 : 1;
@@ -548,7 +668,7 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       result = pok_cons_write((const char *)addr, frame->r2) ? POK_ERRNO_OK
                                                              : POK_ERRNO_EINVAL;
     break;
-#ifdef POK_ARM_LAB
+#if defined(POK_ARM_LAB) && !defined(POK_CONFIG_ARM_LAB_UART_OWNER)
   case LAB_RECEIVE:
     if (POK_CURRENT_THREAD.partition != POK_CONFIG_ARM_FIFO_SOURCE)
       break;

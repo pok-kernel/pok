@@ -651,12 +651,7 @@ foreach scenario : scenarios + example_directories.keys()
       sources = []
       partition_objects = []
       foreach i : range(1, fields.length())
-        payload_dir = directory
-        # The Ada milestone still shares the C serial and display partitions.
-        if scenario == 'example-' + arm_ada_lab and name in ['pr1', 'pr2']
-          payload_dir = 'examples' / arm_lab
-        endif
-        input = files(payload_dir / name / fields[i])
+        input = files(directory / name / fields[i])
         if fields[i].endswith('.adb')
           if not arm
             error('Ada manifest sources are currently supported only on STM32')
@@ -664,11 +659,17 @@ foreach scenario : scenarios + example_directories.keys()
           ada_cc = find_program(get_option('stm32_ada_compiler'))
           stem = fields[i].substring(0, -4)
           spec = directory / name / (stem + '.ads')
+          ada_args = []
+          ada_deps = fs.is_file(spec) ? files(spec) : []
+          if scenario == 'example-' + arm_ada_lab
+            ada_args += ['-I' + meson.project_source_root() / directory]
+            ada_deps += files(directory / 'lab_apex.ads')
+          endif
           ada_object = custom_target(target + '-' + fields[i],
             input: input, output: target + '-' + stem + '.o',
-            depend_files: fs.is_file(spec) ? files(spec) : [],
+            depend_files: ada_deps,
             command: [python, files('build-aux/compile-stm32-ada.py'),
-              '@INPUT@', '@OUTPUT@', ada_cc] + arm_cpu + ['-c', '-O1', '-gnat2022',
+              '@INPUT@', '@OUTPUT@', ada_cc] + arm_cpu + ada_args + ['-c', '-O1', '-gnat2022',
               '-ffunction-sections', '-fdata-sections', '-fno-stack-protector', '-fno-pie'])
           partition_objects += [ada_object]
         else

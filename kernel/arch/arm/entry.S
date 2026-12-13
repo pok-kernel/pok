@@ -70,6 +70,14 @@ Reset_Handler:
     bl pok_arm_start_tick
     b pok_arch_idle
 
+/* Arm Cortex-M4 erratum 838869 (STM32L475 ES0250 §2.1.3):
+ * drain buffered stores before each exception return. Otherwise a late
+ * change in the pending interrupt can select the wrong vector. */
+.macro exception_return
+    dsb
+    bx lr
+.endm
+
 /* Both handlers run at the same priority, on MSP. Exceptions from thread
  * mode stack r0-r3,r12,lr,pc,xPSR on PSP; preserve the remaining registers
  * there too. The C scheduler returns the saved PSP of the elected thread. */
@@ -87,22 +95,20 @@ Reset_Handler:
     pop {r3, lr}
     ldmia r0!, {r4-r11}
     msr psp, r0
-    bx lr
+    exception_return
 .endm
 
 exception SVC_Handler, pok_arm_syscall
 exception SysTick_Handler, pok_arm_tick
 
 #ifdef POK_ARM_LAB
-/* Complete peripheral and SRAM writes before exception return. */
 .macro lab_irq name, handler
 .thumb_func
 \name:
     push {r3, lr}
     bl \handler
     pop {r3, lr}
-    dsb
-    bx lr
+    exception_return
 .endm
 lab_irq Lab_TIM2_Handler, pok_lab_tim2_irq
 lab_irq Lab_USART1_Handler, pok_lab_usart1_irq
@@ -118,7 +124,7 @@ PartitionFault_Handler:
     pop {r3, lr}
     ldmia r0!, {r4-r11}
     msr psp, r0
-    bx lr
+    exception_return
 
 .thumb_func
 Fault_Handler:

@@ -76,7 +76,12 @@ void pok_arch_decr_int(void) {
 pok_ret_t pok_bsp_time_init() {
   time_inter = TIMEBASE_HZ / POK_TIMER_QUANTUM;
   time_last = get_ppc_tb();
-  pok_arch_set_decr();
+  /* Arm the first tick unconditionally. If the host pauses this vCPU
+     after the time-base read, the first absolute deadline may already
+     have passed. With no interrupt armed yet, rejecting that deadline
+     would leave the scheduler waiting for the reset decrementer to wrap.
+     The first interrupt will account for any elapsed ticks. */
+  asm volatile("mtdec %0" : : "r"(time_inter));
 
   return (POK_ERRNO_OK);
 }

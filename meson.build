@@ -28,6 +28,13 @@ if not cross_arch
       '-Dstrcmp=pok_test_strcmp', '-Dstrncmp=pok_test_strncmp'])
   test('String comparison uses unsigned byte ordering', string_compare)
 
+  string_equal = executable('string-equal-test',
+    'testsuite/unitary_tests/string-equal.c',
+    'libpok/libc/string/streq.c',
+    include_directories: include_directories('libpok/include'),
+    c_args: ['-fno-builtin'])
+  test('String equality rejects prefixes', string_equal)
+
   osadl11_receiver = executable('osadl11-receiver-test',
     'testsuite/unitary_tests/osadl11-receiver.c',
     'examples/case-study-osadl11/receive.c',

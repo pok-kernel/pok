@@ -33,47 +33,67 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
     let (slots, sizes, allocation, major) = schedule_values(root, cpu, parts);
     assert!(!slots.is_empty() && slots.iter().all(|n| *n > 0 && n % 1_000_000 == 0));
     let mut yaml = String::from("target:\n  arch: arm\n  bsp: b-l475e-iot01a\npartitions:\n");
-    let endpoints = match root.connections.as_slice() {
-        [] => None,
-        [link] => {
-            assert_eq!(link.kind, ConnectionKind::Port);
-            assert!(!link.is_bidirectional && parts.len() == 2);
-            let endpoint = |path: &str, direction| {
-                let (owner, feature) = path.split_once('.').expect("process.port");
-                let p = parts.iter().find(|p| p.name == owner).expect("port owner");
-                let [f] = p.features.as_slice() else {
-                    panic!("expected one endpoint");
-                };
-                assert_eq!(f.name, feature);
-                assert_eq!(f.kind, FeatureKind::EventDataPort);
-                assert_eq!(f.direction, Some(direction));
-                (ident(owner).to_owned(), ident(feature).to_owned())
+    let mut fifo = None;
+    let mut sampling = None;
+    let mut connected = std::collections::BTreeSet::new();
+    for link in &root.connections {
+        assert_eq!(link.kind, ConnectionKind::Port);
+        assert!(!link.is_bidirectional && parts.len() == 2);
+        let mut endpoint = |path: &str, direction| {
+            let (owner, feature) = path.split_once('.').expect("process.port");
+            let p = parts.iter().find(|p| p.name == owner).expect("port owner");
+            let f = p
+                .features
+                .iter()
+                .find(|f| f.name == feature)
+                .expect("port feature");
+            assert_eq!(f.direction, Some(direction));
+            assert!(connected.insert(path.to_owned()), "port connected twice");
+            (ident(owner).to_owned(), ident(feature).to_owned(), f.kind)
+        };
+        let (src, tx, kind) = endpoint(link.source.as_deref().unwrap(), Direction::Out);
+        let (dst, rx, other_kind) = endpoint(link.destination.as_deref().unwrap(), Direction::In);
+        assert_ne!(src, dst);
+        assert_eq!(kind, other_kind);
+        let integer = |key: &str, units: Option<&str>| {
+            let Value::Integer { value, unit } = &link.typed_properties[key] else {
+                panic!("invalid {key}");
             };
-            let source = endpoint(link.source.as_deref().unwrap(), Direction::Out);
-            let dest = endpoint(link.destination.as_deref().unwrap(), Direction::In);
-            assert_ne!(source.0, dest.0);
-            let integer = |key: &str, units: Option<&str>| {
-                let Value::Integer { value, unit } = &link.typed_properties[key] else {
-                    panic!("invalid {key}");
-                };
-                assert_eq!(unit.as_deref(), units);
-                *value
-            };
-            let size = integer("POK::FIFO_Message_Size", Some("Byte"));
-            let depth = integer("POK::FIFO_Depth", None);
-            assert!(
-                (1..=256).contains(&size) && (1..=128).contains(&depth) && size * depth <= 4096
-            );
-            Some((source, dest, size, depth))
+            assert_eq!(unit.as_deref(), units);
+            *value
+        };
+        match kind {
+            FeatureKind::EventDataPort => {
+                let size = integer("POK::FIFO_Message_Size", Some("Byte"));
+                let depth = integer("POK::FIFO_Depth", None);
+                assert!(
+                    (1..=256).contains(&size) && (1..=128).contains(&depth) && size * depth <= 4096
+                );
+                assert!(fifo.replace((src, tx, dst, rx, size, depth)).is_none());
+            }
+            FeatureKind::DataPort => {
+                let size = integer("POK::Sampling_Message_Size", Some("Byte"));
+                let refresh = time_us(&link.typed_properties["POK::Sampling_Refresh_Period"]);
+                assert!((1..=256).contains(&size) && (1..=i64::from(u32::MAX)).contains(&refresh));
+                assert!(
+                    sampling
+                        .replace((src, tx, dst, rx, size, refresh))
+                        .is_none()
+                );
+            }
+            _ => panic!("unsupported STM32 port kind"),
         }
-        _ => panic!("STM32 supports at most one FIFO connection"),
-    };
+    }
     for (p, size) in parts.iter().zip(sizes) {
         let [thread] = p.children.as_slice() else {
             panic!("STM32 partitions require one thread");
         };
         assert_eq!(thread.category, ComponentCategory::Thread);
-        assert_eq!(p.features.len(), usize::from(endpoints.is_some()));
+        assert!(
+            p.features
+                .iter()
+                .all(|f| connected.contains(&format!("{}.{}", p.name, f.name)))
+        );
         assert!(thread.features.is_empty());
         assert_eq!(size, 32768);
         let Value::List { items } = &p.typed_properties["POK::Additional_Features"] else {
@@ -95,8 +115,11 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
                 features.push(name);
             }
         }
-        if endpoints.is_some() {
+        if fifo.is_some() {
             features.push("arm_fifo");
+        }
+        if sampling.is_some() {
+            features.push("arm_sampling");
         }
         let source = &p
             .typed_properties
@@ -127,8 +150,11 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
         )
         .unwrap();
     }
-    if let Some(((src, tx), (dst, rx), size, depth)) = endpoints {
+    if let Some((src, tx, dst, rx, size, depth)) = fifo {
         writeln!(yaml, "arm_fifo:\n  source: {src}\n  destination: {dst}\n  source_name: {tx}\n  destination_name: {rx}\n  size: {size}\n  depth: {depth}").unwrap();
+    }
+    if let Some((src, tx, dst, rx, size, refresh)) = sampling {
+        writeln!(yaml, "arm_sampling:\n  source: {src}\n  destination: {dst}\n  source_name: {tx}\n  destination_name: {rx}\n  size: {size}\n  refresh_us: {refresh}").unwrap();
     }
     if let Some(period) = cpu.typed_properties.get("POK::STM32_TIM2_Period") {
         let us = time_us(period);

@@ -21,5 +21,7 @@ property set POK is
         (console, libc_stdio, libc_stdlib, timer, shutdown) applies to (process);
     FIFO_Message_Size : AADL_Project::Size applies to (connection);
     STM32_TIM2_Period : AADL_Project::Time applies to (processor);
+    Sampling_Message_Size : AADL_Project::Size applies to (connection);
+    Sampling_Refresh_Period : AADL_Project::Time applies to (connection);
     FIFO_Depth : aadlinteger applies to (connection);
 end POK;

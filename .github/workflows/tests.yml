@@ -150,6 +150,8 @@ jobs:
             tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-aadl"
           PATH=/usr/bin:/bin build-aux/spar/test-stm32l475-fifo \
             tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-fifo"
+          PATH=/usr/bin:/bin build-aux/spar/test-stm32l475-sampling \
+            tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-sampling"
 
   ramses-queueing:
     name: RAMSES queuing smoke test

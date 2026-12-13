@@ -16,6 +16,69 @@
 
 #include <arinc653/sampling.h>
 #include <arinc653/types.h>
+#ifdef __arm__
+#include <arinc653/arm-sampling.h>
+#include <core/syscall.h>
+
+static RETURN_CODE_TYPE call(enum arm_sampling_op op,
+                             struct arm_sampling_request req) {
+  return (RETURN_CODE_TYPE)pok_syscall2((pok_syscall_id_t)ARM_SAMPLING_SVC, op,
+                                        (uint32_t)&req);
+}
+
+void CREATE_SAMPLING_PORT(SAMPLING_PORT_NAME_TYPE name,
+                          MESSAGE_SIZE_TYPE length,
+                          PORT_DIRECTION_TYPE direction,
+                          SYSTEM_TIME_TYPE period, SAMPLING_PORT_ID_TYPE *id,
+                          RETURN_CODE_TYPE *rc) {
+  *rc = call(SAMPLING_CREATE,
+             (struct arm_sampling_request){.id = (uint32_t)id,
+                                           .address = (uint32_t)name,
+                                           .length = length,
+                                           .direction = direction,
+                                           .refresh = period});
+}
+
+void WRITE_SAMPLING_MESSAGE(SAMPLING_PORT_ID_TYPE id, MESSAGE_ADDR_TYPE data,
+                            MESSAGE_SIZE_TYPE length, RETURN_CODE_TYPE *rc) {
+  *rc = call(SAMPLING_WRITE,
+             (struct arm_sampling_request){
+                 .id = id, .address = (uint32_t)data, .length = length});
+}
+
+void READ_SAMPLING_MESSAGE(SAMPLING_PORT_ID_TYPE id, MESSAGE_ADDR_TYPE data,
+                           MESSAGE_SIZE_TYPE *length, VALIDITY_TYPE *valid,
+                           RETURN_CODE_TYPE *rc) {
+  uint32_t validity;
+  *rc = call(SAMPLING_READ,
+             (struct arm_sampling_request){.id = id,
+                                           .address = (uint32_t)data,
+                                           .length = (uint32_t)length,
+                                           .validity = (uint32_t)&validity});
+  if (*rc == NO_ERROR || *rc == NO_ACTION)
+    *valid = (VALIDITY_TYPE)validity;
+}
+
+void GET_SAMPLING_PORT_ID(SAMPLING_PORT_NAME_TYPE name,
+                          SAMPLING_PORT_ID_TYPE *id, RETURN_CODE_TYPE *rc) {
+  *rc = call(SAMPLING_ID, (struct arm_sampling_request){
+                              .id = (uint32_t)id, .address = (uint32_t)name});
+}
+
+void GET_SAMPLING_PORT_STATUS(SAMPLING_PORT_ID_TYPE id,
+                              SAMPLING_PORT_STATUS_TYPE *status,
+                              RETURN_CODE_TYPE *rc) {
+  struct arm_sampling_status result;
+  *rc = call(SAMPLING_STATUS, (struct arm_sampling_request){
+                                  .id = id, .address = (uint32_t)&result});
+  if (*rc == NO_ERROR) {
+    status->REFRESH_PERIOD = result.refresh;
+    status->MAX_MESSAGE_SIZE = result.size;
+    status->PORT_DIRECTION = result.direction;
+    status->LAST_MSG_VALIDITY = result.valid;
+  }
+}
+#else
 #include <core/partition.h>
 
 #include <middleware/port.h>
@@ -133,4 +196,5 @@ void GET_SAMPLING_PORT_STATUS(
   *RETURN_CODE = sampling_return_code(core_ret);
 }
 
+#endif /* __arm__ */
 #endif

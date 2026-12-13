@@ -303,6 +303,24 @@ def gen_kernel_deployment_h(fd, config):
         configs["ARM_FIFO_SIZE"] = size
         configs["ARM_FIFO_DEPTH"] = depth
 
+    sampling = config.get("arm_sampling")
+    if sampling is not None:
+        source, destination = sampling["source"], sampling["destination"]
+        size, refresh = sampling["size"], sampling["refresh_us"]
+        if (option_value(config, "target.arch") != "arm" or source == destination
+                or source not in partitions or destination not in partitions
+                or type(size) is not int or not 1 <= size <= 256
+                or type(refresh) is not int or not 1 <= refresh <= 0xffffffff):
+            raise ValueError("invalid Cortex-M4 sampling configuration")
+        for role, name in (("SOURCE", source), ("DESTINATION", destination)):
+            endpoint = sampling[role.lower() + "_name"]
+            if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,28}", endpoint):
+                raise ValueError("invalid Cortex-M4 sampling endpoint name")
+            configs["ARM_SAMPLING_" + role] = partitions.index(name)
+            configs["ARM_SAMPLING_" + role + "_NAME"] = '"' + endpoint + '"'
+        configs["ARM_SAMPLING_SIZE"] = size
+        configs["ARM_SAMPLING_REFRESH_US"] = refresh
+
     if includes:
         add(fd, ["#include <{}>".format(v) for v in sorted(includes)])
         add(fd)
@@ -335,6 +353,8 @@ def gen_partition_deployment_h(fd, config):
                         ("libc", "LIBC_STDLIB"), ("shutdown", "SHUTDOWN")]:
         if has_feature(config, opt):
             needs.add(need)
+    if has_feature(config, "arm_sampling"):
+        needs.add("ARINC653_SAMPLING")
     if has_feature(config, "arm_fifo"):
         needs.add("ARINC653_QUEUEING")
     if has_feature(config, "arinc653_error"):

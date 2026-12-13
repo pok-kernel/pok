@@ -30,3 +30,6 @@ option('cheddar_trace', type: 'boolean', value: false,
 
 option('ocarina_node', type: 'combo', choices: ['sender', 'receiver'],
   description: 'Node to build for a distributed Ocarina example')
+
+option('stm32l475_console', type: 'combo', choices: ['uart', 'rtt'], value: 'uart',
+  description: 'Console backend for B-L475E-IOT01A (RTT is output-only)')

@@ -138,6 +138,11 @@ jobs:
           /usr/bin/meson test -C build-arm --list | grep -E '(^|:)stm32l475-hello$'
           /usr/bin/meson test -C build-arm --print-errorlogs
 
+      - name: Cross-build the optional RTT console
+        run: |
+          PATH=/usr/bin:/bin /usr/bin/meson setup build-arm-rtt --cross-file build-aux/cross/b-l475e-iot01a.ini -Dstm32l475_console=rtt
+          /usr/bin/meson compile -C build-arm-rtt
+
       - name: Generate and run the ARM AADL deployment
         run: |
           cargo build --locked --manifest-path tools/pok-aadl/Cargo.toml

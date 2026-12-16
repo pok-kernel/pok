@@ -17,7 +17,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
+      image: ghcr.io/pok-kernel/pok-ci:ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -59,7 +59,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
+      image: ghcr.io/pok-kernel/pok-ci:ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -160,7 +160,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci-ramses@sha256:3fdb6e19135ffd59b7f5796ad522e4566e7254e1dfb75e8347faf5956d9b4eec
+      image: ghcr.io/pok-kernel/pok-ci-ramses:ci@sha256:3fdb6e19135ffd59b7f5796ad522e4566e7254e1dfb75e8347faf5956d9b4eec
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -202,7 +202,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci-ocarina@sha256:ed2d01d5232e0f88a8e66f0da2f578259cba824f5d0d8994db580bd14bcc994c
+      image: ghcr.io/pok-kernel/pok-ci-ocarina:ci@sha256:ed2d01d5232e0f88a8e66f0da2f578259cba824f5d0d8994db580bd14bcc994c
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -310,7 +310,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci-ocarina@sha256:ed2d01d5232e0f88a8e66f0da2f578259cba824f5d0d8994db580bd14bcc994c
+      image: ghcr.io/pok-kernel/pok-ci-ocarina:ci@sha256:ed2d01d5232e0f88a8e66f0da2f578259cba824f5d0d8994db580bd14bcc994c
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -347,7 +347,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
+      image: ghcr.io/pok-kernel/pok-ci:ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -382,7 +382,7 @@ jobs:
     name: Spar x86 AADL regression tests
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
+      image: ghcr.io/pok-kernel/pok-ci:ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -414,7 +414,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/pok-kernel/pok-ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
+      image: ghcr.io/pok-kernel/pok-ci:ci@sha256:9a00612cbd90ad201a8693bc64b27c2dabd29abc4bf8e0f9c5dd75f2ce0a1a7f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}

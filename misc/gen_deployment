@@ -431,8 +431,7 @@ def main():
         sys.exit("Specify --test, --meson-manifest, or --header")
     if sys.argv[1] == "--test":
         import doctest
-        doctest.testmod()
-        return
+        sys.exit(1 if doctest.testmod().failed else 0)
     if sys.argv[1] in ("--meson-manifest", "--header"):
         with open(sys.argv[2]) as source:
             config = yaml.safe_load(source)

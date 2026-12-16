@@ -146,16 +146,22 @@ def to_ns(value):
     17000000
     >>> to_ns("17 µs")
     17000
+    >>> to_ns("17us")
+    17000
     >>> to_ns("5 s")
     5000000000
     >>> to_ns("5.12ms")
     5120000
     >>> to_ns("1h")
     3600000000000
+    >>> to_ns("17ms_typo")
+    Traceback (most recent call last):
+    ...
+    Exception: illegal time value 17ms_typo
     """
     if type(value) == int:
         return value
-    m = TIME_RE.match(value)
+    m = TIME_RE.fullmatch(value)
     if m:
         return int(float(m.group(1)) * TIME_MULT[m.group(2)])
     try: return int(value)
@@ -175,10 +181,20 @@ def to_bytes(value):
     174
     >>> to_bytes("2MB")
     2097152
+    >>> to_bytes("256 kB")
+    262144
+    >>> to_bytes("32KiB")
+    Traceback (most recent call last):
+    ...
+    Exception: illegal bytes value 32KiB
+    >>> to_bytes("174Bjunk")
+    Traceback (most recent call last):
+    ...
+    Exception: illegal bytes value 174Bjunk
     """
     if type(value) == int:
         return value
-    m = BYTES_RE.match(value)
+    m = BYTES_RE.fullmatch(value)
     if m:
         return int(m.group(1)) * BYTES_MULT[m.group(2).lower()]
     try: return int(value)

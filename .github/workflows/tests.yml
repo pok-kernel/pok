@@ -43,8 +43,7 @@ jobs:
           tar -xzf "$work/pok.tar.gz" -C "$work/source" --strip-components=1
           meson setup "$work/build" "$work/source" -Dpok_tests=hello_world_shutdown_qemu
           meson test -C "$work/build" --print-errorlogs
-      - run: python3 misc/gen_dependencies --test
-      - run: python3 misc/gen_deployment --test
+      - run: python3 misc/test-generator-doctests.py
       - run: python3 build-aux/ocarina/test-check-schedule.py
       - run: misc/check-arinc653-config testsuite/xml/valid.xml
       - run: |

@@ -99,8 +99,7 @@ def generate_output(fd, config, source):
 def main():
     if sys.argv[1] == "--test":
         import doctest
-        doctest.testmod()
-        return
+        sys.exit(1 if doctest.testmod().failed else 0)
     config = yaml.safe_load(open(sys.argv[1]).read())
     source = os.path.basename(sys.argv[1])
     generate_output(os.popen("clang-format > {}".format(sys.argv[2]), "w"), config, source)

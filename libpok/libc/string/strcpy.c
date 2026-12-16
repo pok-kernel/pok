@@ -30,12 +30,11 @@ __attribute__((weak)) char *strcpy(char *dest, const char *str) {
 #ifdef POK_CONFIG_NEEDS_FUNC_STRNCPY
 
 __attribute__((weak)) char *strncpy(char *dest, const char *str, size_t size) {
-  unsigned int i;
-  for (i = 0; i < size; i++) {
+  size_t i;
+  for (i = 0; i < size && str[i] != '\0'; i++)
     dest[i] = str[i];
-    if (str[i] == '\0')
-      break;
-  }
+  for (; i < size; i++)
+    dest[i] = '\0';
   return dest;
 }
 

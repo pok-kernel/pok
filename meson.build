@@ -46,6 +46,13 @@ if not cross_arch
     c_args: ['-fno-builtin', '-DPOK_CONFIG_NEEDS_FUNC_ATOI', '-Datoi=pok_test_atoi'])
   test('atoi converts the initial signed decimal number', string_atoi)
 
+  string_strncpy = executable('string-strncpy-test',
+    'testsuite/unitary_tests/string-strncpy.c',
+    'libpok/libc/string/strcpy.c',
+    include_directories: include_directories('libpok/include'),
+    c_args: ['-fno-builtin', '-DPOK_CONFIG_NEEDS_FUNC_STRNCPY', '-Dstrncpy=pok_test_strncpy'])
+  test('strncpy pads short sources without copying past the limit', string_strncpy)
+
   osadl11_receiver = executable('osadl11-receiver-test',
     'testsuite/unitary_tests/osadl11-receiver.c',
     'examples/case-study-osadl11/receive.c',

@@ -5,4 +5,4 @@ edition = "2024"
 publish = false
 
 [dependencies]
-spar-hir = { git = "https://github.com/pulseengine/spar.git", rev = "7550da41970337a578db3263dfbf76252305caab" }
+spar-hir = { git = "https://github.com/pulseengine/spar.git", rev = "df87773bc087287322f0f185cfe831d12411b915" }

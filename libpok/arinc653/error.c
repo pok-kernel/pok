@@ -116,11 +116,19 @@ void CREATE_ERROR_HANDLER(SYSTEM_ADDRESS_TYPE ENTRY_POINT,
   pok_ret_t core_ret;
   core_ret = pok_syscall2(POK_SYSCALL_ERROR_HANDLER_CREATE,
                           (uint32_t)STACK_SIZE, (uint32_t)ENTRY_POINT);
-  if (core_ret == POK_ERRNO_OK) {
+  switch (core_ret) {
+  case POK_ERRNO_OK:
     *RETURN_CODE = NO_ERROR;
-  } else {
-    /* NEEDS TO COMPLETE WITH THE STANDARD ! */
+    break;
+  case POK_ERRNO_EXISTS:
+    *RETURN_CODE = NO_ACTION;
+    break;
+  case POK_ERRNO_MODE:
+    *RETURN_CODE = INVALID_MODE;
+    break;
+  default:
     *RETURN_CODE = INVALID_CONFIG;
+    break;
   }
 }
 

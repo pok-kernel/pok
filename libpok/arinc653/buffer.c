@@ -19,6 +19,20 @@
 #include <middleware/port.h>
 #include <types.h>
 
+static RETURN_CODE_TYPE buffer_result(pok_ret_t result) {
+  switch (result) {
+  case POK_ERRNO_OK:
+    return NO_ERROR;
+  case POK_ERRNO_EMPTY:
+  case POK_ERRNO_FULL:
+    return NOT_AVAILABLE;
+  case POK_ERRNO_TIMEOUT:
+    return TIMED_OUT;
+  default:
+    return INVALID_PARAM;
+  }
+}
+
 void CREATE_BUFFER(
     /*in */ BUFFER_NAME_TYPE BUFFER_NAME,
     /*in */ MESSAGE_SIZE_TYPE MAX_MESSAGE_SIZE,
@@ -47,9 +61,12 @@ void CREATE_BUFFER(
   core_ret = pok_buffer_create(BUFFER_NAME, MAX_MESSAGE_SIZE * MAX_NB_MESSAGE,
                                MAX_MESSAGE_SIZE, core_discipline, &core_id);
 
-  *BUFFER_ID = core_id;
-
-  *RETURN_CODE = core_ret;
+  if (core_ret == POK_ERRNO_OK) {
+    *BUFFER_ID = core_id;
+    *RETURN_CODE = NO_ERROR;
+  } else {
+    *RETURN_CODE = core_ret == POK_ERRNO_READY ? NO_ACTION : INVALID_CONFIG;
+  }
 }
 
 void SEND_BUFFER(
@@ -60,7 +77,7 @@ void SEND_BUFFER(
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
   core_ret = pok_buffer_send(BUFFER_ID, MESSAGE_ADDR, LENGTH, TIME_OUT);
-  *RETURN_CODE = core_ret;
+  *RETURN_CODE = buffer_result(core_ret);
 }
 
 void RECEIVE_BUFFER(
@@ -73,7 +90,7 @@ void RECEIVE_BUFFER(
   pok_port_size_t core_size = 0;
   core_ret = pok_buffer_receive(BUFFER_ID, TIME_OUT, MESSAGE_ADDR, &core_size);
   *LENGTH = (APEX_INTEGER)core_size;
-  *RETURN_CODE = core_ret;
+  *RETURN_CODE = buffer_result(core_ret);
 }
 
 void GET_BUFFER_ID(

@@ -58,6 +58,11 @@ int main(void) {
   PROCESS_ID_TYPE id = -1;
   GET_PROCESS_ID(&process.NAME, &id, &rc);
   check(rc == NO_ERROR && id == worker_id, "APEX GET_PROCESS_ID");
+  PROCESS_STATUS_TYPE status;
+  GET_PROCESS_STATUS(worker_id, &status, &rc);
+  check(rc == NO_ERROR && status.ATTRIBUTES.BASE_PRIORITY == 10 &&
+            status.ATTRIBUTES.NAME[0] == 'w',
+        "APEX GET_PROCESS_STATUS attributes");
   START(worker_id, &rc);
   check(rc == NO_ERROR, "APEX START");
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);

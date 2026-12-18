@@ -270,6 +270,7 @@ jobs:
       - name: Test Ocarina Ada partition
         if: matrix.shard == 'extended'
         run: |
+          build-aux/test-apex-ada95
           build-aux/ocarina/test-examples "$RUNNER_TEMP/pok-ocarina-ada" ada-runtime
       - name: Test Ocarina data-arrays2 on PowerPC PReP
         if: matrix.shard == 'extended'

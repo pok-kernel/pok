@@ -284,10 +284,13 @@ uint32_t pok_elect_thread(uint8_t new_partition_id) {
     if (thread->processor_affinity == pok_get_proc_id()) {
 
 #if defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING) ||     \
-    defined(POK_NEEDS_PORTS_SAMPLING) || defined(POK_HAS_FIFO_SCHEDULER)
+    defined(POK_NEEDS_PORTS_SAMPLING) || defined(POK_NEEDS_THREAD_SLEEP) ||    \
+    defined(POK_NEEDS_THREAD_SLEEP_UNTIL) || defined(POK_HAS_FIFO_SCHEDULER)
       if ((thread->state == POK_STATE_WAITING) && (thread->wakeup_time <= now)
 #if defined(POK_HAS_FIFO_SCHEDULER) && !defined(POK_NEEDS_LOCKOBJECTS) &&      \
-    !defined(POK_NEEDS_PORTS_QUEUEING) && !defined(POK_NEEDS_PORTS_SAMPLING)
+    !defined(POK_NEEDS_PORTS_QUEUEING) &&                                      \
+    !defined(POK_NEEDS_PORTS_SAMPLING) && !defined(POK_NEEDS_THREAD_SLEEP) &&  \
+    !defined(POK_NEEDS_THREAD_SLEEP_UNTIL)
           && uses_fifo(new_partition_id)
 #endif
       ) {

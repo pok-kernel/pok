@@ -25,20 +25,20 @@ static void check_wait(void) {
 
   GET_TIME(&before, &rc);
   if (rc != NO_ERROR) {
-    printf("Initial GET_TIME failed: %d\n", rc);
+    printf("[apex-time] Initial GET_TIME failed: %d\n", rc);
     pok_shutdown();
   }
   TIMED_WAIT(delay, &rc);
   if (rc != NO_ERROR) {
-    printf("TIMED_WAIT failed: %d\n", rc);
+    printf("[apex-time] TIMED_WAIT failed: %d\n", rc);
     pok_shutdown();
   }
   GET_TIME(&after, &rc);
   if (rc != NO_ERROR || after - before < delay) {
-    printf("TIMED_WAIT returned before the requested delay\n");
+    printf("[apex-time] TIMED_WAIT returned before the requested delay\n");
     pok_shutdown();
   }
-  printf("APEX timed wait completed\n");
+  printf("[apex-time] APEX timed wait completed\n");
   pok_shutdown();
 }
 
@@ -47,7 +47,7 @@ int main(void) {
   pok_thread_attr_t attr = {
       .priority = 10, .entry = check_wait, .period = INFINITE_TIME_VALUE};
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
-    printf("Thread creation failed\n");
+    printf("[apex-time] Thread creation failed\n");
     pok_shutdown();
   }
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);

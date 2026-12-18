@@ -606,7 +606,9 @@ foreach scenario : scenarios + example_directories.keys()
   endif
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
   is_standalone_test = standalone_tests.has_key(scenario)
-  if is_standalone_test
+  if scenario == 'arinc653_time_rr'
+    directory = 'testsuite/unitary_tests/arinc653_time'
+  elif is_standalone_test
     directory = standalone_tests[scenario][0]
   elif scenario == 'arinc653_errors'
     directory = 'examples/arinc653-errors'
@@ -688,7 +690,8 @@ foreach scenario : scenarios + example_directories.keys()
   else
     is_arm_lab = scenario in ['example-' + arm_lab, 'example-' + arm_ada_lab]
     generated_arm = scenario == 'stm32l475-aadl-schedule' or is_arm_lab
-    config = files((generated_arm ? spar_output : directory) / 'config.yaml')
+    config_name = scenario == 'arinc653_time_rr' ? 'config-rr.yaml' : 'config.yaml'
+    config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
     # as reconfiguration dependencies even if only the source manifest changes.
@@ -788,7 +791,7 @@ foreach scenario : scenarios + example_directories.keys()
       endif
     endforeach
 
-    if scenario in ['sched_fifo', 'arinc653_time']
+    if scenario in ['sched_fifo', 'arinc653_time', 'arinc653_time_rr']
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
     if scenario in ['arinc653_sampling', 'arinc653_errors']
@@ -800,6 +803,9 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario == 'arinc653_partition'
       receiver_filter = ['[apex-mode] ']
+    endif
+    if scenario in ['arinc653_time', 'arinc653_time_rr']
+      receiver_filter = ['[apex-time] ']
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
@@ -874,7 +880,7 @@ foreach scenario : scenarios + example_directories.keys()
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = local_middleware or is_standalone_test or scenario in [
-    'arinc653_errors', 'arinc653_time', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
+    'arinc653_errors', 'arinc653_time', 'arinc653_time_rr', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
   if rp2350_qemu

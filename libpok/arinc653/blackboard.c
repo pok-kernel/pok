@@ -66,8 +66,15 @@ void READ_BLACKBOARD(
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
   pok_port_size_t length;
+  if (TIME_OUT < INFINITE_TIME_VALUE) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+  const uint64_t timeout_us = TIME_OUT == INFINITE_TIME_VALUE
+                                  ? ~(uint64_t)0
+                                  : ((uint64_t)TIME_OUT + 999) / 1000;
   core_ret =
-      pok_blackboard_read(BLACKBOARD_ID, TIME_OUT, MESSAGE_ADDR, &length);
+      pok_blackboard_read(BLACKBOARD_ID, timeout_us, MESSAGE_ADDR, &length);
   *RETURN_CODE = blackboard_result(core_ret);
   if (core_ret == POK_ERRNO_OK)
     *LENGTH = length;

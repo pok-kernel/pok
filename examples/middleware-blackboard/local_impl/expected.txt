@@ -1,3 +1,4 @@
 [local] persistent blackboard value 1
 [local] persistent blackboard value 1
 [local] blackboard empty after clear
+[local] blackboard timeout and wakeup verified

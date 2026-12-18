@@ -51,6 +51,7 @@ pok_ret_t pok_blackboard_display(const pok_blackboard_id_t id,
   pok_blackboards[id].empty = FALSE;
 
   pok_event_unlock(pok_blackboards[id].lock);
+  pok_event_broadcast(pok_blackboards[id].lock);
 
   return POK_ERRNO_OK;
 }

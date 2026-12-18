@@ -17,6 +17,7 @@
 #ifdef POK_NEEDS_MIDDLEWARE
 #ifdef POK_NEEDS_BLACKBOARDS
 #include <core/event.h>
+#include <core/time.h>
 #include <errno.h>
 #include <libc/string.h>
 #include <middleware/blackboard.h>
@@ -28,7 +29,6 @@ extern char pok_blackboards_data[1024];
 pok_ret_t pok_blackboard_read(const pok_blackboard_id_t id,
                               const uint64_t timeout, void *data,
                               pok_port_size_t *len) {
-  (void)timeout;
   if (id > POK_CONFIG_NB_BLACKBOARDS) {
     return POK_ERRNO_EINVAL;
   }
@@ -41,12 +41,44 @@ pok_ret_t pok_blackboard_read(const pok_blackboard_id_t id,
     return POK_ERRNO_EINVAL;
   }
 
-  /* Waiting for a future display is not implemented. */
-  pok_event_lock(pok_blackboards[id].lock);
+  const pok_event_id_t event = pok_blackboards[id].lock;
+  const bool_t infinite = timeout == ~(uint64_t)0;
+  pok_time_t started = 0;
+  pok_ret_t ret;
+  if (timeout != 0 && !infinite) {
+    ret = pok_time_get(&started);
+    if (ret != POK_ERRNO_OK)
+      return ret;
+  }
 
-  if (pok_blackboards[id].empty) {
-    pok_event_unlock(pok_blackboards[id].lock);
-    return POK_ERRNO_EMPTY;
+  ret = pok_event_lock(event);
+  if (ret != POK_ERRNO_OK)
+    return ret;
+  while (pok_blackboards[id].empty) {
+    if (timeout == 0) {
+      pok_event_unlock(event);
+      return POK_ERRNO_EMPTY;
+    }
+    uint64_t remaining = 0;
+    if (!infinite) {
+      pok_time_t now;
+      ret = pok_time_get(&now);
+      if (ret != POK_ERRNO_OK) {
+        pok_event_unlock(event);
+        return ret;
+      }
+      const uint64_t elapsed = (now - started) / 1000;
+      if (elapsed >= timeout) {
+        pok_event_unlock(event);
+        return POK_ERRNO_TIMEOUT;
+      }
+      remaining = timeout - elapsed;
+    }
+    ret = pok_event_wait(event, remaining);
+    if (ret != POK_ERRNO_OK) {
+      pok_event_unlock(event);
+      return ret;
+    }
   }
 
   memcpy(data, &pok_blackboards_data[pok_blackboards[id].index],

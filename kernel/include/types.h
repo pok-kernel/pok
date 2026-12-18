@@ -15,7 +15,7 @@
 #ifndef __POK_TYPES_H__
 #define __POK_TYPES_H__
 
-#if defined(POK_ARCH_ARM)
+#if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
 #include <arch/arm/types.h>
 #elif defined(POK_ARCH_SPARC)
 #include <arch/sparc/types.h>

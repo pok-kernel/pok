@@ -271,6 +271,10 @@ def gen_kernel_deployment_h(fd, config):
         configs["ARM_SHUTDOWN_MASK"] = sum(
             1 << idx for idx, part in enumerate(option_value(config, "partitions"))
             if has_feature(part, "shutdown"))
+    if option_value(config, "target.arch") == "riscv":
+        configs["RISCV_SHUTDOWN_MASK"] = sum(
+            1 << idx for idx, part in enumerate(option_value(config, "partitions"))
+            if has_feature(part, "shutdown"))
     configs["PROGRAM_NAME"] = c_list(["{}/{}.elf".format(p, p) for p in partitions])
     configs["SCHEDULING_NBSLOTS"] = len(option_value(config, "kernel.scheduler.slots"))
     slots = option_value(config, "kernel.scheduler.slots.duration", decode=to_ns)
@@ -452,16 +456,16 @@ def main():
         with open(sys.argv[2]) as source:
             config = yaml.safe_load(source)
         target = (option_value(config, "target.arch"), option_value(config, "target.bsp"))
-        if target not in (("x86", "x86-qemu"), ("ppc", "prep"), ("sparc", "leon3"), ("arm", "b-l475e-iot01a"), ("arm", "pico2")):
-            sys.exit("The Meson build supports x86/x86-qemu, ppc/prep, sparc/leon3 arm/b-l475e-iot01a and arm/pico2")
-        if target[0] == "arm":
+        if target not in (("x86", "x86-qemu"), ("ppc", "prep"), ("sparc", "leon3"), ("arm", "b-l475e-iot01a"), ("arm", "pico2"), ("riscv", "pico2")):
+            sys.exit("The Meson build supports x86/x86-qemu, ppc/prep, sparc/leon3, arm/b-l475e-iot01a, arm/pico2 and riscv/pico2")
+        if target[0] in ("arm", "riscv"):
             partitions = option_value(config, "partitions")
             if (get_option_or(config, "target.nb_processors_number", 1) != 1
                     or not 1 <= len(partitions) <= 3
                     or any(option_value(p, "threads.count") != 1
                            or option_value(p, "size", decode=to_bytes) != 32768
                            for p in partitions)):
-                sys.exit("Cortex-M requires one CPU and one to three 32 KiB partitions with one thread each")
+                sys.exit("Cortex-M and Hazard3 require one CPU and one to three 32 KiB partitions with one thread each")
         if sys.argv[1] == "--meson-manifest":
             gen_meson_manifest(config)
         else:

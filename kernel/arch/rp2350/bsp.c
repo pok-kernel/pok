@@ -42,6 +42,14 @@
 #define UART_RX_EMPTY (1u << 4)
 #define UART_TX_FULL (1u << 5)
 #define UART_ENABLE 1u
+#ifdef POK_ARCH_RISCV
+#define WATCHDOG_CTRL REG32(0x400d8000u)
+#define WATCHDOG_LOAD REG32(0x400d8004u)
+#define WATCHDOG_SCRATCH(n) REG32(0x400d800cu + 4u * (n))
+#define WATCHDOG_TICK_CTRL REG32(0x40108030u)
+#define WATCHDOG_TICK_CYCLES REG32(0x40108034u)
+#define SYSCFG_AUXCTRL_SET REG32(0x4000a014u)
+#endif
 
 pok_ret_t pok_bsp_init(void) {
   /* No PLL: use the Pico 2 crystal for both the core tick and UART.
@@ -97,6 +105,25 @@ void pok_cons_get_char(char *c) {
 }
 
 void pok_rp2350_bootsel(void) {
+#ifdef POK_ARCH_RISCV
+  /* The RP2350 ROM consumes a vectored watchdog request on reset.
+   * See pico-bootrom-rp2350, s_varm_api_reboot. Use the native watchdog
+   * path on Hazard3 rather than calling through the ROM Arm emulator. */
+  const uint32_t magic = 0xb007c0d3u;
+  WATCHDOG_CTRL = 0;
+  WATCHDOG_SCRATCH(4) = 0;
+  WATCHDOG_SCRATCH(2) = 2; /* Only expose the mass-storage interface. */
+  WATCHDOG_SCRATCH(3) = 0; /* No USB activity GPIO. */
+  WATCHDOG_SCRATCH(5) = magic ^ (0u - magic);
+  WATCHDOG_SCRATCH(6) = 2;     /* BOOTSEL request type. */
+  WATCHDOG_SCRATCH(7) = magic; /* Magic PC selects the request type. */
+  WATCHDOG_SCRATCH(4) = magic;
+  WATCHDOG_TICK_CYCLES = RP2350_XOSC_HZ / 1000000u;
+  WATCHDOG_TICK_CTRL = 1;
+  SYSCFG_AUXCTRL_SET = 1; /* Move clk_pow off clk_ref before reset. */
+  WATCHDOG_LOAD = 20000;  /* Allow the 16-byte UART FIFO to drain. */
+  WATCHDOG_CTRL = 1u << 30;
+#else
   if (UART_CR & UART_ENABLE)
     while (UART_FR & UART_BUSY)
       ;
@@ -104,8 +131,10 @@ void pok_rp2350_bootsel(void) {
   uint32_t lookup_addr;
   asm volatile("ldrh %0, [%1]" : "=r"(lookup_addr) : "r"(0x16u) : "memory");
   typedef uint32_t (*lookup_fn)(uint32_t, uint32_t);
+  const uint32_t reboot_addr = ((lookup_fn)lookup_addr)(0x4252, 4);
   typedef int (*reboot_fn)(uint32_t, uint32_t, uint32_t, uint32_t);
-  const reboot_fn reboot = (reboot_fn)((lookup_fn)lookup_addr)(0x4252, 4);
+  const reboot_fn reboot = (reboot_fn)reboot_addr;
   if (reboot)
     reboot(2, 10, 2, 0); /* BOOTSEL with only the mass-storage interface. */
+#endif
 }

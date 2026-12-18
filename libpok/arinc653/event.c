@@ -18,7 +18,7 @@
 
 #include <core/event.h> /* For core function */
 
-#include <libc/string.h> /* For strcmp */
+#include <libc/string.h>
 
 #include <errno.h> /* For POK_ERRNO_... maccros */
 
@@ -39,7 +39,8 @@ typedef struct {
 } pok_arinc653_event_layer_t;
 
 extern char *pok_arinc653_events_names[POK_CONFIG_ARINC653_NB_EVENTS];
-pok_arinc653_event_layer_t pok_arinc653_events_layers[POK_CONFIG_NB_EVENTS];
+pok_arinc653_event_layer_t
+    pok_arinc653_events_layers[POK_CONFIG_ARINC653_NB_EVENTS];
 
 void CREATE_EVENT(EVENT_NAME_TYPE EVENT_NAME, EVENT_ID_TYPE *EVENT_ID,
                   RETURN_CODE_TYPE *RETURN_CODE) {
@@ -157,16 +158,13 @@ void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
 void GET_EVENT_ID(EVENT_NAME_TYPE EVENT_NAME, EVENT_ID_TYPE *EVENT_ID,
                   RETURN_CODE_TYPE *RETURN_CODE) {
   uint16_t i;
-  uint16_t len;
 
   *RETURN_CODE = INVALID_CONFIG;
-
-  len = strlen(EVENT_NAME);
 
   CHECK_EVENTS_INIT
 
   for (i = 0; i < POK_CONFIG_ARINC653_NB_EVENTS; i++) {
-    if (strncmp(EVENT_NAME, pok_arinc653_events_names[i], len) == 0) {
+    if (strcmp(EVENT_NAME, pok_arinc653_events_names[i]) == 0) {
       *EVENT_ID = i;
       *RETURN_CODE = NO_ERROR;
       return;

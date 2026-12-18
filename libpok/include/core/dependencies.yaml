@@ -42,7 +42,7 @@ conditional:
         arinc653_sampling:
             needs: [ports_sampling]
         arinc653_event:
-            config_funcs: [strncmp]
+            config_funcs: [strcmp]
         arinc653_buffer:
             needs: [middleware, buffers]
         arinc653_blackboard:

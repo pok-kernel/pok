@@ -368,22 +368,27 @@
     },
     "REPORT_APPLICATION_MESSAGE": {
       "section": "3.8.2.1",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "arinc653_errors",
+      "notes": "The x86 fixture checks a report returns normally without entering the error handler."
     },
     "CREATE_ERROR_HANDLER": {
       "section": "3.8.2.2",
-      "default": "known-gap",
-      "notes": "The fixture accounts for dispatch at registration.",
-      "apex": "arinc653_errors"
+      "default": "unverified",
+      "apex": "arinc653_errors",
+      "notes": "The x86 fixture checks dormant registration, duplicate registration and dispatch on a real error."
     },
     "GET_ERROR_STATUS": {
       "section": "3.8.2.3",
       "default": "unverified",
-      "apex": "arinc653_errors"
+      "apex": "arinc653_errors",
+      "notes": "The x86 fixture checks handler context and numeric and application error status."
     },
     "RAISE_APPLICATION_ERROR": {
       "section": "3.8.2.4",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "arinc653_errors",
+      "notes": "The x86 fixture checks message and worker attribution after warm recovery."
     },
     "CONFIGURE_ERROR_HANDLER": {
       "section": "3.8.2.5",

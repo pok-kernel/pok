@@ -1,0 +1,65 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2007-2026 POK team
+ */
+
+#include <arinc653/process.h>
+#include <core/partition.h>
+#include <core/shutdown.h>
+#include <core/thread.h>
+#include <libc/stdio.h>
+
+static PROCESS_ID_TYPE worker_id;
+
+static void check(bool_t ok, const char *why) {
+  if (!ok) {
+    printf("[apex-process] %s\n", why);
+    pok_shutdown();
+  }
+}
+
+static void native_thread(void) { pok_thread_stop_self(); }
+
+static void worker(void) {
+  RETURN_CODE_TYPE rc;
+  PROCESS_ID_TYPE id = -1;
+  GET_MY_ID(&id, &rc);
+  check(rc == NO_ERROR && id == worker_id, "GET_MY_ID returned a native ID");
+  printf("[apex-process] Public process identity verified\n");
+  pok_shutdown();
+}
+
+int main(void) {
+  uint32_t native_id;
+  pok_thread_attr_t attr = {.entry = native_thread, .priority = 5};
+  check(pok_thread_create(&native_id, &attr) == POK_ERRNO_OK, "native create");
+
+  PROCESS_ATTRIBUTE_TYPE process = {
+      .ENTRY_POINT = worker,
+      .BASE_PRIORITY = 10,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .STACK_SIZE = POK_DEFAULT_STACK_SIZE,
+      .DEADLINE = SOFT,
+      .NAME = "worker",
+  };
+  RETURN_CODE_TYPE rc;
+  CREATE_PROCESS(&process, &worker_id, &rc);
+  check(rc == NO_ERROR, "APEX CREATE_PROCESS");
+  PROCESS_ID_TYPE id = -1;
+  GET_PROCESS_ID(&process.NAME, &id, &rc);
+  check(rc == NO_ERROR && id == worker_id, "APEX GET_PROCESS_ID");
+  START(worker_id, &rc);
+  check(rc == NO_ERROR, "APEX START");
+  pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+  return 0;
+}

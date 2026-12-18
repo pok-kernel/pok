@@ -60,6 +60,8 @@ void pinger_job(void) {
 #ifdef POK_LOCAL_MIDDLEWARE_SMOKE
     smoke_check(ret == POK_ERRNO_OK, "producer write");
     if (++sent == 2)
+      pok_thread_sleep(30000);
+    else if (sent == 3)
       pok_thread_wait_infinite();
 #else
     pok_thread_sleep(1000000);
@@ -94,6 +96,18 @@ void pingme_job(void) {
                                         &length) == POK_ERRNO_EMPTY,
                     "blackboard empty after clear");
         printf("[local] blackboard empty after clear\n");
+        RETURN_CODE_TYPE rc;
+        MESSAGE_SIZE_TYPE apex_length;
+        READ_BLACKBOARD(blackboard_id, 1000000,
+                        (APEX_BYTE *)&data_sink_request_var, &apex_length, &rc);
+        smoke_check(rc == TIMED_OUT, "empty blackboard timed read");
+        READ_BLACKBOARD(blackboard_id, 200000000,
+                        (APEX_BYTE *)&data_sink_request_var, &apex_length, &rc);
+        smoke_check(rc == NO_ERROR &&
+                        apex_length == sizeof(data_sink_request_var) &&
+                        data_sink_request_var == 2,
+                    "timed blackboard waiter woke on display");
+        printf("[local] blackboard timeout and wakeup verified\n");
         pok_shutdown();
       }
 #endif

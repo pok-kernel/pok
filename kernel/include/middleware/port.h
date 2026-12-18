@@ -64,6 +64,9 @@ typedef struct {
   uint8_t kind;
   uint64_t refresh;
   uint64_t last_receive;
+#ifdef POK_NEEDS_PORTS_SAMPLING
+  pok_port_size_t sample_length;
+#endif
   pok_lockobj_t lock;
   bool_t must_be_flushed;
 } pok_port_t;

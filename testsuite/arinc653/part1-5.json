@@ -1,0 +1,388 @@
+{
+  "edition": "ARINC 653P1-5 (December 2019)",
+  "source_revision": "0bd462c6",
+  "targets": [
+    "x86",
+    "prep",
+    "leon3",
+    "stm32l475",
+    "pico2-arm",
+    "pico2-hazard3"
+  ],
+  "fixtures": {
+    "arinc653_sampling": {
+      "interface": "apex",
+      "expected": "testsuite/unitary_tests/arinc653_sampling/expected.txt",
+      "checks": "NO_ERROR on configured create/write/read; delivered payload, length and VALID. Invalid ID, length, direction and expiry unverified."
+    },
+    "arinc653_errors": {
+      "interface": "apex",
+      "expected": "examples/arinc653-errors/expected.txt",
+      "checks": "NO_ERROR on registration and status; NUMERIC_ERROR, failed process ID and zero length. Warm restart calls the native API."
+    },
+    "local_middleware_blackboard": {
+      "interface": "native",
+      "expected": "examples/middleware-blackboard/local_impl/expected.txt",
+      "checks": "Overwrite, persistent read and clear; empty read after clear."
+    },
+    "local_middleware_buffer": {
+      "interface": "native",
+      "expected": "examples/middleware-buffer/local_impl/expected.txt",
+      "checks": "FIFO payload and length; empty receive."
+    },
+    "local_middleware_queueing": {
+      "interface": "native",
+      "expected": "examples/middleware-queueing/local_impl/expected.txt",
+      "checks": "FIFO delivery, empty receive and zero length."
+    },
+    "local_middleware_queueing_timed": {
+      "interface": "native",
+      "expected": "examples/middleware-queueing-timed/local_impl/expected.txt",
+      "checks": "Full-send and empty-receive timeouts; successful delivery."
+    },
+    "local_middleware_sampling": {
+      "interface": "native",
+      "expected": "examples/middleware-sampling/local_impl/expected.txt",
+      "checks": "Latest payload, length, freshness, expiry and empty read."
+    }
+  },
+  "services": {
+    "GET_PARTITION_STATUS": {
+      "section": "3.2.2.1",
+      "default": "known-gap",
+      "notes": "C status omits the processor-core count."
+    },
+    "SET_PARTITION_MODE": {
+      "section": "3.2.2.2",
+      "default": "known-gap",
+      "notes": "COLD_START returns NOT_AVAILABLE without changing mode."
+    },
+    "GET_PROCESS_ID": {
+      "section": "3.3.2.1",
+      "default": "unverified"
+    },
+    "GET_PROCESS_STATUS": {
+      "section": "3.3.2.2",
+      "default": "unverified"
+    },
+    "CREATE_PROCESS": {
+      "section": "3.3.2.3",
+      "default": "unverified"
+    },
+    "SET_PRIORITY": {
+      "section": "3.3.2.4",
+      "default": "unverified"
+    },
+    "SUSPEND_SELF": {
+      "section": "3.3.2.5",
+      "default": "stub"
+    },
+    "SUSPEND": {
+      "section": "3.3.2.6",
+      "default": "unverified"
+    },
+    "RESUME": {
+      "section": "3.3.2.7",
+      "default": "unverified"
+    },
+    "STOP_SELF": {
+      "section": "3.3.2.8",
+      "default": "unverified"
+    },
+    "STOP": {
+      "section": "3.3.2.9",
+      "default": "unverified"
+    },
+    "START": {
+      "section": "3.3.2.10",
+      "default": "unverified"
+    },
+    "DELAYED_START": {
+      "section": "3.3.2.11",
+      "default": "unverified"
+    },
+    "LOCK_PREEMPTION": {
+      "section": "3.3.2.12",
+      "default": "stub"
+    },
+    "UNLOCK_PREEMPTION": {
+      "section": "3.3.2.13",
+      "default": "stub"
+    },
+    "GET_MY_ID": {
+      "section": "3.3.2.14",
+      "default": "unverified"
+    },
+    "INITIALIZE_PROCESS_CORE_AFFINITY": {
+      "section": "3.3.2.15",
+      "default": "absent"
+    },
+    "GET_MY_PROCESSOR_CORE_ID": {
+      "section": "3.3.2.16",
+      "default": "absent"
+    },
+    "GET_MY_INDEX": {
+      "section": "3.3.2.17",
+      "default": "absent"
+    },
+    "TIMED_WAIT": {
+      "section": "3.4.2.1",
+      "default": "unverified",
+      "overrides": {
+        "stm32l475": "absent",
+        "pico2-arm": "absent"
+      },
+      "notes": "C wrapper excluded on Arm; native timing is separate."
+    },
+    "PERIODIC_WAIT": {
+      "section": "3.4.2.2",
+      "default": "unverified",
+      "overrides": {
+        "stm32l475": "absent",
+        "pico2-arm": "absent"
+      },
+      "notes": "C wrapper excluded on Arm; native timing is separate."
+    },
+    "GET_TIME": {
+      "section": "3.4.2.3",
+      "default": "unverified"
+    },
+    "REPLENISH": {
+      "section": "3.4.2.4",
+      "default": "stub"
+    },
+    "CREATE_SAMPLING_PORT": {
+      "section": "3.6.2.1.1",
+      "default": "unverified",
+      "apex": "arinc653_sampling"
+    },
+    "WRITE_SAMPLING_MESSAGE": {
+      "section": "3.6.2.1.2",
+      "default": "unverified",
+      "apex": "arinc653_sampling",
+      "native": [
+        "local_middleware_sampling"
+      ]
+    },
+    "READ_SAMPLING_MESSAGE": {
+      "section": "3.6.2.1.3",
+      "default": "unverified",
+      "apex": "arinc653_sampling",
+      "native": [
+        "local_middleware_sampling"
+      ]
+    },
+    "GET_SAMPLING_PORT_ID": {
+      "section": "3.6.2.1.4",
+      "default": "unverified"
+    },
+    "GET_SAMPLING_PORT_STATUS": {
+      "section": "3.6.2.1.5",
+      "default": "unverified"
+    },
+    "CREATE_QUEUING_PORT": {
+      "section": "3.6.2.2.1",
+      "default": "unverified"
+    },
+    "SEND_QUEUING_MESSAGE": {
+      "section": "3.6.2.2.2",
+      "default": "unverified",
+      "native": [
+        "local_middleware_queueing",
+        "local_middleware_queueing_timed"
+      ]
+    },
+    "RECEIVE_QUEUING_MESSAGE": {
+      "section": "3.6.2.2.3",
+      "default": "unverified",
+      "native": [
+        "local_middleware_queueing",
+        "local_middleware_queueing_timed"
+      ]
+    },
+    "GET_QUEUING_PORT_ID": {
+      "section": "3.6.2.2.4",
+      "default": "unverified",
+      "overrides": {
+        "x86": "known-gap",
+        "prep": "known-gap",
+        "leon3": "known-gap",
+        "pico2-hazard3": "known-gap"
+      },
+      "notes": "Non-Arm branch misuses the native ID lookup interface; status also omits MAX_NB_MESSAGE."
+    },
+    "GET_QUEUING_PORT_STATUS": {
+      "section": "3.6.2.2.5",
+      "default": "unverified",
+      "overrides": {
+        "x86": "known-gap",
+        "prep": "known-gap",
+        "leon3": "known-gap",
+        "pico2-hazard3": "known-gap"
+      },
+      "notes": "Non-Arm branch misuses the native ID lookup interface; status also omits MAX_NB_MESSAGE."
+    },
+    "CLEAR_QUEUING_PORT": {
+      "section": "3.6.2.2.6",
+      "default": "stub",
+      "overrides": {
+        "stm32l475": "unverified",
+        "pico2-arm": "unverified"
+      }
+    },
+    "CREATE_BUFFER": {
+      "section": "3.7.2.1.1",
+      "default": "unverified"
+    },
+    "SEND_BUFFER": {
+      "section": "3.7.2.1.2",
+      "default": "unverified",
+      "native": [
+        "local_middleware_buffer"
+      ]
+    },
+    "RECEIVE_BUFFER": {
+      "section": "3.7.2.1.3",
+      "default": "unverified",
+      "native": [
+        "local_middleware_buffer"
+      ]
+    },
+    "GET_BUFFER_ID": {
+      "section": "3.7.2.1.4",
+      "default": "stub"
+    },
+    "GET_BUFFER_STATUS": {
+      "section": "3.7.2.1.5",
+      "default": "stub"
+    },
+    "CREATE_BLACKBOARD": {
+      "section": "3.7.2.2.1",
+      "default": "unverified"
+    },
+    "DISPLAY_BLACKBOARD": {
+      "section": "3.7.2.2.2",
+      "default": "unverified",
+      "native": [
+        "local_middleware_blackboard"
+      ]
+    },
+    "READ_BLACKBOARD": {
+      "section": "3.7.2.2.3",
+      "default": "unverified",
+      "native": [
+        "local_middleware_blackboard"
+      ]
+    },
+    "CLEAR_BLACKBOARD": {
+      "section": "3.7.2.2.4",
+      "default": "unverified",
+      "native": [
+        "local_middleware_blackboard"
+      ]
+    },
+    "GET_BLACKBOARD_ID": {
+      "section": "3.7.2.2.5",
+      "default": "unverified"
+    },
+    "GET_BLACKBOARD_STATUS": {
+      "section": "3.7.2.2.6",
+      "default": "unverified"
+    },
+    "CREATE_SEMAPHORE": {
+      "section": "3.7.2.3.1",
+      "default": "unverified"
+    },
+    "WAIT_SEMAPHORE": {
+      "section": "3.7.2.3.2",
+      "default": "unverified"
+    },
+    "SIGNAL_SEMAPHORE": {
+      "section": "3.7.2.3.3",
+      "default": "unverified"
+    },
+    "GET_SEMAPHORE_ID": {
+      "section": "3.7.2.3.4",
+      "default": "unverified"
+    },
+    "GET_SEMAPHORE_STATUS": {
+      "section": "3.7.2.3.5",
+      "default": "unverified"
+    },
+    "CREATE_EVENT": {
+      "section": "3.7.2.4.1",
+      "default": "unverified"
+    },
+    "SET_EVENT": {
+      "section": "3.7.2.4.2",
+      "default": "unverified"
+    },
+    "RESET_EVENT": {
+      "section": "3.7.2.4.3",
+      "default": "unverified"
+    },
+    "WAIT_EVENT": {
+      "section": "3.7.2.4.4",
+      "default": "unverified"
+    },
+    "GET_EVENT_ID": {
+      "section": "3.7.2.4.5",
+      "default": "unverified"
+    },
+    "GET_EVENT_STATUS": {
+      "section": "3.7.2.4.6",
+      "default": "unverified"
+    },
+    "CREATE_MUTEX": {
+      "section": "3.7.2.5.1",
+      "default": "absent"
+    },
+    "ACQUIRE_MUTEX": {
+      "section": "3.7.2.5.2",
+      "default": "absent"
+    },
+    "RELEASE_MUTEX": {
+      "section": "3.7.2.5.3",
+      "default": "absent"
+    },
+    "RESET_MUTEX": {
+      "section": "3.7.2.5.4",
+      "default": "absent"
+    },
+    "GET_MUTEX_ID": {
+      "section": "3.7.2.5.5",
+      "default": "absent"
+    },
+    "GET_MUTEX_STATUS": {
+      "section": "3.7.2.5.6",
+      "default": "absent"
+    },
+    "GET_PROCESS_MUTEX_STATE": {
+      "section": "3.7.2.5.7",
+      "default": "absent"
+    },
+    "REPORT_APPLICATION_MESSAGE": {
+      "section": "3.8.2.1",
+      "default": "unverified"
+    },
+    "CREATE_ERROR_HANDLER": {
+      "section": "3.8.2.2",
+      "default": "known-gap",
+      "notes": "The fixture accounts for dispatch at registration.",
+      "apex": "arinc653_errors"
+    },
+    "GET_ERROR_STATUS": {
+      "section": "3.8.2.3",
+      "default": "unverified",
+      "apex": "arinc653_errors"
+    },
+    "RAISE_APPLICATION_ERROR": {
+      "section": "3.8.2.4",
+      "default": "unverified"
+    },
+    "CONFIGURE_ERROR_HANDLER": {
+      "section": "3.8.2.5",
+      "default": "absent"
+    }
+  }
+}

@@ -81,6 +81,7 @@ jobs:
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
       - run: meson setup build
       - run: meson test -C build --print-errorlogs
+      - run: python3 build-aux/check-apex-baseline.py build/meson-logs/testlog.json
       - run: python3 build-aux/profile-x86.py build/hello_world_shutdown_qemu-pok.elf build/kernel-profile.csv
       - name: Verify syscall and hardware-interrupt reports
         run: |

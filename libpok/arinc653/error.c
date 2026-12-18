@@ -156,19 +156,15 @@ void RAISE_APPLICATION_ERROR(ERROR_CODE_TYPE ERROR_CODE,
                              MESSAGE_ADDR_TYPE MESSAGE,
                              ERROR_MESSAGE_SIZE_TYPE LENGTH,
                              RETURN_CODE_TYPE *RETURN_CODE) {
-  if (LENGTH > 64) {
+  if (ERROR_CODE != APPLICATION_ERROR || LENGTH < 0 ||
+      LENGTH > MAX_ERROR_MESSAGE_SIZE) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
 
-  if ((ERROR_CODE != APPLICATION_ERROR)) {
-    *RETURN_CODE = INVALID_PARAM;
-    return;
-  }
-
-  pok_error_raise_application_error((char *)MESSAGE, LENGTH);
-
-  *RETURN_CODE = NO_ERROR;
+  const pok_ret_t result = pok_syscall2(
+      POK_SYSCALL_ERROR_RAISE_APPLICATION_ERROR, (uint32_t)MESSAGE, LENGTH);
+  *RETURN_CODE = result == POK_ERRNO_OK ? NO_ERROR : INVALID_PARAM;
 }
 
 #endif

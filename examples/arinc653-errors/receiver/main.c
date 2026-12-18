@@ -22,6 +22,7 @@
 
 static pok_port_id_t port;
 static bool_t faulted;
+static bool_t application_raised;
 
 static void fail(const char *reason) {
   printf("[hm] %s\n", reason);
@@ -37,6 +38,16 @@ static void handle_error(void) {
   if (rc == NO_ACTION) {
     pok_thread_stop_self();
     GET_ERROR_STATUS(&status, &rc);
+  }
+
+  if (application_raised) {
+    if (rc != NO_ERROR || status.ERROR_CODE != APPLICATION_ERROR ||
+        status.FAILED_PROCESS_ID != 1 || status.LENGTH != 3 ||
+        status.MESSAGE[0] != 'P' || status.MESSAGE[1] != 'O' ||
+        status.MESSAGE[2] != 'K' || status.FAILED_ADDRESS != 0)
+      fail("unexpected application error status");
+    printf("[hm] application error attributed to receiver\n");
+    pok_shutdown();
   }
 
   // The receiver worker is the first thread after the partition's main thread.
@@ -75,7 +86,15 @@ static void receive_values(void) {
       fail("expected value 3 in a reinitialized receiver");
 
     printf("[hm] reinitialized receiver got 3\n");
-    pok_shutdown();
+    application_raised = TRUE;
+    APEX_BYTE message[] = {'P', 'O', 'K'};
+    RETURN_CODE_TYPE raise_rc;
+    RAISE_APPLICATION_ERROR(APPLICATION_ERROR, message, sizeof(message),
+                            &raise_rc);
+    if (raise_rc != NO_ERROR)
+      fail("application raise failed");
+    pok_thread_stop_self();
+    fail("application error was not handled");
   }
 }
 

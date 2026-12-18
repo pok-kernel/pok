@@ -140,6 +140,7 @@ void pok_error_raise_application_error(char *msg, uint32_t msg_size) {
   status->error_kind = POK_ERROR_KIND_APPLICATION_ERROR;
   status->failed_thread =
       POK_SCHED_CURRENT_THREAD - POK_CURRENT_PARTITION.thread_index_low;
+  status->failed_addr = 0;
   status->msg_size = msg_size;
 
   memcpy(status->msg, msg, msg_size);

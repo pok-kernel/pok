@@ -25,8 +25,14 @@ unsigned long long __udivdi3(unsigned long long num, unsigned long long den);
 
 #ifndef POK_ARCH_ARM
 void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
-  *return_code =
-      (RETURN_CODE_TYPE)pok_thread_sleep((pok_time_t)delay_time / 1000);
+  /* The sleep syscall accepts an unsigned 32-bit delay in microseconds.
+   * Keep zero unchanged, but never round a positive delay down. */
+  if (delay_time < 0 || delay_time > 0xffffffffLL * 1000) {
+    *return_code = INVALID_PARAM;
+    return;
+  }
+  pok_time_t delay_us = ((pok_time_t)delay_time + 999) / 1000;
+  *return_code = (RETURN_CODE_TYPE)pok_thread_sleep(delay_us);
 }
 
 void PERIODIC_WAIT(RETURN_CODE_TYPE *return_code) {

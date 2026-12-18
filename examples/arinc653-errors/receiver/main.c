@@ -14,6 +14,7 @@
 
 #include <arch.h>
 #include <arinc653/error.h>
+#include <arinc653/partition.h>
 #include <core/partition.h>
 #include <core/shutdown.h>
 #include <core/thread.h>
@@ -53,7 +54,7 @@ static void handle_error(void) {
     fail("unexpected error status");
 
   printf("[hm] numeric error in receiver; requesting warm restart\n");
-  pok_partition_set_mode(POK_PARTITION_MODE_INIT_WARM);
+  SET_PARTITION_MODE(WARM_START, &rc);
   fail("warm restart returned");
 }
 

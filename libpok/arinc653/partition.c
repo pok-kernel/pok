@@ -72,7 +72,7 @@ void SET_PARTITION_MODE(OPERATING_MODE_TYPE operating_mode,
     return;
   }
   core_ret = pok_partition_set_mode(core_mode);
-  *return_code = core_ret;
+  *return_code = core_ret == POK_ERRNO_OK ? NO_ERROR : INVALID_MODE;
 }
 
 #endif

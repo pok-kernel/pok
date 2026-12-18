@@ -6,13 +6,17 @@ ppc = host_machine.cpu_family() == 'ppc'
 sparc = host_machine.cpu_family() == 'sparc'
 arm = host_machine.cpu_family() == 'arm'
 rp2350 = arm and meson.get_external_property('board', '') == 'pico2'
+rp2350_qemu = get_option('rp2350_qemu')
+if rp2350_qemu and not rp2350
+  error('The RP2350 QEMU test requires the Pico 2 cross file')
+endif
 arm_rtt = get_option('stm32l475_console') == 'rtt'
 if arm_rtt and (not arm or rp2350)
   error('The RTT console requires the B-L475E-IOT01A cross file')
 endif
 if arm
   objcopy = find_program('arm-none-eabi-objcopy')
-  qemu_arm = find_program('qemu-system-arm', required: false)
+  qemu_arm = find_program('qemu-system-arm', required: rp2350_qemu)
   bsp = rp2350 ? 'arm/pico2' : 'arm/b-l475e-iot01a'
 elif sparc
   objcopy = find_program('sparc64-linux-gnu-objcopy')
@@ -81,6 +85,9 @@ if arm
     '-DPOK_PRINTF_INTEGER_ONLY', '-ffunction-sections', '-fdata-sections']
   if rp2350
     compile_args += ['-DPOK_ARM_RP2350']
+    if rp2350_qemu
+      compile_args += ['-DPOK_RP2350_QEMU']
+    endif
   endif
   link_args = arm_cpu + ['-nostdlib', '-static', '-Wl,--gc-sections,-z,noexecstack', '-lgcc']
 endif
@@ -152,7 +159,7 @@ if ppc
 elif arm
   kernel_c += files('kernel/arch/arm/arch.c')
   if rp2350
-    kernel_c += files('kernel/arch/arm/rp2350.c')
+    kernel_c += files(rp2350_qemu ? 'kernel/arch/arm/rp2350-qemu.c' : 'kernel/arch/arm/rp2350.c')
   else
     kernel_c += files(arm_rtt ? 'kernel/arch/arm/stm32l475-rtt.c' : 'kernel/arch/arm/stm32l475.c')
   endif
@@ -826,7 +833,10 @@ foreach scenario : scenarios + example_directories.keys()
     'arinc653_errors', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
-  if rp2350
+  if rp2350_qemu
+    test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
+      qemu_arm.full_path(), image], timeout: 20)
+  elif rp2350
     bin = custom_target(scenario + '-bin', input: image,
       output: scenario + '-pok.bin', command: [objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@'])
     custom_target(scenario + '-uf2', input: bin, output: scenario + '-pok.uf2',

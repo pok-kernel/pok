@@ -41,3 +41,19 @@ enabled. On Linux, compare the board's entries in `lsusb -t` before and
 after flashing: ordinary BOOTSEL exposes both mass storage and the
 vendor-specific PICOBOOT interface. Merely seeing an `RP2350` drive
 reappear does not distinguish success from a failed boot.
+
+## Runtime test in CI
+
+QEMU does not model the Pico 2. CI therefore builds a separate ELF for
+QEMU's Cortex-M33 MPS2 AN521 machine. It uses the same reset and exception
+handlers, linker layout, scheduler, MPU configuration, and partitions,
+but substitutes AN521's clock rate and semihosting for UART and BOOTSEL.
+The test requires the exact trace above and a successful semihosting
+exit. It does not test the RP2350 peripherals or Boot ROM.
+
+```sh
+meson setup build-pico2-qemu --cross-file build-aux/cross/pico2.ini -Drp2350_qemu=true
+meson test -C build-pico2-qemu --print-errorlogs rp2350-schedule-qemu
+```
+
+CI also builds the real Pico 2 UF2 separately.

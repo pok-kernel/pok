@@ -38,7 +38,9 @@ void pok_lab_link(unsigned active, unsigned phase);
 #define SYST_CSR REG32(0xe000e010)
 #define SYST_RVR REG32(0xe000e014)
 #define SYST_CVR REG32(0xe000e018)
-#ifdef POK_ARM_RP2350
+#if defined(POK_RP2350_QEMU)
+#define CORE_HZ 20000000u /* MPS2 AN521 system clock. */
+#elif defined(POK_ARM_RP2350)
 #include "rp2350.h"
 #define CORE_HZ RP2350_XOSC_HZ
 #else
@@ -82,7 +84,7 @@ _Static_assert(POK_CONFIG_NB_PROCESSORS == 1,
                "POK uses only one Cortex-M core");
 _Static_assert(POK_CONFIG_NB_PARTITIONS <= 3, "Only three partition RAM slots");
 
-#ifndef POK_ARM_RP2350
+#if !defined(POK_ARM_RP2350) || defined(POK_RP2350_QEMU)
 static void exit_qemu(uint32_t status) {
   /* ARM semihosting SYS_EXIT_EXTENDED. */
   uint32_t block[] = {0x20026, status};
@@ -95,7 +97,7 @@ static void exit_qemu(uint32_t status) {
 
 void pok_shutdown(void) {
   pok_arch_preempt_disable();
-#ifdef POK_ARM_RP2350
+#if defined(POK_ARM_RP2350) && !defined(POK_RP2350_QEMU)
   pok_rp2350_bootsel();
 #else
   exit_qemu(0);
@@ -110,7 +112,7 @@ __attribute__((noreturn)) void pok_arm_fault(void) {
   static const char message[] = "POK Cortex-M4 fault\n";
 #endif
   pok_cons_write(message, sizeof(message) - 1);
-#ifndef POK_ARM_RP2350
+#if !defined(POK_ARM_RP2350) || defined(POK_RP2350_QEMU)
   exit_qemu(1);
 #endif
   for (;;)

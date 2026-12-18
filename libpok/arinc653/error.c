@@ -116,18 +116,18 @@ void CREATE_ERROR_HANDLER(SYSTEM_ADDRESS_TYPE ENTRY_POINT,
 
 void GET_ERROR_STATUS(ERROR_STATUS_TYPE *ERROR_STATUS,
                       RETURN_CODE_TYPE *RETURN_CODE) {
-  /**
-   * Must be completed later : returns NO_ACTION if nothing
-   * was detected or INVALID_CONFIG if the process that
-   * calls this function is not the error handler process
-   */
   pok_error_status_t core_status;
   pok_ret_t core_ret;
 
   core_ret = pok_error_get(&core_status);
 
   if (core_ret != POK_ERRNO_OK) {
-    *RETURN_CODE = NO_ACTION; /* Must be improved later ! */
+    if (core_ret == POK_ERRNO_UNAVAILABLE)
+      *RETURN_CODE = NO_ACTION;
+    else if (core_ret == POK_ERRNO_EPERM)
+      *RETURN_CODE = INVALID_CONFIG;
+    else
+      *RETURN_CODE = INVALID_PARAM;
     return;
   }
 

@@ -148,6 +148,10 @@ void pok_error_raise_application_error(char *msg, uint32_t msg_size) {
 }
 
 pok_ret_t pok_error_get(pok_error_status_t *status) {
+  if (POK_CURRENT_PARTITION.thread_error == 0 ||
+      POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)
+    return POK_ERRNO_EPERM;
+
   if (POK_CURRENT_PARTITION.error_status.error_kind != POK_ERROR_KIND_INVALID) {
 
     status->error_kind = POK_CURRENT_PARTITION.error_status.error_kind;

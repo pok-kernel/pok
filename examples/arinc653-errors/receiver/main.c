@@ -81,6 +81,11 @@ int main(void) {
   pok_thread_attr_t attr = {.priority = 10, .entry = receive_values};
 
   printf("[hm] receiver initialization\n");
+  ERROR_STATUS_TYPE status;
+  GET_ERROR_STATUS(&status, &rc);
+  if (rc != INVALID_CONFIG)
+    fail("error status is only available to the handler");
+
   if (faulted ||
       pok_port_queueing_create(name, 128, POK_PORT_DIRECTION_IN,
                                POK_QUEUEING_DISCIPLINE_FIFO,

@@ -27,9 +27,9 @@ partitions:
 kernel:
     features: [assert]
     scheduler:
-        major_frame: 2s
+        major_frame: 5s
         slots:
             - partition: pr1
-              duration: 750ms
+              duration: 1750ms
             - partition: pr1
-              duration: 1250ms
+              duration: 3250ms

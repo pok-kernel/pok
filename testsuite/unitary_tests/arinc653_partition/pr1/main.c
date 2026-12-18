@@ -32,8 +32,8 @@ static void check_partition_status(OPERATING_MODE_TYPE mode) {
   RETURN_CODE_TYPE rc;
   GET_PARTITION_STATUS(&status, &rc);
   if (rc != NO_ERROR || status.IDENTIFIER != 0 ||
-      status.OPERATING_MODE != mode || status.PERIOD != 2000000000 ||
-      status.DURATION != 2000000000 || status.LOCK_LEVEL != 0 ||
+      status.OPERATING_MODE != mode || status.PERIOD != 5000000000LL ||
+      status.DURATION != 5000000000LL || status.LOCK_LEVEL != 0 ||
       status.START_CONDITION != NORMAL_START) {
     printf("[apex-mode] Unexpected partition status: rc=%d id=%ld mode=%d\n",
            rc, status.IDENTIFIER, status.OPERATING_MODE);

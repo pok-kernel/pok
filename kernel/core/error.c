@@ -21,6 +21,12 @@
 #include <libc.h>
 
 pok_ret_t pok_error_thread_create(uint32_t stack_size, void *entry) {
+  if (POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_INIT_COLD &&
+      POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_INIT_WARM)
+    return POK_ERRNO_MODE;
+  if (POK_CURRENT_PARTITION.thread_error != 0)
+    return POK_ERRNO_EXISTS;
+
   uint32_t tid;
   /* Thread creation also reads the timing and CPU-affinity fields. */
   pok_thread_attr_t attr = {0};
@@ -37,9 +43,8 @@ pok_ret_t pok_error_thread_create(uint32_t stack_size, void *entry) {
     return ret;
   }
 
+  pok_sched_stop_thread(tid);
   POK_CURRENT_PARTITION.thread_error = tid;
-
-  pok_sched_activate_error_thread();
 
   return (ret);
 }

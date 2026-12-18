@@ -34,11 +34,8 @@ static void handle_error(void) {
   RETURN_CODE_TYPE rc;
 
   GET_ERROR_STATUS(&status, &rc);
-  // CREATE_ERROR_HANDLER currently dispatches once at registration.
-  if (rc == NO_ACTION) {
-    pok_thread_stop_self();
-    GET_ERROR_STATUS(&status, &rc);
-  }
+  if (rc == NO_ACTION)
+    fail("handler dispatched without an error");
 
   if (application_raised) {
     if (rc != NO_ERROR || status.ERROR_CODE != APPLICATION_ERROR ||
@@ -120,6 +117,9 @@ int main(void) {
   CREATE_ERROR_HANDLER(handle_error, POK_DEFAULT_STACK_SIZE, &rc);
   if (rc != NO_ERROR)
     fail("error handler setup failed");
+  CREATE_ERROR_HANDLER(handle_error, POK_DEFAULT_STACK_SIZE, &rc);
+  if (rc != NO_ACTION)
+    fail("duplicate handler registration");
 
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;

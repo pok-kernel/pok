@@ -76,6 +76,24 @@ void CLEAR_QUEUING_PORT(QUEUING_PORT_ID_TYPE id, RETURN_CODE_TYPE *rc) {
 #include <middleware/port.h>
 #include <types.h>
 
+static RETURN_CODE_TYPE transfer_result(pok_ret_t result) {
+  switch (result) {
+  case POK_ERRNO_OK:
+    return NO_ERROR;
+  case POK_ERRNO_EMPTY:
+  case POK_ERRNO_FULL:
+    return NOT_AVAILABLE;
+  case POK_ERRNO_MODE:
+  case POK_ERRNO_DIRECTION:
+  case POK_ERRNO_EPERM:
+    return INVALID_MODE;
+  case POK_ERRNO_TIMEOUT:
+    return TIMED_OUT;
+  default:
+    return INVALID_PARAM;
+  }
+}
+
 void CREATE_QUEUING_PORT(
     /*in */ QUEUING_PORT_NAME_TYPE QUEUING_PORT_NAME,
     /*in */ MESSAGE_SIZE_TYPE MAX_MESSAGE_SIZE,
@@ -121,8 +139,9 @@ void CREATE_QUEUING_PORT(
       QUEUING_PORT_NAME, MAX_MESSAGE_SIZE * MAX_NB_MESSAGE, core_direction,
       core_discipline, &core_id);
 
-  *QUEUING_PORT_ID = core_id;
-  *return_code = core_ret;
+  if (core_ret == POK_ERRNO_OK)
+    *QUEUING_PORT_ID = core_id;
+  *return_code = core_ret == POK_ERRNO_OK ? NO_ERROR : INVALID_CONFIG;
 }
 
 void SEND_QUEUING_MESSAGE(
@@ -136,7 +155,7 @@ void SEND_QUEUING_MESSAGE(
   core_ret =
       pok_port_queueing_send(QUEUING_PORT_ID, MESSAGE_ADDR, LENGTH, TIME_OUT);
 
-  *return_code = core_ret;
+  *return_code = transfer_result(core_ret);
 }
 
 void RECEIVE_QUEUING_MESSAGE(
@@ -154,36 +173,31 @@ void RECEIVE_QUEUING_MESSAGE(
   core_ret = pok_port_queueing_receive(QUEUING_PORT_ID, pok_timeout, *LENGTH,
                                        MESSAGE_ADDR, (pok_port_size_t *)LENGTH);
 
-  if (core_ret == POK_ERRNO_EMPTY)
-    core_ret = NOT_AVAILABLE;
-  *return_code = core_ret;
+  *return_code = transfer_result(core_ret);
 }
 
 void GET_QUEUING_PORT_ID(
     /*in */ QUEUING_PORT_NAME_TYPE QUEUING_PORT_NAME,
     /*out*/ QUEUING_PORT_ID_TYPE *QUEUING_PORT_ID,
     /*out*/ RETURN_CODE_TYPE *return_code) {
-  pok_ret_t core_ret;
-
-  core_ret = pok_port_queueing_id(QUEUING_PORT_NAME, *QUEUING_PORT_ID);
-  *return_code = core_ret;
+  pok_port_id_t id;
+  pok_ret_t result = pok_port_queueing_id(QUEUING_PORT_NAME, &id);
+  if (result == POK_ERRNO_OK) {
+    *QUEUING_PORT_ID = id;
+    *return_code = NO_ERROR;
+  } else {
+    *return_code = INVALID_CONFIG;
+  }
 }
 
 void GET_QUEUING_PORT_STATUS(
     /*in */ QUEUING_PORT_ID_TYPE QUEUING_PORT_ID,
     /*out*/ QUEUING_PORT_STATUS_TYPE *QUEUING_PORT_STATUS,
     /*out*/ RETURN_CODE_TYPE *return_code) {
-  pok_ret_t core_ret;
-  pok_port_queueing_status_t status;
-
-  core_ret = pok_port_queueing_id(QUEUING_PORT_ID, &status);
-  QUEUING_PORT_STATUS->NB_MESSAGE = status.nb_messages;
-#warning TBSL : commented to have it compile
-  // QUEUING_PORT_STATUS->MAX_NB_MESSAGE = status.g;
-  QUEUING_PORT_STATUS->MAX_MESSAGE_SIZE = status.size;
-  QUEUING_PORT_STATUS->PORT_DIRECTION = status.direction;
-  QUEUING_PORT_STATUS->WAITING_PROCESSES = status.waiting_processes;
-  *return_code = core_ret;
+  /* The generic backend does not yet expose APEX queue status. */
+  (void)QUEUING_PORT_ID;
+  (void)QUEUING_PORT_STATUS;
+  *return_code = NOT_AVAILABLE;
 }
 
 void CLEAR_QUEUING_PORT(

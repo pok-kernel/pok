@@ -23,12 +23,47 @@
 
 void GET_PARTITION_STATUS(PARTITION_STATUS_TYPE *partition_status,
                           RETURN_CODE_TYPE *return_code) {
-  pok_current_partition_get_id(&partition_status->IDENTIFIER);
-  pok_current_partition_get_period(&partition_status->PERIOD);
-  pok_current_partition_get_duration(&partition_status->DURATION);
-  pok_current_partition_get_lock_level(&partition_status->LOCK_LEVEL);
-  pok_current_partition_get_operating_mode(&partition_status->OPERATING_MODE);
-  pok_current_partition_get_start_condition(&partition_status->START_CONDITION);
+  uint8_t id;
+  uint64_t period;
+  uint64_t duration;
+  uint32_t lock_level;
+  pok_partition_mode_t mode;
+  START_CONDITION_TYPE start;
+  *return_code = INVALID_CONFIG;
+  if (pok_current_partition_get_id(&id) != POK_ERRNO_OK ||
+      pok_current_partition_get_period(&period) != POK_ERRNO_OK ||
+      pok_current_partition_get_duration(&duration) != POK_ERRNO_OK ||
+      pok_current_partition_get_lock_level(&lock_level) != POK_ERRNO_OK ||
+      pok_current_partition_get_operating_mode(&mode) != POK_ERRNO_OK ||
+      pok_current_partition_get_start_condition(&start) != POK_ERRNO_OK)
+    return;
+
+  OPERATING_MODE_TYPE apex_mode;
+  switch (mode) {
+  case POK_PARTITION_MODE_IDLE:
+    apex_mode = IDLE;
+    break;
+  case POK_PARTITION_MODE_INIT_COLD:
+    apex_mode = COLD_START;
+    break;
+  case POK_PARTITION_MODE_INIT_WARM:
+    apex_mode = WARM_START;
+    break;
+  case POK_PARTITION_MODE_NORMAL:
+    apex_mode = NORMAL;
+    break;
+  default:
+    return;
+  }
+
+  *partition_status = (PARTITION_STATUS_TYPE){
+      .PERIOD = period,
+      .DURATION = duration,
+      .IDENTIFIER = id,
+      .LOCK_LEVEL = lock_level,
+      .OPERATING_MODE = apex_mode,
+      .START_CONDITION = start,
+  };
   *return_code = NO_ERROR;
 }
 

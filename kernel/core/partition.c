@@ -212,7 +212,7 @@ pok_ret_t pok_partition_init() {
         pok_partitions[i].thread_index_low +
         ((uint32_t[])POK_CONFIG_PARTITIONS_NTHREADS)[i];
     pok_partitions[i].activation = 0;
-    pok_partitions[i].period = 0;
+    pok_partitions[i].period = POK_CONFIG_SCHEDULING_MAJOR_FRAME;
     pok_partitions[i].thread_index = 0;
     pok_partitions[i].thread_main = 0;
     pok_partitions[i].thread_main_proc = get_default_proc_real_id(i);
@@ -423,7 +423,13 @@ pok_ret_t pok_current_partition_get_period(uint64_t *period) {
 }
 
 pok_ret_t pok_current_partition_get_duration(uint64_t *duration) {
-  *duration = pok_sched_slots[POK_SCHED_CURRENT_PARTITION];
+  extern uint8_t pok_sched_slots_allocation[POK_CONFIG_SCHEDULING_NBSLOTS];
+  uint64_t total = 0;
+  for (uint32_t slot = 0; slot < POK_CONFIG_SCHEDULING_NBSLOTS; ++slot) {
+    if (pok_sched_slots_allocation[slot] == POK_SCHED_CURRENT_PARTITION)
+      total += pok_sched_slots[slot];
+  }
+  *duration = total;
   return POK_ERRNO_OK;
 }
 

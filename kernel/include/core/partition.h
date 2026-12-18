@@ -72,7 +72,7 @@ typedef struct {
 
   uint32_t nthreads; /**< Maximum number of threads inside the partition */
 
-  uint32_t period; /**< Period of the partition, unused at this time */
+  uint64_t period; /**< Period of the partition, unused at this time */
 
   pok_sched_t sched; /**< The associated scheduler for the partition to schedule
                         its threads */

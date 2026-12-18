@@ -1,1 +1,2 @@
 [apex-time] APEX timed wait completed
+[apex-time] APEX periodic and aperiodic waits checked

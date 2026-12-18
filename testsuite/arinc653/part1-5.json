@@ -10,6 +10,11 @@
     "pico2-hazard3"
   ],
   "fixtures": {
+    "arinc653_time": {
+      "interface": "apex",
+      "expected": "testsuite/unitary_tests/arinc653_time/expected.txt",
+      "checks": "Single-core x86: timed wait, aperiodic PERIODIC_WAIT return code and periodic release spacing."
+    },
     "arinc653_sampling": {
       "interface": "apex",
       "expected": "testsuite/unitary_tests/arinc653_sampling/expected.txt",
@@ -133,6 +138,7 @@
     "TIMED_WAIT": {
       "section": "3.4.2.1",
       "default": "unverified",
+      "apex": "arinc653_time",
       "overrides": {
         "stm32l475": "absent",
         "pico2-arm": "absent"
@@ -142,6 +148,7 @@
     "PERIODIC_WAIT": {
       "section": "3.4.2.2",
       "default": "unverified",
+      "apex": "arinc653_time",
       "overrides": {
         "stm32l475": "absent",
         "pico2-arm": "absent"

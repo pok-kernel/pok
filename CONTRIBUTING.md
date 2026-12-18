@@ -40,3 +40,6 @@ meson compile -C build-middleware-demo
 qemu-system-i386 -display none -monitor none -serial stdio -nic none \
   -kernel build-middleware-demo/example-middleware-buffer-pok.elf
 ```
+
+See the [ARINC 653 Part 1-5 baseline](doc/apex-baseline.md) for the service
+matrix and fixture requirements.

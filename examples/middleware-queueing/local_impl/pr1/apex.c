@@ -1,0 +1,61 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2007-2026 POK team
+ */
+
+#include "../../../local-middleware-smoke.h"
+#include <arinc653/queueing.h>
+#include <core/partition.h>
+#include <core/thread.h>
+#include <libc/stdio.h>
+
+static QUEUING_PORT_ID_TYPE id;
+
+static void check_count(MESSAGE_RANGE_TYPE count) {
+  QUEUING_PORT_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.PORT_DIRECTION == SOURCE &&
+                  status.MAX_MESSAGE_SIZE == 4 && status.MAX_NB_MESSAGE == 2 &&
+                  status.NB_MESSAGE == count && status.WAITING_PROCESSES == 0,
+              "framed source status");
+}
+
+static void send(void) {
+  RETURN_CODE_TYPE rc;
+  APEX_BYTE first[4] = {23, 24};
+  APEX_BYTE second[4] = {42, 43, 44};
+  /* Give the receiver one window to block before producing messages. */
+  pok_thread_sleep(40000);
+  check_count(0);
+  SEND_QUEUING_MESSAGE(id, first, 2, 0, &rc);
+  smoke_check(rc == NO_ERROR, "first framed send");
+  check_count(1);
+  SEND_QUEUING_MESSAGE(id, second, 3, 0, &rc);
+  smoke_check(rc == NO_ERROR, "second framed send");
+  check_count(2);
+  SEND_QUEUING_MESSAGE(id, first, 2, 0, &rc);
+  smoke_check(rc == NOT_AVAILABLE, "full framed source");
+  pok_thread_wait_infinite();
+}
+
+int main(void) {
+  QUEUING_PORT_NAME_TYPE name = "dataout";
+  RETURN_CODE_TYPE rc;
+  CREATE_QUEUING_PORT(name, 4, 2, SOURCE, FIFO, &id, &rc);
+  smoke_check(rc == NO_ERROR, "create framed source");
+  uint32_t tid;
+  pok_thread_attr_t attr = {.priority = 42, .entry = send};
+  smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK, "sender thread");
+  pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+  return 0;
+}

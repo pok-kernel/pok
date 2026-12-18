@@ -54,6 +54,11 @@ typedef struct {
   pok_port_size_t off_e; /* Offset of the end of the buffer */
   pok_port_direction_t direction;
   pok_port_queueing_discipline_t discipline;
+#ifdef POK_NEEDS_PORTS_QUEUEING
+  /* Zero for native byte queues; APEX queues use fixed-size message slots. */
+  pok_port_size_t max_message_size;
+  pok_port_size_t max_messages;
+#endif
   pok_bool_t ready;
   bool_t empty;
   uint8_t kind;
@@ -66,6 +71,21 @@ typedef struct {
 #ifdef POK_NEEDS_PORTS_QUEUEING
 /* Queueing port functions */
 typedef struct {
+  uint32_t max_message_size;
+  uint32_t max_messages;
+  uint32_t direction;
+  uint32_t discipline;
+} pok_queueing_framed_config_t;
+
+typedef struct {
+  uint32_t max_message_size;
+  uint32_t max_messages;
+  uint32_t direction;
+  uint32_t messages;
+  uint32_t waiters;
+} pok_queueing_framed_status_t;
+
+typedef struct {
   pok_port_size_t size;
   pok_port_direction_t direction;
   uint8_t waiting_processes;
@@ -76,6 +96,11 @@ pok_port_queueing_create(char *name, const pok_port_size_t size,
                          const pok_port_direction_t direction,
                          const pok_port_queueing_discipline_t discipline,
                          pok_port_id_t *id);
+
+pok_ret_t pok_port_queueing_create_framed(
+    char *name, pok_port_size_t max_message_size, pok_port_size_t max_messages,
+    pok_port_direction_t direction, pok_port_queueing_discipline_t discipline,
+    pok_port_id_t *id);
 
 pok_ret_t pok_port_queueing_receive(const pok_port_id_t id, uint64_t timeout,
                                     const pok_port_size_t maxlen, void *data,
@@ -88,6 +113,20 @@ pok_ret_t pok_port_queueing_status(const pok_port_id_t id,
                                    pok_port_queueing_status_t *status);
 
 pok_ret_t pok_port_queueing_id(char *name, pok_port_id_t *id);
+
+pok_ret_t pok_port_queueing_framed_status(pok_port_id_t id,
+                                          pok_queueing_framed_status_t *status);
+
+/* Caller holds the relevant port lock(s); these operate only on framed queues.
+ */
+pok_port_size_t pok_port_queueing_framed_capacity(pok_port_id_t id);
+pok_port_size_t pok_port_queueing_framed_count(const pok_port_t *port);
+pok_ret_t pok_port_queueing_framed_write(pok_port_t *port, const void *data,
+                                         pok_port_size_t length);
+pok_ret_t pok_port_queueing_framed_peek(const pok_port_t *port, void *data,
+                                        pok_port_size_t capacity,
+                                        pok_port_size_t *length);
+void pok_port_queueing_framed_pop(pok_port_t *port);
 #endif
 
 #ifdef POK_NEEDS_PORTS_SAMPLING

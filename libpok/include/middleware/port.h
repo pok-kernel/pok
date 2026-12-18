@@ -63,6 +63,21 @@ pok_ret_t pok_node_mac_addr(uint8_t *node_id, char *addr);
 #ifdef POK_NEEDS_PORTS_QUEUEING
 /* Queueing port functions */
 typedef struct {
+  uint32_t max_message_size;
+  uint32_t max_messages;
+  uint32_t direction;
+  uint32_t discipline;
+} pok_queueing_framed_config_t;
+
+typedef struct {
+  uint32_t max_message_size;
+  uint32_t max_messages;
+  uint32_t direction;
+  uint32_t messages;
+  uint32_t waiters;
+} pok_queueing_framed_status_t;
+
+typedef struct {
   pok_port_size_t size;
   pok_port_direction_t direction;
   uint8_t nb_messages;

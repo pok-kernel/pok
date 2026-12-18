@@ -12,7 +12,7 @@
  *                                      Copyright (c) 2007-2025 POK team
  */
 
-#if (defined(POK_NEEDS_PORTS_QUEUEING)) && (!defined(POK_GENERATED_CODE))
+#ifdef POK_NEEDS_PORTS_QUEUEING
 
 #include <core/sched.h>
 #include <errno.h>
@@ -21,6 +21,7 @@
 
 extern pok_port_t pok_ports[POK_CONFIG_NB_PORTS];
 
+#ifndef POK_GENERATED_CODE
 pok_ret_t pok_port_queueing_status(const pok_port_id_t id,
                                    pok_port_queueing_status_t *status) {
   if (id > POK_CONFIG_NB_PORTS) {
@@ -48,6 +49,43 @@ pok_ret_t pok_port_queueing_status(const pok_port_id_t id,
   status->waiting_processes = 0;
 
   return POK_ERRNO_OK;
+}
+
+#endif /* POK_GENERATED_CODE */
+
+pok_port_size_t pok_port_queueing_framed_capacity(pok_port_id_t id) {
+  if (id >= POK_CONFIG_NB_PORTS ||
+      !pok_own_port(POK_SCHED_CURRENT_PARTITION, id))
+    return 0;
+  const pok_port_t *port = &pok_ports[id];
+  if (!port->ready || port->kind != POK_PORT_KIND_QUEUEING)
+    return 0;
+  return port->max_message_size;
+}
+
+pok_ret_t
+pok_port_queueing_framed_status(pok_port_id_t id,
+                                pok_queueing_framed_status_t *status) {
+  if (id >= POK_CONFIG_NB_PORTS ||
+      !pok_own_port(POK_SCHED_CURRENT_PARTITION, id))
+    return POK_ERRNO_PORT;
+
+  pok_port_t *port = &pok_ports[id];
+  if (!port->ready || port->kind != POK_PORT_KIND_QUEUEING ||
+      !port->max_message_size)
+    return POK_ERRNO_PORT;
+
+  pok_ret_t ret = pok_lockobj_lock(&port->lock, NULL);
+  if (ret != POK_ERRNO_OK)
+    return ret;
+  *status = (pok_queueing_framed_status_t){
+      .max_message_size = port->max_message_size,
+      .max_messages = port->max_messages,
+      .direction = port->direction,
+      .messages = pok_port_queueing_framed_count(port),
+      .waiters = pok_lockobj_event_waiter_count(&port->lock),
+  };
+  return pok_lockobj_unlock(&port->lock, NULL);
 }
 
 #endif

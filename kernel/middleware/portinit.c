@@ -36,6 +36,10 @@ void pok_port_init(void) {
 
   for (i = 0; i < POK_CONFIG_NB_PORTS; i++) {
     pok_ports[i].size = 0;
+#ifdef POK_NEEDS_PORTS_QUEUEING
+    pok_ports[i].max_message_size = 0;
+    pok_ports[i].max_messages = 0;
+#endif
     pok_ports[i].off_b = 0;
     pok_ports[i].off_e = 0;
     pok_ports[i].empty = TRUE;

@@ -318,6 +318,60 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (pok_port_queueing_discipline_t)args->arg4,
         (pok_port_id_t *)(args->arg5 + infos->base_addr));
 
+  case POK_SYSCALL_MIDDLEWARE_QUEUEING_CREATE_FRAMED: {
+    CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);
+    CHECK_PTR((void *)args->arg2, sizeof(pok_queueing_framed_config_t));
+    CHECK_PTR((void *)args->arg3, sizeof(pok_port_id_t));
+
+    pok_queueing_framed_config_t config;
+    memcpy(&config, (void *)(args->arg2 + infos->base_addr), sizeof(config));
+    return pok_port_queueing_create_framed(
+        (char *)(args->arg1 + infos->base_addr), config.max_message_size,
+        config.max_messages, config.direction, config.discipline,
+        (pok_port_id_t *)(args->arg3 + infos->base_addr));
+  }
+
+  case POK_SYSCALL_MIDDLEWARE_QUEUEING_STATUS_FRAMED: {
+    if (args->arg1 >= POK_CONFIG_NB_PORTS)
+      return POK_ERRNO_EINVAL;
+    CHECK_PTR((void *)args->arg2, sizeof(pok_queueing_framed_status_t));
+
+    pok_queueing_framed_status_t status;
+    const pok_ret_t ret = pok_port_queueing_framed_status(args->arg1, &status);
+    if (ret == POK_ERRNO_OK)
+      memcpy((void *)(args->arg2 + infos->base_addr), &status, sizeof(status));
+    return ret;
+  }
+
+  case POK_SYSCALL_MIDDLEWARE_QUEUEING_SEND_FRAMED:
+  case POK_SYSCALL_MIDDLEWARE_QUEUEING_RECEIVE_FRAMED: {
+    if (args->arg1 >= POK_CONFIG_NB_PORTS)
+      return POK_ERRNO_EINVAL;
+    const pok_port_id_t port = args->arg1;
+    const pok_port_size_t capacity = pok_port_queueing_framed_capacity(port);
+    if (!capacity)
+      return POK_ERRNO_PORT;
+
+    const uint64_t timeout = ((uint64_t)args->arg5 << 32) | args->arg4;
+    if (syscall_id == POK_SYSCALL_MIDDLEWARE_QUEUEING_SEND_FRAMED) {
+      if (!args->arg3 || args->arg3 > capacity)
+        return POK_ERRNO_SIZE;
+      CHECK_PTR((void *)args->arg2, args->arg3);
+      return pok_port_queueing_send(
+          port, (void *)(args->arg2 + infos->base_addr), args->arg3, timeout);
+    }
+
+    CHECK_PTR((void *)args->arg2, capacity);
+    CHECK_PTR((void *)args->arg3, sizeof(pok_port_size_t));
+    pok_port_size_t length;
+    const pok_ret_t ret = pok_port_queueing_receive(
+        port, timeout, capacity, (void *)(args->arg2 + infos->base_addr),
+        &length);
+    if (ret == POK_ERRNO_OK)
+      memcpy((void *)(args->arg3 + infos->base_addr), &length, sizeof(length));
+    return ret;
+  }
+
   case POK_SYSCALL_MIDDLEWARE_QUEUEING_SEND:
     CHECK_PTR((void *)args->arg2, args->arg3);
 

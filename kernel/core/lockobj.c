@@ -227,6 +227,20 @@ pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
     return ret_wait;
 }
 
+uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj) {
+  SPIN_LOCK(obj->eventspin);
+  const pok_lockobj_fifo_t *fifo = &obj->event_fifo;
+  uint32_t count = 0;
+  if (!fifo->is_empty) {
+    if (fifo->last > fifo->head)
+      count = fifo->last - fifo->head;
+    else
+      count = POK_CONFIG_NB_THREADS - fifo->head + fifo->last;
+  }
+  SPIN_UNLOCK(obj->eventspin);
+  return count;
+}
+
 pok_ret_t pok_lockobj_eventsignal(pok_lockobj_t *obj) {
   SPIN_LOCK(obj->eventspin);
   uint32_t tmp;

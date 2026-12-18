@@ -135,13 +135,21 @@ void CREATE_QUEUING_PORT(
     return;
   }
 
-  core_ret = pok_port_queueing_create(
-      QUEUING_PORT_NAME, MAX_MESSAGE_SIZE * MAX_NB_MESSAGE, core_direction,
-      core_discipline, &core_id);
+  if (MAX_MESSAGE_SIZE <= 0 || MAX_NB_MESSAGE <= 0) {
+    *return_code = INVALID_CONFIG;
+    return;
+  }
+  const pok_queueing_framed_config_t config = {MAX_MESSAGE_SIZE, MAX_NB_MESSAGE,
+                                               core_direction, core_discipline};
+  core_ret = pok_syscall3(POK_SYSCALL_MIDDLEWARE_QUEUEING_CREATE_FRAMED,
+                          (uint32_t)QUEUING_PORT_NAME, (uint32_t)&config,
+                          (uint32_t)&core_id);
 
   if (core_ret == POK_ERRNO_OK)
     *QUEUING_PORT_ID = core_id;
-  *return_code = core_ret == POK_ERRNO_OK ? NO_ERROR : INVALID_CONFIG;
+  *return_code = core_ret == POK_ERRNO_OK            ? NO_ERROR
+                 : core_ret == POK_ERRNO_UNAVAILABLE ? NOT_AVAILABLE
+                                                     : INVALID_CONFIG;
 }
 
 void SEND_QUEUING_MESSAGE(
@@ -150,12 +158,15 @@ void SEND_QUEUING_MESSAGE(
     /*in */ MESSAGE_SIZE_TYPE LENGTH,
     /*in */ SYSTEM_TIME_TYPE TIME_OUT,
     /*out*/ RETURN_CODE_TYPE *return_code) {
-  pok_ret_t core_ret;
-
-  core_ret =
-      pok_port_queueing_send(QUEUING_PORT_ID, MESSAGE_ADDR, LENGTH, TIME_OUT);
-
-  *return_code = transfer_result(core_ret);
+  if (QUEUING_PORT_ID < 0 || LENGTH <= 0 || TIME_OUT < INFINITE_TIME_VALUE) {
+    *return_code = INVALID_PARAM;
+    return;
+  }
+  const uint64_t timeout = TIME_OUT;
+  const pok_ret_t result = pok_syscall5(
+      POK_SYSCALL_MIDDLEWARE_QUEUEING_SEND_FRAMED, QUEUING_PORT_ID,
+      (uint32_t)MESSAGE_ADDR, LENGTH, (uint32_t)timeout, timeout >> 32);
+  *return_code = transfer_result(result);
 }
 
 void RECEIVE_QUEUING_MESSAGE(
@@ -164,16 +175,19 @@ void RECEIVE_QUEUING_MESSAGE(
     /*out*/ MESSAGE_ADDR_TYPE MESSAGE_ADDR,
     /*out*/ MESSAGE_SIZE_TYPE *LENGTH,
     /*out*/ RETURN_CODE_TYPE *return_code) {
-  pok_ret_t core_ret;
-  SYSTEM_TIME_TYPE pok_timeout = TIME_OUT;
-  if (TIME_OUT == INFINITE_TIME_VALUE) {
-    pok_timeout = 0;
+  if (QUEUING_PORT_ID < 0 || TIME_OUT < INFINITE_TIME_VALUE) {
+    *return_code = INVALID_PARAM;
+    return;
   }
-
-  core_ret = pok_port_queueing_receive(QUEUING_PORT_ID, pok_timeout, *LENGTH,
-                                       MESSAGE_ADDR, (pok_port_size_t *)LENGTH);
-
-  *return_code = transfer_result(core_ret);
+  const uint64_t timeout = TIME_OUT;
+  pok_port_size_t length;
+  const pok_ret_t result =
+      pok_syscall5(POK_SYSCALL_MIDDLEWARE_QUEUEING_RECEIVE_FRAMED,
+                   QUEUING_PORT_ID, (uint32_t)MESSAGE_ADDR, (uint32_t)&length,
+                   (uint32_t)timeout, timeout >> 32);
+  *return_code = transfer_result(result);
+  if (result == POK_ERRNO_OK)
+    *LENGTH = length;
 }
 
 void GET_QUEUING_PORT_ID(
@@ -194,10 +208,24 @@ void GET_QUEUING_PORT_STATUS(
     /*in */ QUEUING_PORT_ID_TYPE QUEUING_PORT_ID,
     /*out*/ QUEUING_PORT_STATUS_TYPE *QUEUING_PORT_STATUS,
     /*out*/ RETURN_CODE_TYPE *return_code) {
-  /* The generic backend does not yet expose APEX queue status. */
-  (void)QUEUING_PORT_ID;
-  (void)QUEUING_PORT_STATUS;
-  *return_code = NOT_AVAILABLE;
+  if (QUEUING_PORT_ID < 0) {
+    *return_code = INVALID_PARAM;
+    return;
+  }
+  pok_queueing_framed_status_t status;
+  const pok_ret_t result =
+      pok_syscall2(POK_SYSCALL_MIDDLEWARE_QUEUEING_STATUS_FRAMED,
+                   QUEUING_PORT_ID, (uint32_t)&status);
+  *return_code = transfer_result(result);
+  if (result == POK_ERRNO_OK)
+    *QUEUING_PORT_STATUS = (QUEUING_PORT_STATUS_TYPE){
+        .NB_MESSAGE = status.messages,
+        .MAX_NB_MESSAGE = status.max_messages,
+        .MAX_MESSAGE_SIZE = status.max_message_size,
+        .PORT_DIRECTION =
+            status.direction == POK_PORT_DIRECTION_OUT ? SOURCE : DESTINATION,
+        .WAITING_PROCESSES = status.waiters,
+    };
 }
 
 void CLEAR_QUEUING_PORT(

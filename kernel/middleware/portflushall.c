@@ -56,6 +56,62 @@ extern pok_queue_t pok_queue;
 
 uint8_t pok_buffer_flush[POK_PORT_MAX_SIZE];
 
+#ifdef POK_NEEDS_PORTS_QUEUEING
+static pok_port_t *framed_destination(uint8_t source, uint8_t index) {
+  const uint8_t gid = pok_ports_destinations[source][index];
+  if (gid >= POK_CONFIG_NB_GLOBAL_PORTS)
+    return NULL;
+  const uint8_t local = pok_global_ports_to_local_ports[gid];
+  if (local >= POK_CONFIG_NB_PORTS)
+    return NULL;
+  return &pok_ports[local];
+}
+
+/* Framed queues are single-core: the scheduler serializes this transfer with
+ * partition execution. Never block in the scheduler on a port lock. */
+static void flush_framed(uint8_t source) {
+  pok_port_t *port = &pok_ports[source];
+  const uint8_t targets = pok_ports_nb_destinations[source];
+  if (!targets)
+    return;
+
+  bool_t transferred = FALSE;
+  while (!port->empty) {
+    pok_port_size_t length;
+    if (pok_port_queueing_framed_peek(port, pok_buffer_flush,
+                                      sizeof(pok_buffer_flush),
+                                      &length) != POK_ERRNO_OK)
+      break;
+
+    /* All destinations must be ready before committing this message. */
+    bool_t ready = TRUE;
+    for (uint8_t i = 0; i < targets; ++i) {
+      const pok_port_t *dest = framed_destination(source, i);
+      if (!dest || !dest->ready || dest->kind != POK_PORT_KIND_QUEUEING ||
+          dest->direction != POK_PORT_DIRECTION_IN || dest->full ||
+          dest->max_message_size < length) {
+        ready = FALSE;
+        break;
+      }
+    }
+    if (!ready)
+      break;
+
+    for (uint8_t i = 0; i < targets; ++i)
+      pok_port_queueing_framed_write(framed_destination(source, i),
+                                     pok_buffer_flush, length);
+    pok_port_queueing_framed_pop(port);
+    transferred = TRUE;
+  }
+  port->must_be_flushed = !port->empty;
+  if (transferred) {
+    for (uint8_t i = 0; i < targets; ++i)
+      pok_lockobj_eventbroadcast(&framed_destination(source, i)->lock);
+    pok_lockobj_eventbroadcast(&port->lock);
+  }
+}
+#endif
+
 void pok_port_flush_partition(uint8_t pid) {
   uint8_t nb;
   uint8_t local;
@@ -83,6 +139,13 @@ void pok_port_flush_partition(uint8_t pid) {
       continue;
     }
 
+#ifdef POK_NEEDS_PORTS_QUEUEING
+    if (pok_ports[local].max_message_size != 0) {
+      flush_framed(local);
+      continue;
+    }
+#endif
+
     len = pok_port_consumed_size(local);
 
     if (pok_port_get(local, pok_buffer_flush, len) != POK_ERRNO_OK) {
@@ -103,6 +166,10 @@ void pok_port_flush_partition(uint8_t pid) {
         continue;
       }
 
+#ifdef POK_NEEDS_PORTS_QUEUEING
+      if (pok_ports[local_dest].max_message_size != 0)
+        continue;
+#endif
       pok_port_write(local_dest, pok_buffer_flush, len);
 
       pok_lockobj_eventbroadcast(&pok_ports[local_dest].lock);

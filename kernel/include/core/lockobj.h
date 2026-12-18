@@ -135,6 +135,7 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
 pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
                              const pok_lockobj_lockattr_t *attr);
 pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, const uint64_t timeout);
+uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventsignal(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,

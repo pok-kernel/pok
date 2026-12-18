@@ -4,6 +4,7 @@ option('pok_tests', type: 'array', choices: [
     'local_middleware_blackboard',
     'local_middleware_buffer',
     'local_middleware_queueing',
+    'apex_framed_queueing',
     'local_middleware_queueing_timed',
     'local_middleware_sampling',
   ], description: 'x86/QEMU test images to build (all by default)')

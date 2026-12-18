@@ -47,6 +47,18 @@ def adapt(root):
     routing = kernel / 'routing.h'
     routing.write_text(replace(routing.read_text(),
         r'^(#define POK_CONFIG_PARTITIONS_PORTS )\{1,0,\}$', r'\g<1>{0,1,}'))
+    # The generated dispatch loop polls partition ports. The old generic
+    # receive wrapper treated INFINITE_TIME_VALUE as a poll by accident;
+    # explicitly request a poll now that framed APEX queues honor the timeout.
+    runtime = root / 'runtime/arinc653/c_src/aadl_ports_standard_arinc653.c'
+    text = runtime.read_text()
+    for call in ('SEND_QUEUING_MESSAGE', 'RECEIVE_QUEUING_MESSAGE'):
+        pattern = rf'({call}\(\*queuing_port,\s*)' + (
+            r'((?:[^;]*?,\s*){2})INFINITE_TIME_VALUE' if call.startswith('SEND')
+            else r'()INFINITE_TIME_VALUE'
+        )
+        text = replace(text, pattern, r'\g<1>\g<2>0')
+    runtime.write_text(text)
     for part in ('pr1', 'pr2'):
         header = cpu / part / 'main.h'
         text = replace(header.read_text(), r'^#define POK_CONFIG_STACKS_SIZE \d+$',

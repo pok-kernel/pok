@@ -1,0 +1,43 @@
+#!/bin/sh
+
+#                               POK header
+#
+# The following file is a part of the POK project. Any modification should
+# be made according to the POK licence. You CANNOT use this file or a part
+# of a file for your own project.
+#
+# For more information on the POK licence, please see our LICENCE FILE
+#
+# Please follow the coding guidelines described in doc/CODING_GUIDELINES
+#
+#                                      Copyright (c) 2026 POK team
+
+set -eu
+src=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT HUP INT TERM
+cc=${CC_I686:-i686-linux-gnu-gcc-15}
+gnat=${GNATMAKE_I686:-i686-linux-gnu-gnatmake-15}
+"$src/misc/prepare-apex-ada95" "$work/bindings"
+cd "$work"
+for unit in "$work"/bindings/*.ads; do
+  "$cc" -c -gnatc -gnat95 -I"$work/bindings" "$unit"
+done
+for example in arinc653-sampling arinc653-threads; do
+  dir=$(dirname "$(find "$src/examples/$example/sample-ada" -name main.adb)")
+  mkdir "$work/$example"
+  (
+    cd "$work/$example"
+    "$gnat" -c -gnat95 -I"$work/bindings" -I"$dir" "$dir/main.adb"
+  )
+done
+"$gnat" -c -gnat95 -gnatp -fno-pie -I"$work/bindings" "$src/testsuite/ada95-apex/probe.adb"
+for source in testsuite/ada95-apex/fixture.c libpok/arinc653/time.c; do
+  "$cc" -c -I"$src/libpok/include" -DPOK_ARCH_X86 -DPOK_NEEDS_ARINC653_TIME \
+    -DPOK_NEEDS_ARINC653_PARTITION -DPOK_NEEDS_ARINC653_ERROR \
+    -DPOK_NEEDS_ARINC653_SAMPLING -ffreestanding -fno-pie \
+    -ffunction-sections -fdata-sections "$src/$source"
+done
+"$cc" -nostdlib -static -no-pie -Wl,--gc-sections -o apex-abi fixture.o probe.o time.o
+./apex-abi
+echo 'Ada 95 i386 APEX ABI probe passed'

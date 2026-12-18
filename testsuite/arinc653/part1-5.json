@@ -35,6 +35,11 @@
       "expected": "examples/middleware-queueing/local_impl/expected.txt",
       "checks": "APEX destination ID lookup; native FIFO delivery, empty receive and zero length."
     },
+    "apex_framed_queueing": {
+      "interface": "apex",
+      "expected": "examples/middleware-queueing/local_impl/apex-expected.txt",
+      "checks": "Single-core: source and destination status, configured depth and size, full/empty, a blocked timed receiver and wakeup, FIFO and distinct message lengths."
+    },
     "local_middleware_queueing_timed": {
       "interface": "native",
       "expected": "examples/middleware-queueing-timed/local_impl/expected.txt",
@@ -182,11 +187,13 @@
     },
     "CREATE_QUEUING_PORT": {
       "section": "3.6.2.2.1",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "apex_framed_queueing"
     },
     "SEND_QUEUING_MESSAGE": {
       "section": "3.6.2.2.2",
       "default": "unverified",
+      "apex": "apex_framed_queueing",
       "native": [
         "local_middleware_queueing",
         "local_middleware_queueing_timed"
@@ -195,6 +202,7 @@
     "RECEIVE_QUEUING_MESSAGE": {
       "section": "3.6.2.2.3",
       "default": "unverified",
+      "apex": "apex_framed_queueing",
       "native": [
         "local_middleware_queueing",
         "local_middleware_queueing_timed"
@@ -209,13 +217,8 @@
     "GET_QUEUING_PORT_STATUS": {
       "section": "3.6.2.2.5",
       "default": "unverified",
-      "overrides": {
-        "x86": "known-gap",
-        "prep": "known-gap",
-        "leon3": "known-gap",
-        "pico2-hazard3": "known-gap"
-      },
-      "notes": "The generic service remains unavailable pending queue configuration and waiter accounting."
+      "apex": "apex_framed_queueing",
+      "notes": "Framed message and waiter counts are verified on single-core x86; non-x86 targets remain unverified."
     },
     "CLEAR_QUEUING_PORT": {
       "section": "3.6.2.2.6",

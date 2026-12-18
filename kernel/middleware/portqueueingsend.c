@@ -54,7 +54,8 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
     return POK_ERRNO_PORT;
   }
 
-  if (len > pok_ports[id].size) {
+  const bool_t framed = pok_ports[id].max_message_size != 0;
+  if (len > (framed ? pok_ports[id].max_message_size : pok_ports[id].size)) {
     return POK_ERRNO_SIZE;
   }
 
@@ -76,20 +77,24 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
     return ret;
   }
 
-  const uint64_t deadline = timeout ? POK_GETTICK() + timeout : 0;
+  const bool_t infinite = framed && timeout == ~(uint64_t)0;
+  const uint64_t now = POK_GETTICK();
+  const uint64_t deadline =
+      timeout > ~(uint64_t)0 - now ? ~(uint64_t)0 : now + timeout;
 
-  while (len > pok_port_available_size(id)) {
+  while (framed ? pok_ports[id].full : len > pok_port_available_size(id)) {
     if (timeout == 0) {
       pok_lockobj_unlock(&pok_ports[id].lock, NULL);
       return POK_ERRNO_FULL;
     } else {
       /* The event API takes a relative duration, not an absolute deadline. */
       const uint64_t now = POK_GETTICK();
-      if (now >= deadline) {
+      if (!infinite && now >= deadline) {
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
         return POK_ERRNO_TIMEOUT;
       }
-      ret = pok_lockobj_eventwait(&pok_ports[id].lock, deadline - now);
+      ret = pok_lockobj_eventwait(&pok_ports[id].lock,
+                                  infinite ? 0 : deadline - now);
       if (ret != POK_ERRNO_OK) {
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
         return (ret);
@@ -97,7 +102,15 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
     }
   }
 
-  pok_port_write(id, data, len);
+  if (framed) {
+    ret = pok_port_queueing_framed_write(&pok_ports[id], data, len);
+    if (ret != POK_ERRNO_OK) {
+      pok_lockobj_unlock(&pok_ports[id].lock, NULL);
+      return ret;
+    }
+  } else {
+    pok_port_write(id, data, len);
+  }
 
   pok_ports[id].must_be_flushed = TRUE;
 

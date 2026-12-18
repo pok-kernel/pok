@@ -22,11 +22,11 @@
 
 extern pok_port_t pok_ports[POK_CONFIG_NB_PORTS];
 
-pok_ret_t
-pok_port_queueing_create(char *name, const pok_port_size_t size,
-                         const pok_port_direction_t direction,
-                         const pok_port_queueing_discipline_t discipline,
-                         pok_port_id_t *id) {
+static pok_ret_t create_queue(char *name, pok_port_size_t size,
+                              pok_port_direction_t direction,
+                              pok_port_queueing_discipline_t discipline,
+                              pok_port_size_t max_message_size,
+                              pok_port_size_t max_messages, pok_port_id_t *id) {
   pok_ret_t ret;
   pok_lockobj_attr_t lockattr;
   if (discipline != POK_QUEUEING_DISCIPLINE_FIFO) {
@@ -47,6 +47,10 @@ pok_port_queueing_create(char *name, const pok_port_size_t size,
    * create a port that was already created.
    */
   if (ret == POK_ERRNO_EXISTS) {
+    const pok_port_t *port = &pok_ports[*id];
+    if (port->max_message_size != max_message_size ||
+        port->max_messages != max_messages)
+      return POK_ERRNO_EINVAL;
     return POK_ERRNO_OK;
   }
 
@@ -55,12 +59,39 @@ pok_port_queueing_create(char *name, const pok_port_size_t size,
   }
 
   pok_ports[*id].discipline = discipline;
+  pok_ports[*id].max_message_size = max_message_size;
+  pok_ports[*id].max_messages = max_messages;
 
   lockattr.kind = POK_LOCKOBJ_KIND_EVENT;
   lockattr.locking_policy = POK_LOCKOBJ_POLICY_STANDARD;
   ret = pok_lockobj_create(&pok_ports[*id].lock, &lockattr);
 
   return (ret);
+}
+
+pok_ret_t pok_port_queueing_create(char *name, pok_port_size_t size,
+                                   pok_port_direction_t direction,
+                                   pok_port_queueing_discipline_t discipline,
+                                   pok_port_id_t *id) {
+  return create_queue(name, size, direction, discipline, 0, 0, id);
+}
+
+pok_ret_t pok_port_queueing_create_framed(
+    char *name, pok_port_size_t max_message_size, pok_port_size_t max_messages,
+    pok_port_direction_t direction, pok_port_queueing_discipline_t discipline,
+    pok_port_id_t *id) {
+  /* The scheduler's port flush is serialized only on a single processor. */
+  if (POK_CONFIG_NB_PROCESSORS != 1)
+    return POK_ERRNO_UNAVAILABLE;
+  if (max_message_size == 0 ||
+      max_message_size > POK_PORT_MAX_SIZE - sizeof(pok_port_size_t) ||
+      max_messages == 0)
+    return POK_ERRNO_SIZE;
+  const pok_port_size_t slot_size = max_message_size + sizeof(pok_port_size_t);
+  if (max_messages > POK_PORT_MAX_SIZE / slot_size)
+    return POK_ERRNO_SIZE;
+  return create_queue(name, slot_size * max_messages, direction, discipline,
+                      max_message_size, max_messages, id);
 }
 
 #endif

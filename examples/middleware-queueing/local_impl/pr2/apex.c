@@ -1,0 +1,77 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2007-2026 POK team
+ */
+
+#include "../../../local-middleware-smoke.h"
+#include <arinc653/queueing.h>
+#include <core/partition.h>
+#include <core/thread.h>
+#include <libc/stdio.h>
+
+static QUEUING_PORT_ID_TYPE id;
+
+static bool_t waiter_seen;
+
+static void check_status(MESSAGE_RANGE_TYPE count, WAITING_RANGE_TYPE waiters) {
+  QUEUING_PORT_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.PORT_DIRECTION == DESTINATION &&
+                  status.MAX_MESSAGE_SIZE == 4 && status.MAX_NB_MESSAGE == 2 &&
+                  status.NB_MESSAGE == count &&
+                  status.WAITING_PROCESSES == waiters,
+              "framed destination status");
+}
+
+static void observe(void) {
+  check_status(0, 1);
+  waiter_seen = TRUE;
+  pok_thread_wait_infinite();
+}
+
+static void receive(void) {
+  RETURN_CODE_TYPE rc;
+  MESSAGE_SIZE_TYPE length;
+  APEX_BYTE payload[4];
+  check_status(0, 0);
+  RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
+  smoke_check(rc == NOT_AVAILABLE, "empty framed destination");
+  RECEIVE_QUEUING_MESSAGE(id, 1000000000, payload, &length, &rc);
+  smoke_check(waiter_seen && rc == NO_ERROR && length == 2 &&
+                  payload[0] == 23 && payload[1] == 24,
+              "first framed receive wakes waiter");
+  check_status(1, 0);
+  RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
+  smoke_check(rc == NO_ERROR && length == 3 && payload[0] == 42 &&
+                  payload[1] == 43 && payload[2] == 44,
+              "second framed receive preserves FIFO and length");
+  check_status(0, 0);
+  printf("[local] APEX queue status, waiter and FIFO verified\n");
+  pok_shutdown();
+}
+
+int main(void) {
+  QUEUING_PORT_NAME_TYPE name = "datain";
+  RETURN_CODE_TYPE rc;
+  CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &id, &rc);
+  smoke_check(rc == NO_ERROR, "create framed destination");
+  uint32_t tid;
+  pok_thread_attr_t attr = {.priority = 42, .entry = receive};
+  smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
+              "receiver thread");
+  attr = (pok_thread_attr_t){.priority = 40, .entry = observe};
+  smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
+              "observer thread");
+  pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+  return 0;
+}

@@ -576,6 +576,7 @@ local_middleware_tests = {
   'local_middleware_blackboard': 'middleware-blackboard',
   'local_middleware_buffer': 'middleware-buffer',
   'local_middleware_queueing': 'middleware-queueing',
+  'apex_framed_queueing': 'middleware-queueing',
   'local_middleware_queueing_timed': 'middleware-queueing-timed',
   'local_middleware_sampling': 'middleware-sampling',
 }
@@ -635,6 +636,7 @@ foreach scenario : scenarios + example_directories.keys()
     example = 'examples' / local_middleware_tests[local_middleware_key]
     local = example / 'local_impl'
     root = meson.project_source_root()
+    framed = scenario == 'apex_framed_queueing'
     local_ipc = local_middleware_key in ['local_middleware_blackboard', 'local_middleware_buffer']
     partitions = []
     foreach name : (local_ipc ? ['pr1'] : ['pr1', 'pr2'])
@@ -645,6 +647,9 @@ foreach scenario : scenarios + example_directories.keys()
         '-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1']
       if not is_example
         args += ['-DPOK_NEEDS_SHUTDOWN=1', '-DPOK_LOCAL_MIDDLEWARE_SMOKE=1']
+      endif
+      if framed
+        args += ['-DPOK_NEEDS_ARINC653_QUEUEING=1']
       endif
       lib = static_library(target + '-pok', libpok_c, header,
         include_directories: libpok_includes, c_args: args)
@@ -661,6 +666,9 @@ foreach scenario : scenarios + example_directories.keys()
       elif local_middleware_key == 'local_middleware_buffer'
         sources += files(part / 'buffers.c')
       endif
+      if framed
+        sources = files(part / 'apex.c')
+      endif
       partitions += executable(target + '.elf', sources, header,
         include_directories: libpok_includes, c_args: args, link_with: lib,
         link_args: link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
@@ -672,8 +680,11 @@ foreach scenario : scenarios + example_directories.keys()
     kernel_args = ['-include', root / local / 'kernel/deployment.h'] + asm_args
     if not is_example
       kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1', '-DPOK_LOCAL_MIDDLEWARE_SMOKE=1']
-      expected = files(local / 'expected.txt')
+      expected = files(local / (framed ? 'apex-expected.txt' : 'expected.txt'))
       receiver_filter = ['[local] ']
+      if framed
+        kernel_args += ['-DPOK_APEX_FRAMED_QUEUE_TEST=1']
+      endif
     endif
     if not local_ipc
       extra_kernel = files(local / 'kernel/ports.c')

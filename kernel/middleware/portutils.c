@@ -179,6 +179,61 @@ pok_ret_t pok_port_write(const uint8_t pid, const void *data,
   }
 }
 
+#ifdef POK_NEEDS_PORTS_QUEUEING
+static pok_port_size_t framed_slot_size(const pok_port_t *port) {
+  return sizeof(pok_port_size_t) + port->max_message_size;
+}
+
+pok_port_size_t pok_port_queueing_framed_count(const pok_port_t *port) {
+  if (port->empty)
+    return 0;
+  if (port->full)
+    return port->max_messages;
+  const pok_port_size_t bytes = port->off_e >= port->off_b
+                                    ? port->off_e - port->off_b
+                                    : port->size - port->off_b + port->off_e;
+  return bytes / framed_slot_size(port);
+}
+
+pok_ret_t pok_port_queueing_framed_write(pok_port_t *port, const void *data,
+                                         pok_port_size_t length) {
+  if (length == 0 || length > port->max_message_size)
+    return POK_ERRNO_SIZE;
+  if (port->full)
+    return POK_ERRNO_FULL;
+
+  char *slot = &pok_queue.data[port->index + port->off_e];
+  memcpy(slot, &length, sizeof(length));
+  memcpy(slot + sizeof(length), data, length);
+  port->off_e = (port->off_e + framed_slot_size(port)) % port->size;
+  port->empty = FALSE;
+  port->full = port->off_e == port->off_b;
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_port_queueing_framed_peek(const pok_port_t *port, void *data,
+                                        pok_port_size_t capacity,
+                                        pok_port_size_t *length) {
+  if (port->empty)
+    return POK_ERRNO_EMPTY;
+
+  const char *slot = &pok_queue.data[port->index + port->off_b];
+  pok_port_size_t size;
+  memcpy(&size, slot, sizeof(size));
+  if (size == 0 || size > port->max_message_size || size > capacity)
+    return POK_ERRNO_SIZE;
+  memcpy(data, slot + sizeof(size), size);
+  *length = size;
+  return POK_ERRNO_OK;
+}
+
+void pok_port_queueing_framed_pop(pok_port_t *port) {
+  port->off_b = (port->off_b + framed_slot_size(port)) % port->size;
+  port->full = FALSE;
+  port->empty = port->off_b == port->off_e;
+}
+#endif
+
 /*
  * This function is designed to transfer data from one port to another
  * It is called when we transfer all data from one partition to the

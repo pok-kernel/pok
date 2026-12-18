@@ -34,6 +34,13 @@ endif
 cross_arch = ppc or sparc or small_partitions
 
 if not cross_arch
+  arinc653_time = executable('arinc653-time-test',
+    'testsuite/unitary_tests/arinc653-time.c',
+    'libpok/arinc653/time.c',
+    include_directories: include_directories('libpok/include'),
+    c_args: ['-DPOK_NEEDS_ARINC653_TIME'])
+  test('APEX timed wait preserves delay and rejects invalid values', arinc653_time)
+
   string_compare = executable('string-compare-test',
     'testsuite/unitary_tests/string-compare.c',
     'libpok/libc/string/strcmp.c',
@@ -778,7 +785,7 @@ foreach scenario : scenarios + example_directories.keys()
       endif
     endforeach
 
-    if scenario == 'sched_fifo'
+    if scenario in ['sched_fifo', 'arinc653_time']
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
     if scenario in ['arinc653_sampling', 'arinc653_errors']
@@ -861,7 +868,7 @@ foreach scenario : scenarios + example_directories.keys()
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = local_middleware or is_standalone_test or scenario in [
-    'arinc653_errors', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
+    'arinc653_errors', 'arinc653_time', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
   if rp2350_qemu

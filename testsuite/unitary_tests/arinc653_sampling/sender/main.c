@@ -42,6 +42,14 @@ int main(void) {
     printf("Port creation failed: %d\n", rc);
     pok_shutdown();
   }
+  SAMPLING_PORT_STATUS_TYPE status;
+  GET_SAMPLING_PORT_STATUS(id, &status, &rc);
+  if (rc != NO_ERROR || status.PORT_DIRECTION != SOURCE ||
+      status.LAST_MSG_VALIDITY != INVALID ||
+      status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 2) {
+    printf("Unexpected status for an empty source port\n");
+    pok_shutdown();
+  }
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
     printf("Thread creation failed\n");
     pok_shutdown();

@@ -16,13 +16,30 @@
 #include "subprograms.h"
 #include "types.h"
 #include <core/thread.h>
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+#include <arinc653/blackboard.h>
+#endif
 #include <libc/stdio.h>
 #include <middleware/blackboard.h>
 
 static pok_blackboard_id_t blackboard_id;
 
 pok_ret_t init_channel(void) {
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+  BLACKBOARD_NAME_TYPE name = "myblackboard";
+  BLACKBOARD_ID_TYPE id = -1;
+  RETURN_CODE_TYPE rc;
+  CREATE_BLACKBOARD(name, sizeof(simple_type), &id, &rc);
+  smoke_check(rc == NO_ERROR && id == 0, "APEX blackboard creation");
+  blackboard_id = id;
+  APEX_BYTE payload[sizeof(simple_type)];
+  MESSAGE_SIZE_TYPE length;
+  READ_BLACKBOARD(id, 0, payload, &length, &rc);
+  smoke_check(rc == NOT_AVAILABLE, "APEX empty blackboard without waiting");
+  return POK_ERRNO_OK;
+#else
   return pok_blackboard_create("myblackboard", 4, &blackboard_id);
+#endif
 }
 
 void pinger_job(void) {

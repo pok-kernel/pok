@@ -18,6 +18,19 @@
 #include <arinc653/types.h>
 #include <middleware/blackboard.h>
 
+static RETURN_CODE_TYPE blackboard_result(pok_ret_t result) {
+  switch (result) {
+  case POK_ERRNO_OK:
+    return NO_ERROR;
+  case POK_ERRNO_EMPTY:
+    return NOT_AVAILABLE;
+  case POK_ERRNO_TIMEOUT:
+    return TIMED_OUT;
+  default:
+    return INVALID_PARAM;
+  }
+}
+
 void CREATE_BLACKBOARD(
     /*in */ BLACKBOARD_NAME_TYPE BLACKBOARD_NAME,
     /*in */ MESSAGE_SIZE_TYPE MAX_MESSAGE_SIZE,
@@ -27,7 +40,12 @@ void CREATE_BLACKBOARD(
   pok_ret_t core_ret;
 
   core_ret = pok_blackboard_create(BLACKBOARD_NAME, MAX_MESSAGE_SIZE, &core_id);
-  *RETURN_CODE = core_ret;
+  if (core_ret == POK_ERRNO_OK) {
+    *BLACKBOARD_ID = core_id;
+    *RETURN_CODE = NO_ERROR;
+  } else {
+    *RETURN_CODE = core_ret == POK_ERRNO_READY ? NO_ACTION : INVALID_CONFIG;
+  }
 }
 
 void DISPLAY_BLACKBOARD(
@@ -37,7 +55,7 @@ void DISPLAY_BLACKBOARD(
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
   core_ret = pok_blackboard_display(BLACKBOARD_ID, MESSAGE_ADDR, LENGTH);
-  *RETURN_CODE = core_ret;
+  *RETURN_CODE = blackboard_result(core_ret);
 }
 
 void READ_BLACKBOARD(
@@ -47,8 +65,12 @@ void READ_BLACKBOARD(
     /*out*/ MESSAGE_SIZE_TYPE *LENGTH,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
-  core_ret = pok_blackboard_read(BLACKBOARD_ID, TIME_OUT, MESSAGE_ADDR, LENGTH);
-  *RETURN_CODE = core_ret;
+  pok_port_size_t length;
+  core_ret =
+      pok_blackboard_read(BLACKBOARD_ID, TIME_OUT, MESSAGE_ADDR, &length);
+  *RETURN_CODE = blackboard_result(core_ret);
+  if (core_ret == POK_ERRNO_OK)
+    *LENGTH = length;
 }
 
 void CLEAR_BLACKBOARD(

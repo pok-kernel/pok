@@ -1,0 +1,53 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2007-2026 POK team
+ */
+
+#include <arinc653/partition.h>
+#include <core/shutdown.h>
+#include <core/thread.h>
+#include <libc/stdio.h>
+
+static void check_mode(OPERATING_MODE_TYPE mode, RETURN_CODE_TYPE expected) {
+  RETURN_CODE_TYPE rc;
+  SET_PARTITION_MODE(mode, &rc);
+  if (rc != expected) {
+    printf("[apex-mode] SET_PARTITION_MODE(%d): expected %d, got %d\n", mode,
+           expected, rc);
+    pok_shutdown();
+  }
+}
+
+static void check_normal_mode(void) {
+  check_mode(NORMAL, NO_ACTION);
+  check_mode(WARM_START, INVALID_MODE);
+  printf("[apex-mode] APEX partition mode transitions checked\n");
+  pok_shutdown();
+}
+
+int main(void) {
+  uint32_t thread;
+  RETURN_CODE_TYPE rc;
+  pok_thread_attr_t attr = {.priority = 10,
+                            .entry = check_normal_mode,
+                            .period = INFINITE_TIME_VALUE};
+
+  check_mode((OPERATING_MODE_TYPE)99, INVALID_PARAM);
+  if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
+    printf("[apex-mode] Thread creation failed\n");
+    pok_shutdown();
+  }
+  SET_PARTITION_MODE(NORMAL, &rc);
+  printf("[apex-mode] Initial SET_PARTITION_MODE(NORMAL) returned %d\n", rc);
+  pok_shutdown();
+  return 1;
+}

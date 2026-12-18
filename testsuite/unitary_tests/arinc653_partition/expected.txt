@@ -1,0 +1,1 @@
+[apex-mode] APEX partition mode transitions checked

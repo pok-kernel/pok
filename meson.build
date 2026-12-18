@@ -795,6 +795,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_errors'
       receiver_filter = ['[hm] ']
     endif
+    if scenario == 'arinc653_partition'
+      receiver_filter = ['[apex-mode] ']
+    endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
     if is_arm_lab

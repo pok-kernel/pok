@@ -16,14 +16,27 @@
 #include "subprograms.h"
 #include "types.h"
 #include <core/thread.h>
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+#include <arinc653/buffer.h>
+#endif
 #include <libc/stdio.h>
 #include <middleware/buffer.h>
 
 static pok_buffer_id_t buffer_id;
 
 pok_ret_t init_channel(void) {
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+  BUFFER_NAME_TYPE name = "mybuffer";
+  BUFFER_ID_TYPE id = -1;
+  RETURN_CODE_TYPE rc;
+  CREATE_BUFFER(name, sizeof(simple_type), 2, FIFO, &id, &rc);
+  smoke_check(rc == NO_ERROR && id == 0, "APEX buffer creation");
+  buffer_id = id;
+  return POK_ERRNO_OK;
+#else
   return pok_buffer_create("mybuffer", 8, 4, POK_QUEUEING_DISCIPLINE_FIFO,
                            &buffer_id);
+#endif
 }
 
 void pinger_job(void) {
@@ -75,6 +88,11 @@ void pingme_job(void) {
         smoke_check(pok_buffer_receive(buffer_id, 0, &data_sink_request_var,
                                        &length) == POK_ERRNO_EMPTY,
                     "buffer empty after drain");
+        APEX_BYTE payload[sizeof(simple_type)];
+        MESSAGE_SIZE_TYPE apex_length;
+        RETURN_CODE_TYPE rc;
+        RECEIVE_BUFFER(buffer_id, 0, payload, &apex_length, &rc);
+        smoke_check(rc == NOT_AVAILABLE, "APEX empty buffer without waiting");
         printf("[local] buffer empty after drain\n");
         pok_shutdown();
       }

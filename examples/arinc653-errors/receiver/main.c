@@ -14,8 +14,8 @@
 
 #include <arch.h>
 #include <arinc653/error.h>
-#include <core/partition.h>
 #include <arinc653/partition.h>
+#include <core/partition.h>
 #include <core/shutdown.h>
 #include <core/thread.h>
 #include <libc/stdio.h>

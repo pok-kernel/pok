@@ -92,6 +92,7 @@ static RETURN_CODE_TYPE sampling_return_code(pok_ret_t result) {
   case POK_ERRNO_UNAVAILABLE:
     return NOT_AVAILABLE;
   case POK_ERRNO_MODE:
+  case POK_ERRNO_DIRECTION:
     return INVALID_MODE;
   default:
     return INVALID_PARAM;

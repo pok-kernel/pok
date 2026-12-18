@@ -22,7 +22,12 @@ static SAMPLING_PORT_ID_TYPE id;
 
 static void exchange(void) {
   RETURN_CODE_TYPE rc;
-  APEX_BYTE payload[2];
+  APEX_BYTE payload[2] = {0};
+  WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
+  if (rc != INVALID_MODE) {
+    printf("Unexpected return code writing a destination port: %d\n", rc);
+    pok_shutdown();
+  }
   for (;;) {
     MESSAGE_SIZE_TYPE length = 0;
     VALIDITY_TYPE validity = INVALID;

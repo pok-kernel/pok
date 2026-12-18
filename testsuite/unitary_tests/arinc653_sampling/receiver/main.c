@@ -29,6 +29,14 @@ static void exchange(void) {
     READ_SAMPLING_MESSAGE(id, payload, &length, &validity, &rc);
     if (rc == NO_ERROR && validity == VALID && length == sizeof(payload) &&
         payload[0] == 0x42 && payload[1] == 0x17) {
+      SAMPLING_PORT_STATUS_TYPE status;
+      GET_SAMPLING_PORT_STATUS(id, &status, &rc);
+      if (rc != NO_ERROR || status.PORT_DIRECTION != DESTINATION ||
+          status.LAST_MSG_VALIDITY != VALID ||
+          status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 2) {
+        printf("Unexpected status for a fresh destination port\n");
+        pok_shutdown();
+      }
       printf("Sampling payload received!\n");
       pok_shutdown();
     }

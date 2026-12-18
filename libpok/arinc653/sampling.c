@@ -189,11 +189,14 @@ void GET_SAMPLING_PORT_STATUS(
   pok_port_sampling_status_t status;
 
   core_ret = pok_port_sampling_status(SAMPLING_PORT_ID, &status);
-  SAMPLING_PORT_STATUS->REFRESH_PERIOD = status.refresh;
-  SAMPLING_PORT_STATUS->MAX_MESSAGE_SIZE = status.size;
-  SAMPLING_PORT_STATUS->PORT_DIRECTION = status.direction;
-  SAMPLING_PORT_STATUS->LAST_MSG_VALIDITY = status.validity;
   *RETURN_CODE = sampling_return_code(core_ret);
+  if (core_ret == POK_ERRNO_OK) {
+    SAMPLING_PORT_STATUS->REFRESH_PERIOD = status.refresh;
+    SAMPLING_PORT_STATUS->MAX_MESSAGE_SIZE = status.size;
+    SAMPLING_PORT_STATUS->PORT_DIRECTION =
+        status.direction == POK_PORT_DIRECTION_OUT ? SOURCE : DESTINATION;
+    SAMPLING_PORT_STATUS->LAST_MSG_VALIDITY = status.validity ? VALID : INVALID;
+  }
 }
 
 #endif /* __arm__ */

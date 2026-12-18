@@ -30,4 +30,6 @@ kernel:
         major_frame: 2s
         slots:
             - partition: pr1
-              duration: 2s
+              duration: 750ms
+            - partition: pr1
+              duration: 1250ms

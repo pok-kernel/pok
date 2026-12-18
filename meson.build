@@ -5,14 +5,15 @@ python = import('python').find_installation('python3', modules: ['yaml'])
 ppc = host_machine.cpu_family() == 'ppc'
 sparc = host_machine.cpu_family() == 'sparc'
 arm = host_machine.cpu_family() == 'arm'
+rp2350 = arm and meson.get_external_property('board', '') == 'pico2'
 arm_rtt = get_option('stm32l475_console') == 'rtt'
-if arm_rtt and not arm
+if arm_rtt and (not arm or rp2350)
   error('The RTT console requires the B-L475E-IOT01A cross file')
 endif
 if arm
   objcopy = find_program('arm-none-eabi-objcopy')
   qemu_arm = find_program('qemu-system-arm', required: false)
-  bsp = 'arm/b-l475e-iot01a'
+  bsp = rp2350 ? 'arm/pico2' : 'arm/b-l475e-iot01a'
 elif sparc
   objcopy = find_program('sparc64-linux-gnu-objcopy')
   bsp = 'sparc/leon3'
@@ -75,9 +76,12 @@ compile_args = (arm ? [] : ['-m32']) + ['-Wall', '-Wextra', '-Werror', '-O1', '-
   ('-DPOK_ARCH_' + bsp.split('/')[0].to_upper()), '-fno-stack-protector', '-ffreestanding', '-fno-pie']
 link_args = ['-m32', '-nostdlib', '-static', '-no-pie']
 if arm
-  arm_cpu = ['-mcpu=cortex-m4', '-mthumb', '-mfloat-abi=soft']
+  arm_cpu = [('-mcpu=' + (rp2350 ? 'cortex-m33' : 'cortex-m4')), '-mthumb', '-mfloat-abi=soft']
   compile_args = compile_args + arm_cpu + [
     '-DPOK_PRINTF_INTEGER_ONLY', '-ffunction-sections', '-fdata-sections']
+  if rp2350
+    compile_args += ['-DPOK_ARM_RP2350']
+  endif
   link_args = arm_cpu + ['-nostdlib', '-static', '-Wl,--gc-sections,-z,noexecstack', '-lgcc']
 endif
 if cross_arch
@@ -146,8 +150,12 @@ if ppc
     'kernel/arch/ppc/prep/cons.c',
   )
 elif arm
-  kernel_c += files('kernel/arch/arm/arch.c',
-    arm_rtt ? 'kernel/arch/arm/stm32l475-rtt.c' : 'kernel/arch/arm/stm32l475.c')
+  kernel_c += files('kernel/arch/arm/arch.c')
+  if rp2350
+    kernel_c += files('kernel/arch/arm/rp2350.c')
+  else
+    kernel_c += files(arm_rtt ? 'kernel/arch/arm/stm32l475-rtt.c' : 'kernel/arch/arm/stm32l475.c')
+  endif
 elif sparc
   kernel_c += files(
     'kernel/arch/sparc/arch.c', 'kernel/arch/sparc/space.c',
@@ -486,7 +494,7 @@ arm_aadl = spar_output != '' and spar_example in (['stm32l475-schedule'] + arm_l
 if spar_output != '' and arm_labs.contains(spar_example) and not get_option('pok_examples').contains(spar_example)
   error('Select the lab with -Dpok_examples=' + spar_example)
 endif
-if arm_aadl and not arm
+if arm_aadl and (not arm or rp2350)
   error('The STM32 AADL example requires the B-L475E-IOT01A cross file')
 endif
 if spar_output != '' and not arm_aadl
@@ -505,7 +513,13 @@ arm_fault_probes = {
   'stm32l475-fault-usage': 'USAGE',
 }
 arm_examples = ['stm32l475-hello', 'stm32l475-schedule']
-if arm
+if rp2350
+  if ramses_output != '' or ocarina_output != '' or spar_output != ''
+    error('Pico 2 currently supports only handwritten deployments')
+  endif
+  arm_examples = ['rp2350-schedule']
+  scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
+elif arm
   if ramses_output != '' or ocarina_output != '' or (spar_output != '' and not arm_aadl)
     error('Cortex-M4 supports only the STM32 Spar deployment')
   endif
@@ -531,7 +545,7 @@ local_middleware_tests = {
 }
 example_directories = {}
 foreach example : get_option('pok_examples')
-  if arm != (arm_examples.contains(example) or arm_labs.contains(example))
+  if arm != (arm_examples.contains(example) or (not rp2350 and arm_labs.contains(example))) or (not rp2350 and example == 'rp2350-schedule')
     error('Example does not support this target: ' + example)
   endif
   if arm_labs.contains(example) and not arm_rtt
@@ -812,7 +826,14 @@ foreach scenario : scenarios + example_directories.keys()
     'arinc653_errors', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
-  if arm and not arm_rtt and qemu_arm.found()
+  if rp2350
+    bin = custom_target(scenario + '-bin', input: image,
+      output: scenario + '-pok.bin', command: [objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@'])
+    custom_target(scenario + '-uf2', input: bin, output: scenario + '-pok.uf2',
+      command: [python, files('build-aux/rp2350-uf2.py'), '@INPUT@', '@OUTPUT@'],
+      build_by_default: true)
+  endif
+  if arm and not rp2350 and not arm_rtt and qemu_arm.found()
     test(scenario, python, args: [files('build-aux/test-stm32l475.py'),
       qemu_arm.full_path(), image, scenario], timeout: 20)
   endif

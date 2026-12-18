@@ -1,0 +1,42 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2026 POK team
+ */
+
+#include <core/shutdown.h>
+#include <core/time.h>
+#include <libc/stdio.h>
+
+static volatile unsigned int initialized = 23;
+static volatile unsigned int zeroed;
+
+int main(void) {
+  pok_time_t now;
+  if (pok_time_gettick(&now) != POK_ERRNO_OK || initialized != 23 ||
+      zeroed != 0)
+    return 1;
+
+  if (now >= 10000000 && now < 20000000) {
+    printf("[rp2350] B\n");
+    initialized = 99;
+    zeroed = 42;
+    /* Read A's data region. Only the MPU can prevent this direct load. */
+    (void)*(volatile uint32_t *)0x2000c000u;
+    printf("[rp2350] MPU guard failed\n");
+    for (;;)
+      asm volatile("nop");
+  } else if (now >= 30000000 && now < 40000000) {
+    printf("[rp2350] B restarted cold; PASS\n");
+    pok_shutdown();
+  }
+  return 1;
+}

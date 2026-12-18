@@ -16,6 +16,8 @@
 .thumb
 
 .section .vectors, "a", %progbits
+.global _vectors
+_vectors:
 .word _kstack, Reset_Handler
 .word Fault_Handler, Fault_Handler, PartitionFault_Handler, PartitionFault_Handler, PartitionFault_Handler
 .word 0, 0, 0, 0
@@ -36,13 +38,29 @@
 .endr
 #endif
 
+#ifdef POK_ARM_RP2350
+/* RP2350 Boot ROM IMAGE_DEF: secure Arm executable, single-block loop. */
+.section .image_def, "a", %progbits
+.balign 4
+.word 0xffffded3
+.word 0x10210142
+.word 0x000001ff
+.word 0
+.word 0xab123579
+#endif
+
 .text
 .thumb_func
 .global Reset_Handler
 Reset_Handler:
     cpsid i
+#ifdef POK_ARM_RP2350
+    movs r0, #0
+    msr msplim, r0
+    msr psplim, r0
+#endif
     ldr r0, =0xe000ed08       @ VTOR
-    ldr r1, =0x08000000
+    ldr r1, =_vectors
     str r1, [r0]
     ldr r0, =_data_load
     ldr r1, =_data_begin

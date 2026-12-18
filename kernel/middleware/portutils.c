@@ -48,6 +48,11 @@ pok_port_size_t pok_port_consumed_size(uint8_t pid) {
     return 0;
   }
 
+#ifdef POK_NEEDS_PORTS_SAMPLING
+  if (pok_ports[pid].kind == POK_PORT_KIND_SAMPLING)
+    return pok_ports[pid].sample_length;
+#endif
+
   if (pok_ports[pid].off_b < pok_ports[pid].off_e) {
     return (pok_ports[pid].off_e - pok_ports[pid].off_b);
   } else {
@@ -169,6 +174,7 @@ pok_ret_t pok_port_write(const uint8_t pid, const void *data,
            size);
 
     pok_ports[pid].empty = FALSE;
+    pok_ports[pid].sample_length = size;
     pok_ports[pid].last_receive = POK_GETTICK();
 
     return POK_ERRNO_OK;

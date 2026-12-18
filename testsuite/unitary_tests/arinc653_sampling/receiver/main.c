@@ -22,7 +22,7 @@ static SAMPLING_PORT_ID_TYPE id;
 
 static void exchange(void) {
   RETURN_CODE_TYPE rc;
-  APEX_BYTE payload[2] = {0};
+  APEX_BYTE payload[4] = {0};
   WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
   if (rc != INVALID_MODE) {
     printf("Unexpected return code writing a destination port: %d\n", rc);
@@ -32,13 +32,13 @@ static void exchange(void) {
     MESSAGE_SIZE_TYPE length = 0;
     VALIDITY_TYPE validity = INVALID;
     READ_SAMPLING_MESSAGE(id, payload, &length, &validity, &rc);
-    if (rc == NO_ERROR && validity == VALID && length == sizeof(payload) &&
+    if (rc == NO_ERROR && validity == VALID && length == 2 &&
         payload[0] == 0x42 && payload[1] == 0x17) {
       SAMPLING_PORT_STATUS_TYPE status;
       GET_SAMPLING_PORT_STATUS(id, &status, &rc);
       if (rc != NO_ERROR || status.PORT_DIRECTION != DESTINATION ||
           status.LAST_MSG_VALIDITY != VALID ||
-          status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 2) {
+          status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 4) {
         printf("Unexpected status for a fresh destination port\n");
         pok_shutdown();
       }
@@ -53,7 +53,7 @@ int main(void) {
   uint32_t thread;
   pok_thread_attr_t attr = {.priority = 10, .entry = exchange};
   SAMPLING_PORT_NAME_TYPE name = "datain";
-  CREATE_SAMPLING_PORT(name, 2, DESTINATION, 1000000000, &id, &rc);
+  CREATE_SAMPLING_PORT(name, 4, DESTINATION, 1000000000, &id, &rc);
   if (rc != NO_ERROR) {
     printf("Port creation failed: %d\n", rc);
     pok_shutdown();

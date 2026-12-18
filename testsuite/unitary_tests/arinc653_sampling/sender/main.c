@@ -37,7 +37,7 @@ int main(void) {
   uint32_t thread;
   pok_thread_attr_t attr = {.priority = 10, .entry = exchange};
   SAMPLING_PORT_NAME_TYPE name = "dataout";
-  CREATE_SAMPLING_PORT(name, 2, SOURCE, 1000000000, &id, &rc);
+  CREATE_SAMPLING_PORT(name, 4, SOURCE, 1000000000, &id, &rc);
   if (rc != NO_ERROR) {
     printf("Port creation failed: %d\n", rc);
     pok_shutdown();
@@ -46,7 +46,7 @@ int main(void) {
   GET_SAMPLING_PORT_STATUS(id, &status, &rc);
   if (rc != NO_ERROR || status.PORT_DIRECTION != SOURCE ||
       status.LAST_MSG_VALIDITY != INVALID ||
-      status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 2) {
+      status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 4) {
     printf("Unexpected status for an empty source port\n");
     pok_shutdown();
   }

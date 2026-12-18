@@ -33,7 +33,7 @@
     "local_middleware_queueing": {
       "interface": "native",
       "expected": "examples/middleware-queueing/local_impl/expected.txt",
-      "checks": "FIFO delivery, empty receive and zero length."
+      "checks": "APEX destination ID lookup; native FIFO delivery, empty receive and zero length."
     },
     "local_middleware_queueing_timed": {
       "interface": "native",
@@ -203,13 +203,8 @@
     "GET_QUEUING_PORT_ID": {
       "section": "3.6.2.2.4",
       "default": "unverified",
-      "overrides": {
-        "x86": "known-gap",
-        "prep": "known-gap",
-        "leon3": "known-gap",
-        "pico2-hazard3": "known-gap"
-      },
-      "notes": "Non-Arm branch misuses the native ID lookup interface; status also omits MAX_NB_MESSAGE."
+      "apex": "local_middleware_queueing",
+      "notes": "x86 APEX lookup returns the configured destination port ID."
     },
     "GET_QUEUING_PORT_STATUS": {
       "section": "3.6.2.2.5",
@@ -220,7 +215,7 @@
         "leon3": "known-gap",
         "pico2-hazard3": "known-gap"
       },
-      "notes": "Non-Arm branch misuses the native ID lookup interface; status also omits MAX_NB_MESSAGE."
+      "notes": "The generic service remains unavailable pending queue configuration and waiter accounting."
     },
     "CLEAR_QUEUING_PORT": {
       "section": "3.6.2.2.6",

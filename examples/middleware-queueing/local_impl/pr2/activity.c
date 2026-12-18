@@ -17,6 +17,9 @@
 #include "types.h"
 #include <core/thread.h>
 #include <errno.h>
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+#include <arinc653/queueing.h>
+#endif
 #include <libc/stdio.h>
 #include <middleware/port.h>
 
@@ -32,6 +35,12 @@ void pingme_job(void) {
                                  &port_pingme_data_sink);
 #ifdef POK_LOCAL_MIDDLEWARE_SMOKE
   smoke_check(ret == POK_ERRNO_OK, "receiver port creation");
+  QUEUING_PORT_NAME_TYPE name = "datain";
+  QUEUING_PORT_ID_TYPE id;
+  RETURN_CODE_TYPE rc;
+  GET_QUEUING_PORT_ID(name, &id, &rc);
+  smoke_check(rc == NO_ERROR && id == port_pingme_data_sink,
+              "lookup of configured queueing port");
 #endif
   printf("Create port, return = %d\n", ret);
 

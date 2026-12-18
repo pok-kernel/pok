@@ -710,6 +710,9 @@ foreach scenario : scenarios + example_directories.keys()
       header = configure_file(input: config, output: target + '.h',
         command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
       args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
+      if scenario == 'standalone_semaphores' and name == 'pr1'
+        args += ['-DPOK_NEEDS_ARINC653_SEMAPHORE=1', '-DPOK_CONFIG_ARINC653_NB_SEMAPHORES=1']
+      endif
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif

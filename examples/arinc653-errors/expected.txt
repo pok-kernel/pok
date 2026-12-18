@@ -1,4 +1,5 @@
 [hm] receiver initialization
+[hm] application report
 [hm] receiver got 2; raising divide error
 [hm] numeric error in receiver; requesting warm restart
 [hm] receiver initialization

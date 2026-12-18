@@ -61,6 +61,11 @@ static void receive_values(void) {
       fail("receive failed");
 
     if (value == 2 && !faulted) {
+      APEX_BYTE report[] = "[hm] application report\n";
+      RETURN_CODE_TYPE report_rc;
+      REPORT_APPLICATION_MESSAGE(report, sizeof(report) - 1, &report_rc);
+      if (report_rc != NO_ERROR)
+        fail("application report failed");
       faulted = TRUE;
       printf("[hm] receiver got 2; raising divide error\n");
       pok_division_by_zero_error();

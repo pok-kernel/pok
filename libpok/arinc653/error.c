@@ -83,21 +83,31 @@
     break;                                                                     \
   }
 
-/**
- * At this time, it is implemented to have the same behavior as
- * RAISE_APPLICATION_ERROR. Should change that in the future
- */
 void REPORT_APPLICATION_MESSAGE(MESSAGE_ADDR_TYPE MESSAGE,
                                 MESSAGE_SIZE_TYPE LENGTH,
                                 RETURN_CODE_TYPE *RETURN_CODE) {
-  if (LENGTH > 64) {
+  if (LENGTH <= 0 || LENGTH > MAX_ERROR_MESSAGE_SIZE) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
 
-  pok_error_raise_application_error((char *)MESSAGE, LENGTH);
-
-  *RETURN_CODE = NO_ERROR;
+  /* Report plain text, not console control commands. */
+  char report[MAX_ERROR_MESSAGE_SIZE];
+  for (MESSAGE_SIZE_TYPE i = 0; i < LENGTH; ++i) {
+    const APEX_BYTE byte = MESSAGE[i];
+    report[i] = (byte == '\n' || byte == '\t' ||
+                 (byte >= ' ' && byte != 0x7f && byte != 0xff))
+                    ? (char)byte
+                    : '?';
+  }
+  pok_ret_t result =
+      pok_syscall2(POK_SYSCALL_CONSWRITE, (uint32_t)report, LENGTH);
+  if (result == POK_ERRNO_OK)
+    *RETURN_CODE = NO_ERROR;
+  else if (result == POK_ERRNO_EINVAL)
+    *RETURN_CODE = INVALID_PARAM;
+  else
+    *RETURN_CODE = INVALID_CONFIG;
 }
 
 void CREATE_ERROR_HANDLER(SYSTEM_ADDRESS_TYPE ENTRY_POINT,

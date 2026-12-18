@@ -86,9 +86,9 @@ void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
   process_status->DEADLINE_TIME = attr.deadline;
   process_status->PROCESS_STATE = attr.state;
   strcpy(process_status->ATTRIBUTES.NAME,
-         arinc_process_attribute[core_process_id].NAME);
+         arinc_process_attribute[process_id].NAME);
   process_status->ATTRIBUTES.BASE_PRIORITY =
-      arinc_process_attribute[core_process_id].BASE_PRIORITY;
+      arinc_process_attribute[process_id].BASE_PRIORITY;
   process_status->ATTRIBUTES.DEADLINE = HARD;
   process_status->CURRENT_PRIORITY = attr.priority;
   process_status->ATTRIBUTES.PERIOD = attr.period;

@@ -13,7 +13,11 @@
  */
 
 #ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
+#include <arinc653/semaphore.h>
 #include <core/shutdown.h>
+
+char *pok_arinc653_semaphores_names[POK_CONFIG_ARINC653_NB_SEMAPHORES] = {
+    "semaphore"};
 #endif
 #include <core/semaphore.h>
 #include <core/thread.h>
@@ -40,6 +44,19 @@ void *pinger_job() {
 
 void *pinger_job2() {
   pok_ret_t ret;
+#ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
+  SEMAPHORE_NAME_TYPE name = "semaphore";
+  SEMAPHORE_NAME_TYPE prefix = "sem";
+  SEMAPHORE_ID_TYPE id = -1;
+  RETURN_CODE_TYPE rc;
+  GET_SEMAPHORE_ID(name, &id, &rc);
+  if (rc != NO_ERROR || id != 0)
+    pok_shutdown();
+  id = -1;
+  GET_SEMAPHORE_ID(prefix, &id, &rc);
+  if (rc != INVALID_CONFIG || id != -1)
+    pok_shutdown();
+#endif
   while (1) {
     printf("P1T2: I will wait for the semaphores\n");
     ret = pok_sem_wait(sid, 0);

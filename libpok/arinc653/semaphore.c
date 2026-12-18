@@ -77,8 +77,19 @@ void CREATE_SEMAPHORE(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
     return;
   }
 
-  core_ret =
-      pok_sem_create(&sem_id, CURRENT_VALUE, MAXIMUM_VALUE, QUEUING_DISCIPLINE);
+  pok_queueing_discipline_t discipline;
+  switch (QUEUING_DISCIPLINE) {
+  case FIFO:
+    discipline = POK_QUEUEING_DISCIPLINE_FIFO;
+    break;
+  case PRIORITY:
+    discipline = POK_QUEUEING_DISCIPLINE_PRIORITY;
+    break;
+  default:
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+  core_ret = pok_sem_create(&sem_id, CURRENT_VALUE, MAXIMUM_VALUE, discipline);
 
   if (core_ret != POK_ERRNO_OK) {
     *RETURN_CODE = INVALID_PARAM;
@@ -147,16 +158,13 @@ void GET_SEMAPHORE_ID(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
                       SEMAPHORE_ID_TYPE *SEMAPHORE_ID,
                       RETURN_CODE_TYPE *RETURN_CODE) {
   uint16_t i;
-  uint16_t len;
 
   CHECK_SEM_INIT;
-
-  len = strlen(SEMAPHORE_NAME);
 
   *RETURN_CODE = INVALID_CONFIG;
 
   for (i = 0; i < POK_CONFIG_ARINC653_NB_SEMAPHORES; i++) {
-    if (strncmp(pok_arinc653_semaphores_names[i], SEMAPHORE_NAME, len) == 0) {
+    if (strcmp(pok_arinc653_semaphores_names[i], SEMAPHORE_NAME) == 0) {
       *SEMAPHORE_ID = i;
       *RETURN_CODE = NO_ERROR;
       break;

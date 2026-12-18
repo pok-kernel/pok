@@ -5,9 +5,11 @@ python = import('python').find_installation('python3', modules: ['yaml'])
 ppc = host_machine.cpu_family() == 'ppc'
 sparc = host_machine.cpu_family() == 'sparc'
 arm = host_machine.cpu_family() == 'arm'
+riscv = host_machine.cpu_family() == 'riscv32'
+small_partitions = arm or riscv
 rp2350 = arm and meson.get_external_property('board', '') == 'pico2'
 rp2350_qemu = get_option('rp2350_qemu')
-if rp2350_qemu and not rp2350
+if rp2350_qemu and not (rp2350 or riscv)
   error('The RP2350 QEMU test requires the Pico 2 cross file')
 endif
 arm_rtt = get_option('stm32l475_console') == 'rtt'
@@ -18,6 +20,10 @@ if arm
   objcopy = find_program('arm-none-eabi-objcopy')
   qemu_arm = find_program('qemu-system-arm', required: rp2350_qemu)
   bsp = rp2350 ? 'arm/pico2' : 'arm/b-l475e-iot01a'
+elif riscv
+  objcopy = find_program('objcopy')
+  bsp = 'riscv/pico2'
+  qemu_riscv = find_program('qemu-system-riscv32', required: rp2350_qemu)
 elif sparc
   objcopy = find_program('sparc64-linux-gnu-objcopy')
   bsp = 'sparc/leon3'
@@ -25,7 +31,7 @@ else
   objcopy = ppc ? find_program('powerpc-linux-gnu-objcopy') : find_program('objcopy')
   bsp = ppc ? 'ppc/prep' : 'x86/x86-qemu'
 endif
-cross_arch = ppc or sparc or arm
+cross_arch = ppc or sparc or small_partitions
 
 if not cross_arch
   string_compare = executable('string-compare-test',
@@ -76,7 +82,7 @@ kernel_lds = files('misc/ldscripts/' / bsp / 'kernel.lds')
 kernel_includes = include_directories('kernel/include')
 libpok_includes = include_directories('libpok/include')
 # Keep the legacy optimization level; higher levels can emit libgcc calls.
-compile_args = (arm ? [] : ['-m32']) + ['-Wall', '-Wextra', '-Werror', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
+compile_args = (small_partitions ? [] : ['-m32']) + ['-Wall', '-Wextra', '-Werror', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
   ('-DPOK_ARCH_' + bsp.split('/')[0].to_upper()), '-fno-stack-protector', '-ffreestanding', '-fno-pie']
 link_args = ['-m32', '-nostdlib', '-static', '-no-pie']
 if arm
@@ -90,6 +96,16 @@ if arm
     endif
   endif
   link_args = arm_cpu + ['-nostdlib', '-static', '-Wl,--gc-sections,-z,noexecstack', '-lgcc']
+elif riscv
+  riscv_cpu = ['-march=rv32imac_zicsr_zifencei', '-mabi=ilp32', '-mno-relax', '-msmall-data-limit=0']
+  compile_args += riscv_cpu + ['-DPOK_PRINTF_INTEGER_ONLY', '-ffunction-sections', '-fdata-sections']
+  link_args = riscv_cpu + ['-nostdlib', '-static', '-Wl,--gc-sections,-z,noexecstack', '-lgcc']
+  if rp2350_qemu
+    compile_args += ['-DPOK_RP2350_RISCV_QEMU', '-DPOK_PEER_DATA=0x8020c000u']
+    link_args += ['-Wl,--defsym,pok_flash_base=0x80000000,--defsym,pok_ram_base=0x80200000']
+  else
+    link_args += ['-Wl,--defsym,pok_flash_base=0x10000000,--defsym,pok_ram_base=0x20000000']
+  endif
 endif
 if cross_arch
   link_args += ['-Wl,--build-id=none']
@@ -159,10 +175,13 @@ if ppc
 elif arm
   kernel_c += files('kernel/arch/arm/arch.c')
   if rp2350
-    kernel_c += files(rp2350_qemu ? 'kernel/arch/arm/rp2350-qemu.c' : 'kernel/arch/arm/rp2350.c')
+    kernel_c += files(rp2350_qemu ? 'kernel/arch/arm/rp2350-qemu.c' : 'kernel/arch/rp2350/bsp.c')
   else
     kernel_c += files(arm_rtt ? 'kernel/arch/arm/stm32l475-rtt.c' : 'kernel/arch/arm/stm32l475.c')
   endif
+elif riscv
+  kernel_c += files('kernel/arch/riscv/arch.c',
+    rp2350_qemu ? 'kernel/arch/riscv/rp2350-qemu.c' : 'kernel/arch/rp2350/bsp.c')
 elif sparc
   kernel_c += files(
     'kernel/arch/sparc/arch.c', 'kernel/arch/sparc/space.c',
@@ -210,6 +229,9 @@ libpok_arch = ppc ? files('libpok/arch/ppc/arch.c', 'libpok/arch/ppc/syscall.S')
 if arm
   kernel_asm = files('kernel/arch/arm/entry.S')
   libpok_arch = files('libpok/arch/arm/arch.c', 'libpok/arch/arm/syscall.S')
+elif riscv
+  kernel_asm = files('kernel/arch/riscv/entry.S')
+  libpok_arch = files('libpok/arch/riscv/syscall.S', 'libpok/arch/riscv/arch.c')
 elif sparc
   kernel_asm = files('kernel/arch/sparc/entry.S', 'kernel/arch/sparc/regwin.S')
   libpok_arch = files('libpok/arch/sparc/arch.c', 'libpok/arch/sparc/syscall.S')
@@ -520,11 +542,11 @@ arm_fault_probes = {
   'stm32l475-fault-usage': 'USAGE',
 }
 arm_examples = ['stm32l475-hello', 'stm32l475-schedule']
-if rp2350
+if rp2350 or riscv
   if ramses_output != '' or ocarina_output != '' or spar_output != ''
     error('Pico 2 currently supports only handwritten deployments')
   endif
-  arm_examples = ['rp2350-schedule']
+  arm_examples = [riscv ? 'rp2350-riscv-schedule' : 'rp2350-schedule']
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
 elif arm
   if ramses_output != '' or ocarina_output != '' or (spar_output != '' and not arm_aadl)
@@ -552,7 +574,12 @@ local_middleware_tests = {
 }
 example_directories = {}
 foreach example : get_option('pok_examples')
-  if arm != (arm_examples.contains(example) or (not rp2350 and arm_labs.contains(example))) or (not rp2350 and example == 'rp2350-schedule')
+  if small_partitions
+    supported = arm_examples.contains(example) or (arm and not rp2350 and arm_labs.contains(example))
+  else
+    supported = not (arm_examples.contains(example) or arm_labs.contains(example) or example in ['rp2350-schedule', 'rp2350-riscv-schedule'])
+  endif
+  if not supported
     error('Example does not support this target: ' + example)
   endif
   if arm_labs.contains(example) and not arm_rtt
@@ -580,7 +607,7 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'examples/stm32l475-hello'
   elif scenario == 'stm32l475-aadl-schedule' or arm_fault_probes.has_key(scenario)
     directory = 'examples/stm32l475-schedule'
-  elif arm
+  elif small_partitions
     directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
   elif sparc
     directory = 'testsuite/sparc/hello'
@@ -665,6 +692,7 @@ foreach scenario : scenarios + example_directories.keys()
       command: [python, gen_deployment, '--header', '@INPUT@', 'asm'], capture: true)
     partitions = []
     slot = 0
+    partition_source_dir = riscv ? 'examples/rp2350-schedule' : directory
     foreach line : manifest.strip().split('\n')
       fields = line.split()
       name = fields[0]
@@ -680,7 +708,7 @@ foreach scenario : scenarios + example_directories.keys()
       sources = []
       partition_objects = []
       foreach i : range(1, fields.length())
-        input = files(directory / name / fields[i])
+        input = files(partition_source_dir / name / fields[i])
         if fields[i].endswith('.adb')
           if not arm
             error('Ada manifest sources are currently supported only on STM32')
@@ -733,7 +761,7 @@ foreach scenario : scenarios + example_directories.keys()
         endif
       endif
       partition_link_args = link_args
-      if arm
+      if small_partitions
         partition_link_args += ['-Wl,--defsym=partition_slot=' + slot.to_string(),
           '-Wl,-z,max-page-size=32']
         slot += 1
@@ -741,7 +769,7 @@ foreach scenario : scenarios + example_directories.keys()
       partition = executable(target + '.elf', sources, header, objects: partition_objects,
         include_directories: libpok_includes, c_args: source_args, link_with: lib,
         link_args: partition_link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
-      if arm
+      if small_partitions
         partitions += custom_target(target + '-packable', input: partition,
           output: target + '-packable.elf',
           command: [objcopy, '--strip-debug', '@INPUT@', '@OUTPUT@'])
@@ -804,6 +832,9 @@ foreach scenario : scenarios + example_directories.keys()
   if arm
     elf_format = 'elf32-littlearm'
     elf_arch = 'arm'
+  elif riscv
+    elf_format = 'elf32-littleriscv'
+    elf_arch = 'riscv:rv32'
   elif sparc
     elf_format = 'elf32-sparc'
     elf_arch = 'sparc'
@@ -835,12 +866,13 @@ foreach scenario : scenarios + example_directories.keys()
   ]
   if rp2350_qemu
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
-      qemu_arm.full_path(), image], timeout: 20)
-  elif rp2350
+      (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +
+      (riscv ? ['riscv'] : []), timeout: 20)
+  elif rp2350 or riscv
     bin = custom_target(scenario + '-bin', input: image,
       output: scenario + '-pok.bin', command: [objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@'])
     custom_target(scenario + '-uf2', input: bin, output: scenario + '-pok.uf2',
-      command: [python, files('build-aux/rp2350-uf2.py'), '@INPUT@', '@OUTPUT@'],
+      command: [python, files('build-aux/rp2350-uf2.py'), '@INPUT@', '@OUTPUT@'] + (riscv ? ['riscv'] : []),
       build_by_default: true)
   endif
   if arm and not rp2350 and not arm_rtt and qemu_arm.found()

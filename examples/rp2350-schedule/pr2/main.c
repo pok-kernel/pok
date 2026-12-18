@@ -19,6 +19,10 @@
 static volatile unsigned int initialized = 23;
 static volatile unsigned int zeroed;
 
+#ifndef POK_PEER_DATA
+#define POK_PEER_DATA 0x2000c000u
+#endif
+
 int main(void) {
   pok_time_t now;
   if (pok_time_gettick(&now) != POK_ERRNO_OK || initialized != 23 ||
@@ -29,9 +33,10 @@ int main(void) {
     printf("[rp2350] B\n");
     initialized = 99;
     zeroed = 42;
-    /* Read A's data region. Only the MPU can prevent this direct load. */
-    (void)*(volatile uint32_t *)0x2000c000u;
-    printf("[rp2350] MPU guard failed\n");
+    /* Read A's data region. Only the memory protection hardware can prevent
+     * this direct load. */
+    (void)*(volatile uint32_t *)POK_PEER_DATA;
+    printf("[rp2350] isolation guard failed\n");
     for (;;)
       asm volatile("nop");
   } else if (now >= 30000000 && now < 40000000) {

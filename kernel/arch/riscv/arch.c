@@ -1,0 +1,353 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2026 POK team
+ */
+
+#include <arch.h>
+#include <bsp.h>
+#include <core/partition.h>
+#include <core/sched.h>
+#include <core/syscall.h>
+#include <core/thread.h>
+#include <core/time.h>
+#include <libc.h>
+
+#include "../rp2350/rp2350.h"
+
+#define REGION_SIZE (16u * 1024u)
+#define SLOT_SIZE (2 * REGION_SIZE)
+#define MSTATUS_MPP (3u << 11)
+#define MSTATUS_MPIE (1u << 7)
+#define PMP_NAPOT 0x18u
+#define PMP_RX 0x05u
+#ifdef POK_RP2350_RISCV_QEMU
+#define PMP_RW 0x03u
+#else
+/* RP2350-E6: Hazard3 swaps the standard R and X bits. */
+#define PMP_RW 0x06u
+#endif
+#define REG32(addr) (*(volatile uint32_t *)(addr))
+#ifdef POK_RP2350_RISCV_QEMU
+#define MTIME_LOW REG32(0x0200bff8)
+#define MTIME_HIGH REG32(0x0200bffc)
+#define MTIMECMP_LOW REG32(0x02004000)
+#define MTIMECMP_HIGH REG32(0x02004004)
+#define TICK_CYCLES 10000u /* QEMU virt timebase is 10 MHz. */
+#else
+#define MTIME_CTRL REG32(0xd00001a4)
+#define MTIME_LOW REG32(0xd00001b0)
+#define MTIME_HIGH REG32(0xd00001b4)
+#define MTIMECMP_LOW REG32(0xd00001b8)
+#define MTIMECMP_HIGH REG32(0xd00001bc)
+#define TICK_CYCLES (RP2350_XOSC_HZ / 1000u)
+#endif
+
+extern char _idlestack[], _partition_ram[];
+
+struct context {
+  uint32_t x[32];
+  uint32_t pc;
+  uint32_t status;
+};
+
+_Static_assert(__builtin_offsetof(struct context, pc) == 128 &&
+                   __builtin_offsetof(struct context, status) == 132,
+               "RISC-V trap frame layout");
+_Static_assert(POK_CONFIG_NB_PROCESSORS == 1, "Only hart 0 is supported");
+_Static_assert(POK_CONFIG_NB_PARTITIONS <= 3, "Only three partition slots");
+
+static struct context contexts[POK_CONFIG_NB_PARTITIONS], idle_context;
+static uint32_t current_context;
+static uint64_t restart_after[POK_CONFIG_NB_PARTITIONS], next_tick;
+
+static __attribute__((noreturn)) void fatal(void) {
+  static const char message[] = "POK Hazard3 kernel fault\n";
+  pok_cons_write(message, sizeof(message) - 1);
+  for (;;)
+    asm volatile("wfi");
+}
+
+static void compare(uint64_t deadline) {
+  MTIMECMP_LOW = -1u;
+  MTIMECMP_HIGH = (uint32_t)(deadline >> 32);
+  MTIMECMP_LOW = (uint32_t)deadline;
+}
+
+pok_ret_t pok_bsp_time_init(void) {
+#ifndef POK_RP2350_RISCV_QEMU
+  MTIME_CTRL = 0;
+  MTIME_LOW = 0;
+  MTIME_HIGH = 0;
+#endif
+  compare(~(uint64_t)0);
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_arch_init(void) {
+#ifndef POK_RP2350_RISCV_QEMU
+  /* Unlocked PMP entries must not restrict the M-mode kernel. */
+  asm volatile("csrw 0xbd0, zero" ::: "memory"); /* PMPCFGM0 */
+#endif
+  /* No unlocked entries may survive the Boot ROM's handoff. */
+  asm volatile("csrw pmpcfg0, zero; csrw pmpcfg1, zero" ::: "memory");
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_arch_preempt_disable(void) {
+  asm volatile("csrci mstatus, 8" ::: "memory");
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_arch_preempt_enable(void) {
+  asm volatile("csrsi mstatus, 8" ::: "memory");
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_arch_idle(void) {
+  for (;;)
+    asm volatile("wfi");
+}
+
+void pok_shutdown(void) {
+  pok_arch_preempt_disable();
+  pok_rp2350_bootsel();
+  pok_arch_idle();
+}
+
+static bool_t contains(uint32_t base, uint32_t size, uint32_t addr,
+                       uint32_t length) {
+  return addr >= base && length <= size && addr - base <= size - length;
+}
+
+static void syscall(struct context *ctx, uint32_t pid) {
+  const uint32_t base = pok_partitions[pid].base_addr;
+  const uint32_t addr = ctx->x[11], length = ctx->x[12], arity = ctx->x[17];
+  pok_ret_t result = POK_ERRNO_EPERM;
+  ctx->pc += 4; /* ECALL is always a 32-bit instruction. */
+  switch (ctx->x[10]) {
+  case POK_SYSCALL_CONSWRITE:
+    if (arity != 2 || length > 128 || !contains(base, SLOT_SIZE, addr, length))
+      result = POK_ERRNO_EINVAL;
+    else
+      result = pok_cons_write((const char *)addr, length) ? POK_ERRNO_OK
+                                                          : POK_ERRNO_EINVAL;
+    break;
+  case POK_SYSCALL_GETTICK:
+    if (arity != 2 || (addr & 7u) ||
+        !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint64_t)))
+      result = POK_ERRNO_EINVAL;
+    else {
+      *(uint64_t *)addr = POK_GETTICK();
+      result = POK_ERRNO_OK;
+    }
+    break;
+#ifdef POK_NEEDS_SHUTDOWN
+  case POK_SYSCALL_SHUTDOWN:
+    if (arity != 0)
+      result = POK_ERRNO_EINVAL;
+    else if (POK_CONFIG_RISCV_SHUTDOWN_MASK & (1u << pid))
+      pok_shutdown();
+    break;
+#endif
+  default:
+    break;
+  }
+  ctx->x[10] = result;
+}
+
+static void tick(void) {
+  next_tick += TICK_CYCLES;
+  compare(next_tick);
+  pok_tick_counter += 1000000u;
+  pok_global_sched();
+  const uint8_t pid = POK_SCHED_CURRENT_PARTITION;
+  if (restart_after[pid] && pok_tick_counter >= restart_after[pid]) {
+    pok_partition_t *part = &pok_partitions[pid];
+    if (POK_SCHED_CURRENT_THREAD != IDLE_THREAD)
+      fatal();
+    memset((void *)(part->base_addr + REGION_SIZE), 0, REGION_SIZE);
+    part->mode = POK_PARTITION_MODE_INIT_COLD;
+    part->start_condition = HM_PARTITION_RESTART;
+    pok_partition_reinit(pid);
+    asm volatile("fence.i" ::: "memory");
+    restart_after[pid] = 0;
+    pok_global_sched_thread(TRUE);
+  }
+}
+
+static void map_partition(uint32_t base) {
+  if (base) {
+    /* Two 16 KiB regions take precedence over a deny-all NAPOT region,
+     * which in turn overrides RP2350's hardwired U-mode ROM/MMIO grants.
+     * Unlocked entries do not constrain the M-mode kernel. */
+    const uint32_t mask = REGION_SIZE / 8 - 1;
+    const uint32_t code = (base >> 2) | mask;
+    const uint32_t data = ((base + REGION_SIZE) >> 2) | mask;
+    const uint32_t deny_all = 0x3fffffffu;
+    const uint32_t cfg =
+        PMP_NAPOT | PMP_RX | ((PMP_NAPOT | PMP_RW) << 8) | (PMP_NAPOT << 16);
+    asm volatile("csrw pmpaddr0, %0; csrw pmpaddr1, %1; csrw pmpaddr2, %2; "
+                 "csrw pmpcfg0, %3"
+                 :
+                 : "r"(code), "r"(data), "r"(deny_all), "r"(cfg)
+                 : "memory");
+    uint32_t actual;
+    asm volatile("csrr %0, pmpcfg0" : "=r"(actual));
+    if (actual != cfg)
+      fatal();
+  } else
+    asm volatile("csrw pmpcfg0, zero" ::: "memory");
+}
+
+uint32_t pok_riscv_start(void) {
+  asm volatile("fence.i" ::: "memory");
+  POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
+  current_context = pok_threads[IDLE_THREAD].sp;
+  uint32_t high, low;
+  do {
+    high = MTIME_HIGH;
+    low = MTIME_LOW;
+  } while (high != MTIME_HIGH);
+  next_tick = (((uint64_t)high << 32) | low) + TICK_CYCLES;
+  compare(next_tick);
+#ifndef POK_RP2350_RISCV_QEMU
+  MTIME_CTRL = 3; /* Enable and count every clk_sys cycle. */
+#endif
+  asm volatile("csrs mie, %0" : : "r"(1u << 7) : "memory");
+  return current_context;
+}
+
+uint32_t pok_riscv_trap(const struct context *saved, uint32_t cause) {
+  const uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  const bool_t idle = tid == IDLE_THREAD;
+  if (tid > IDLE_THREAD ||
+      (saved->status & MSTATUS_MPP) != (idle ? MSTATUS_MPP : 0))
+    fatal();
+  struct context *ctx = (struct context *)current_context;
+  memcpy(ctx, saved, sizeof(*ctx));
+  if (cause == 0x80000007u)
+    tick();
+  else if (!idle) {
+    const uint8_t pid = pok_threads[tid].partition;
+    if (cause == 8)
+      syscall(ctx, pid);
+    else {
+      /* Only synchronous faults attributable to the scheduled U-mode
+       * partition are restartable. Kernel faults never enter this path. */
+      const char *message;
+      switch (cause) {
+      case 1:
+        message = "POK fault: partition PMP instruction\n";
+        break;
+      case 5:
+      case 7:
+        message = "POK fault: partition PMP data\n";
+        break;
+      case 2:
+      case 3:
+      case 4:
+      case 6:
+        message = "POK fault: partition RISC-V exception\n";
+        break;
+      default:
+        fatal();
+      }
+      if (pid != POK_SCHED_CURRENT_PARTITION || restart_after[pid])
+        fatal();
+      pok_partitions[pid].mode = POK_PARTITION_MODE_RESTART;
+      pok_threads[tid].state = POK_STATE_STOPPED;
+      restart_after[pid] = pok_sched_next_deadline;
+      POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
+      current_context = pok_threads[IDLE_THREAD].sp;
+      size_t length = 0;
+      while (message[length])
+        ++length;
+      pok_cons_write(message, length);
+    }
+  } else
+    fatal();
+
+  const uint32_t next = POK_SCHED_CURRENT_THREAD;
+  map_partition(next == IDLE_THREAD
+                    ? 0
+                    : pok_partitions[pok_threads[next].partition].base_addr);
+  return current_context;
+}
+
+static uint32_t make_context(struct context *ctx, uint32_t top, uint32_t entry,
+                             uint32_t arg1, uint32_t arg2, bool_t idle) {
+  memset(ctx, 0, sizeof(*ctx));
+  ctx->x[2] = top & ~15u;
+  ctx->x[10] = arg1;
+  ctx->x[11] = arg2;
+  ctx->pc = entry;
+  /* RP2350-E7: MIE must be enabled even in U-mode. mret copies MPIE. */
+  ctx->status = MSTATUS_MPIE | (idle ? MSTATUS_MPP : 0);
+  return (uint32_t)ctx;
+}
+
+uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
+  (void)size;
+  return make_context(&idle_context, (uint32_t)_idlestack, entry, id, 0, TRUE);
+}
+
+void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
+  *old_sp = current_context;
+  current_context = new_sp;
+}
+
+void pok_context_reset(uint32_t size, uint32_t addr) {
+  (void)size;
+  (void)addr;
+}
+
+uint32_t pok_space_context_create(uint8_t id, uint32_t entry, uint8_t affinity,
+                                  uint32_t stack, uint32_t arg1,
+                                  uint32_t arg2) {
+  (void)affinity;
+  return make_context(&contexts[id], stack, entry, arg1, arg2, FALSE);
+}
+
+void *pok_bsp_mem_alloc(size_t size) {
+  static unsigned int slot;
+  if (size != SLOT_SIZE || slot >= POK_CONFIG_NB_PARTITIONS)
+    fatal();
+  return _partition_ram + SLOT_SIZE * slot++;
+}
+
+uint32_t pok_space_base_vaddr(uint32_t addr) { return addr; }
+
+pok_ret_t pok_create_space(uint8_t id, uint32_t addr, uint32_t size) {
+  (void)id;
+  if ((addr & (REGION_SIZE - 1)) || size != SLOT_SIZE)
+    fatal();
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_space_switch(uint8_t old, uint8_t next) {
+  (void)old;
+  (void)next;
+  return POK_ERRNO_OK;
+}
+
+uint32_t pok_thread_stack_addr(uint8_t id, uint32_t local) {
+  return pok_partitions[id].base_addr + pok_partitions[id].size -
+         (local - 1) * POK_USER_STACK_SIZE;
+}
+
+uint8_t multiprocessing_system;
+uint8_t pok_get_proc_id(void) { return 0; }
+void pok_end_ipi(void) {}
+void pok_send_schedule_thread(uint8_t dest) { (void)dest; }
+void pok_send_schedule_thread_other_processors(void) {}
+
+void pok_division_by_zero_error(void) { __builtin_trap(); }

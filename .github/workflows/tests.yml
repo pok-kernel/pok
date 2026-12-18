@@ -129,7 +129,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc-arm-none-eabi binutils-arm-none-eabi qemu-system-arm meson ninja-build python3-yaml
+            gcc-arm-none-eabi binutils-arm-none-eabi qemu-system-arm meson ninja-build python3-yaml \
+            gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf qemu-system-riscv
           qemu-system-arm -machine help | grep '^b-l475e-iot01a '
       - name: Build and test the ARM port
         run: |
@@ -152,6 +153,15 @@ jobs:
         run: |
           PATH=/usr/bin:/bin /usr/bin/meson setup build-pico2-qemu --cross-file build-aux/cross/pico2.ini -Drp2350_qemu=true
           /usr/bin/meson test -C build-pico2-qemu --print-errorlogs rp2350-schedule-qemu
+
+      - name: Build the Hazard3 UF2 and test RISC-V scheduling and PMP in QEMU
+        run: |
+          sed "s/riscv32-none-elf-/riscv64-unknown-elf-/g" build-aux/cross/pico2-riscv.ini > "$RUNNER_TEMP/pico2-riscv.ini"
+          PATH=/usr/bin:/bin /usr/bin/meson setup build-pico2-riscv --cross-file "$RUNNER_TEMP/pico2-riscv.ini"
+          /usr/bin/meson compile -C build-pico2-riscv
+          test -s build-pico2-riscv/rp2350-riscv-schedule-pok.uf2
+          PATH=/usr/bin:/bin /usr/bin/meson setup build-pico2-riscv-qemu --cross-file "$RUNNER_TEMP/pico2-riscv.ini" -Drp2350_qemu=true
+          /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs rp2350-riscv-schedule-qemu
 
       - name: Generate and run the ARM AADL deployment
         run: |

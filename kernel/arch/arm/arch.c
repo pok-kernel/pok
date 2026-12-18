@@ -41,7 +41,7 @@ void pok_lab_link(unsigned active, unsigned phase);
 #if defined(POK_RP2350_QEMU)
 #define CORE_HZ 20000000u /* MPS2 AN521 system clock. */
 #elif defined(POK_ARM_RP2350)
-#include "rp2350.h"
+#include "../rp2350/rp2350.h"
 #define CORE_HZ RP2350_XOSC_HZ
 #else
 #define CORE_HZ 4000000u

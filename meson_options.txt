@@ -38,4 +38,4 @@ option('stm32_ada_compiler', type: 'string', value: 'arm-eabi-gcc',
   description: 'Bare-metal GNAT GCC used only for STM32 Ada payloads')
 
 option('rp2350_qemu', type: 'boolean', value: false,
-  description: 'Run the RP2350 CPU and MPU smoke test on QEMU MPS2 AN521 instead of building UF2')
+  description: 'Run the RP2350 CPU and memory isolation smoke test on QEMU instead of building UF2')

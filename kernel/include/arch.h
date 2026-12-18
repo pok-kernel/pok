@@ -113,7 +113,7 @@ __attribute__((noreturn)) void pok_division_by_zero_error(void);
 #include <arch/x86/spinlock.h>
 #endif
 
-#ifdef POK_ARCH_ARM
+#if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
 typedef unsigned int pok_spinlock_t;
 #endif
 

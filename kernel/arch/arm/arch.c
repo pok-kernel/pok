@@ -38,7 +38,14 @@ void pok_lab_link(unsigned active, unsigned phase);
 #define SYST_CSR REG32(0xe000e010)
 #define SYST_RVR REG32(0xe000e014)
 #define SYST_CVR REG32(0xe000e018)
+#if defined(POK_RP2350_QEMU)
+#define CORE_HZ 20000000u /* MPS2 AN521 system clock. */
+#elif defined(POK_ARM_RP2350)
+#include "rp2350.h"
+#define CORE_HZ RP2350_XOSC_HZ
+#else
 #define CORE_HZ 4000000u
+#endif
 #define TICK_HZ 1000u
 #define REGION_SIZE (16u * 1024u)
 #define SLOT_SIZE (2 * REGION_SIZE)
@@ -46,6 +53,8 @@ void pok_lab_link(unsigned active, unsigned phase);
 #define MPU_CTRL REG32(0xe000ed94)
 #define MPU_RNR REG32(0xe000ed98)
 #define MPU_RBAR REG32(0xe000ed9c)
+#define MPU_RLAR REG32(0xe000eda0)
+#define MPU_MAIR0 REG32(0xe000edc0)
 #define MPU_RASR REG32(0xe000eda0)
 #define MPU_ENABLE (1u << 0)
 #define MPU_PRIVDEFENA (1u << 2)
@@ -71,9 +80,11 @@ struct exception_frame {
 _Static_assert(sizeof(struct exception_frame) == 64, "ARM context layout");
 _Static_assert(POK_USER_STACK_SIZE <= REGION_SIZE,
                "Partition stack fits MPU RAM");
-_Static_assert(POK_CONFIG_NB_PROCESSORS == 1, "Cortex-M4 is single-core here");
+_Static_assert(POK_CONFIG_NB_PROCESSORS == 1,
+               "POK uses only one Cortex-M core");
 _Static_assert(POK_CONFIG_NB_PARTITIONS <= 3, "Only three partition RAM slots");
 
+#if !defined(POK_ARM_RP2350) || defined(POK_RP2350_QEMU)
 static void exit_qemu(uint32_t status) {
   /* ARM semihosting SYS_EXIT_EXTENDED. */
   uint32_t block[] = {0x20026, status};
@@ -82,16 +93,28 @@ static void exit_qemu(uint32_t status) {
   asm volatile("bkpt 0xab" : "+r"(r0) : "r"(r1) : "memory");
 }
 
+#endif
+
 void pok_shutdown(void) {
   pok_arch_preempt_disable();
+#if defined(POK_ARM_RP2350) && !defined(POK_RP2350_QEMU)
+  pok_rp2350_bootsel();
+#else
   exit_qemu(0);
+#endif
   pok_arch_idle();
 }
 
 __attribute__((noreturn)) void pok_arm_fault(void) {
+#ifdef POK_ARM_RP2350
+  static const char message[] = "POK Cortex-M33 fault\n";
+#else
   static const char message[] = "POK Cortex-M4 fault\n";
+#endif
   pok_cons_write(message, sizeof(message) - 1);
+#if !defined(POK_ARM_RP2350) || defined(POK_RP2350_QEMU)
   exit_qemu(1);
+#endif
   for (;;)
     asm volatile("wfi");
 }
@@ -159,6 +182,23 @@ uint32_t pok_arm_partition_fault(uint32_t exc_return, uint32_t exception) {
 
 static void barrier(void) { asm volatile("dsb; isb" ::: "memory"); }
 
+#ifdef POK_ARM_RP2350
+/* Armv8-M PMSAv8: inclusive limit in 32-byte granules. AttrIndx 0
+ * selects normal non-cacheable memory. AP 3 is RO, AP 1 is RW;
+ * RAM containing data and stacks is execute-never. */
+static void mpu_region(uint32_t region, uint32_t base, uint32_t attrs) {
+  MPU_RNR = region;
+  MPU_RLAR = 0;
+  if (attrs) {
+    MPU_RBAR = base | attrs;
+    MPU_RLAR = ((base + REGION_SIZE - 1) & ~31u) | 1u;
+  }
+}
+#define MPU_CODE_ATTRS (3u << 1)
+#define MPU_DATA_ATTRS ((1u << 1) | 1u)
+#else
+#define MPU_CODE_ATTRS (MPU_AP_RO | MPU_NORMAL_SRAM | MPU_SIZE_16K)
+#define MPU_DATA_ATTRS (MPU_XN | MPU_AP_RW | MPU_NORMAL_SRAM | MPU_SIZE_16K)
 static void mpu_region(uint32_t region, uint32_t base, uint32_t attrs) {
   MPU_RNR = region;
   MPU_RASR = 0;
@@ -166,11 +206,16 @@ static void mpu_region(uint32_t region, uint32_t base, uint32_t attrs) {
   MPU_RASR = attrs;
 }
 
+#endif
+
 pok_ret_t pok_arch_init(void) {
   const uint32_t region_count = (MPU_TYPE >> 8) & 0xffu;
   if (region_count < 2)
     pok_arm_fault();
   MPU_CTRL = 0;
+#ifdef POK_ARM_RP2350
+  MPU_MAIR0 = 0x44; /* Normal, inner and outer non-cacheable. */
+#endif
   for (uint32_t region = 0; region < region_count; ++region)
     mpu_region(region, 0, 0);
   SCB_SHCSR |= 7u << 16; /* MemManage, BusFault and UsageFault. */
@@ -289,9 +334,8 @@ uint32_t pok_arm_prepare_return(uint32_t sp) {
   asm volatile("dsb" ::: "memory");
   if (part) {
     const uint32_t base = part->base_addr;
-    mpu_region(0, base, MPU_AP_RO | MPU_NORMAL_SRAM | MPU_SIZE_16K);
-    mpu_region(1, base + REGION_SIZE,
-               MPU_XN | MPU_AP_RW | MPU_NORMAL_SRAM | MPU_SIZE_16K);
+    mpu_region(0, base, MPU_CODE_ATTRS);
+    mpu_region(1, base + REGION_SIZE, MPU_DATA_ATTRS);
   } else {
     mpu_region(0, 0, 0);
     mpu_region(1, 0, 0);
@@ -796,9 +840,13 @@ void *pok_bsp_mem_alloc(size_t size) {
   static unsigned int slot;
   if (size != SLOT_SIZE || slot >= POK_CONFIG_NB_PARTITIONS || slot >= 3)
     pok_arm_fault();
-  /* Keep in sync with partition.lds: SRAM1 has only two partition slots. */
+  /* Keep in sync with the board's partition.lds. */
   unsigned int index = slot++;
-  return index == 2 ? (void *)0x10000000u : _partition_ram + SLOT_SIZE * index;
+#ifndef POK_ARM_RP2350
+  if (index == 2)
+    return (void *)0x10000000u; /* STM32 SRAM2. */
+#endif
+  return _partition_ram + SLOT_SIZE * index;
 }
 
 uint32_t pok_space_base_vaddr(uint32_t addr) { return addr; }

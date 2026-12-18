@@ -12,7 +12,7 @@ option('ramses_output', type: 'string',
   description: 'Optional directory produced by build-aux/ramses/generate')
 
 option('pok_examples', type: 'array', value: [], choices: ['events', 'mutexes', 'mutexes-timed', 'semaphores',
-    'middleware-blackboard', 'middleware-buffer', 'middleware-queueing', 'middleware-queueing-timed', 'middleware-sampling', 'stm32l475-hello', 'stm32l475-schedule', 'stm32l475-lab', 'stm32l475-lab-ada'],
+    'middleware-blackboard', 'middleware-buffer', 'middleware-queueing', 'middleware-queueing-timed', 'middleware-sampling', 'rp2350-schedule', 'stm32l475-hello', 'stm32l475-schedule', 'stm32l475-lab', 'stm32l475-lab-ada'],
   description: 'Standalone example images to build')
 
 option('ocarina_output', type: 'string',
@@ -36,3 +36,6 @@ option('stm32l475_console', type: 'combo', choices: ['uart', 'rtt'], value: 'uar
 
 option('stm32_ada_compiler', type: 'string', value: 'arm-eabi-gcc',
   description: 'Bare-metal GNAT GCC used only for STM32 Ada payloads')
+
+option('rp2350_qemu', type: 'boolean', value: false,
+  description: 'Run the RP2350 CPU and MPU smoke test on QEMU MPS2 AN521 instead of building UF2')

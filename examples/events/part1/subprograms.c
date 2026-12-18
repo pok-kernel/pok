@@ -5,7 +5,11 @@
 /*  changes will be lost when you re-run Ocarina     */
 /*****************************************************/
 #ifdef POK_EVENTS_EXAMPLE_SMOKE_TEST
+#include <arinc653/event.h>
+#include <assert.h>
 #include <core/shutdown.h>
+
+char *pok_arinc653_events_names[POK_CONFIG_ARINC653_NB_EVENTS] = {"input"};
 #endif
 #include <libc/stdio.h>
 #include <types.h>
@@ -15,6 +19,17 @@ void pok_testevents__spg_receive_event(void) {
   printf("I received a signal %d times\n", ntimes);
   ntimes++;
 #ifdef POK_EVENTS_EXAMPLE_SMOKE_TEST
+  if (ntimes == 1) {
+    EVENT_NAME_TYPE name = "input";
+    EVENT_NAME_TYPE prefix = "in";
+    EVENT_ID_TYPE id = -1;
+    RETURN_CODE_TYPE rc;
+    GET_EVENT_ID(name, &id, &rc);
+    assert(rc == NO_ERROR && id == 0);
+    id = -1;
+    GET_EVENT_ID(prefix, &id, &rc);
+    assert(rc == INVALID_CONFIG && id == -1);
+  }
   if (ntimes == 3) {
     pok_shutdown();
   }

@@ -807,6 +807,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_partition'
       receiver_filter = ['[apex-mode] ']
     endif
+    if scenario == 'arinc653_process'
+      receiver_filter = ['[apex-process] ']
+    endif
     if scenario in ['arinc653_time', 'arinc653_time_rr']
       receiver_filter = ['[apex-time] ']
     endif

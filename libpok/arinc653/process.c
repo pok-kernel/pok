@@ -25,7 +25,20 @@
 uint32_t pok_arinc653_processes[POK_CONFIG_NB_THREADS];
 uint32_t pok_arinc653_processes_nb;
 
-void GET_PROCESS_ID(PROCESS_NAME_TYPE process_name[MAX_NAME_LENGTH],
+static RETURN_CODE_TYPE process_result(pok_ret_t result) {
+  switch (result) {
+  case POK_ERRNO_OK:
+    return NO_ERROR;
+  case POK_ERRNO_MODE:
+    return INVALID_MODE;
+  case POK_ERRNO_TOOMANY:
+    return INVALID_CONFIG;
+  default:
+    return INVALID_PARAM;
+  }
+}
+
+void GET_PROCESS_ID(PROCESS_NAME_TYPE *process_name,
                     PROCESS_ID_TYPE *process_id,
                     RETURN_CODE_TYPE *return_code) {
   int id;
@@ -44,10 +57,17 @@ void GET_MY_ID(PROCESS_ID_TYPE *process_id, RETURN_CODE_TYPE *return_code) {
   uint32_t thread_id;
 
   core_ret = pok_thread_id(&thread_id);
-  if (core_ret != 0)
-    *return_code = INVALID_MODE;
-  *process_id = thread_id;
-  *return_code = NO_ERROR;
+  *return_code = INVALID_MODE;
+  if (core_ret != POK_ERRNO_OK)
+    return;
+
+  for (uint32_t id = 1; id <= pok_arinc653_processes_nb; ++id) {
+    if (pok_arinc653_processes[id] == thread_id) {
+      *process_id = id;
+      *return_code = NO_ERROR;
+      return;
+    }
+  }
 }
 
 void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
@@ -85,6 +105,10 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
   pok_ret_t core_ret;
   uint32_t core_process_id;
 
+  if (pok_arinc653_processes_nb + 1 >= POK_CONFIG_NB_THREADS) {
+    *return_code = INVALID_CONFIG;
+    return;
+  }
   if (process_name_exist(&attributes->NAME)) {
     *return_code = NO_ACTION;
     return;
@@ -103,7 +127,7 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
   core_attr.processor_affinity = 0;
 
   core_ret = pok_thread_create(&core_process_id, &core_attr);
-  *return_code = core_ret;
+  *return_code = process_result(core_ret);
   if (core_ret == POK_ERRNO_OK) {
     pok_arinc653_processes_nb++;
     pok_arinc653_processes[pok_arinc653_processes_nb] = core_process_id;
@@ -117,7 +141,7 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
 
   // ARINC specifies that threads shall be created in the DORMANT state
   core_ret = pok_thread_suspend_target(core_process_id);
-  *return_code = core_ret;
+  *return_code = process_result(core_ret);
 }
 
 void STOP_SELF() { pok_thread_stop_self(); }
@@ -143,7 +167,7 @@ void SET_PRIORITY(PROCESS_ID_TYPE process_id, PRIORITY_TYPE priority,
     return;
   }
   core_ret = pok_thread_set_priority(core_process_id, priority);
-  *return_code = core_ret;
+  *return_code = process_result(core_ret);
 }
 
 #ifndef POK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE
@@ -165,7 +189,7 @@ void SUSPEND(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
     *return_code = INVALID_MODE;
     return;
   }
-  if (attr.period == INFINITE_TIME_VALUE) {
+  if (attr.period == (uint64_t)INFINITE_TIME_VALUE) {
     *return_code = INVALID_MODE;
     return;
   }
@@ -174,7 +198,7 @@ void SUSPEND(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
     return;
   }
   core_ret = pok_thread_suspend_target(core_process_id);
-  *return_code = core_ret;
+  *return_code = process_result(core_ret);
 }
 
 void RESUME(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
@@ -192,7 +216,7 @@ void RESUME(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
     *return_code = INVALID_MODE;
     return;
   }
-  if (attr.period == INFINITE_TIME_VALUE) {
+  if (attr.period == (uint64_t)INFINITE_TIME_VALUE) {
     *return_code = INVALID_MODE;
     return;
   }
@@ -201,7 +225,7 @@ void RESUME(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
     return;
   }
   core_ret = pok_thread_resume(core_process_id);
-  *return_code = core_ret;
+  *return_code = process_result(core_ret);
 }
 
 void START(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
@@ -210,7 +234,7 @@ void START(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
 
 void STOP(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
   uint32_t core_process_id = pok_arinc653_processes[process_id];
-  *return_code = pok_thread_stop(core_process_id);
+  *return_code = process_result(pok_thread_stop(core_process_id));
 }
 
 void DELAYED_START(PROCESS_ID_TYPE process_id, SYSTEM_TIME_TYPE delay_time,

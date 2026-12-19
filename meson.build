@@ -739,6 +739,10 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario in ['standalone_events', 'arinc653_event_lifecycle']
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
       endif
+      if scenario == 'arinc653_buffer_lifecycle' and name == 'pr1'
+        args += ['-DPOK_NEEDS_MIDDLEWARE=1', '-DPOK_NEEDS_BUFFERS=1', '-DPOK_NEEDS_ARINC653_BUFFER=1', '-DPOK_CONFIG_NB_BUFFERS=1',
+          '-DPOK_CONFIG_BUFFERS_SIZE=32', '-DPOK_CONFIG_NB_BLACKBOARDS=1']
+      endif
       lib = static_library(target + '-pok', libpok_c, header,
         include_directories: libpok_includes, c_args: args)
       sources = []
@@ -827,7 +831,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_partition'
       receiver_filter = ['[apex-mode] ']
     endif
-    if scenario in ['arinc653_process', 'arinc653_resource_lifecycle', 'arinc653_event_lifecycle']
+    if scenario in ['arinc653_process', 'arinc653_resource_lifecycle', 'arinc653_event_lifecycle', 'arinc653_buffer_lifecycle']
       receiver_filter = ['[apex-process] ']
     endif
     if scenario in ['arinc653_time', 'arinc653_time_rr']

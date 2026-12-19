@@ -55,6 +55,9 @@ pok_ret_t pok_buffer_create(char *name, const pok_port_size_t size,
 pok_ret_t pok_buffer_receive(const pok_buffer_id_t id, const uint64_t timeout,
                              void *data, pok_port_size_t *len);
 
+pok_ret_t pok_buffer_receive_apex(pok_buffer_id_t id, uint64_t timeout,
+                                  void *data, pok_port_size_t *len);
+
 pok_ret_t pok_buffer_send(const pok_buffer_id_t id, const void *data,
                           const pok_port_size_t len, const uint64_t timeout);
 

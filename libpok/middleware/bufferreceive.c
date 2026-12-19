@@ -27,8 +27,9 @@
 extern pok_buffer_t pok_buffers[POK_CONFIG_NB_BUFFERS];
 extern char pok_buffers_data[1024];
 
-pok_ret_t pok_buffer_receive(const pok_buffer_id_t id, const uint64_t timeout,
-                             void *data, pok_port_size_t *len) {
+static pok_ret_t buffer_receive(const pok_buffer_id_t id,
+                                const uint64_t timeout, void *data,
+                                pok_port_size_t *len, bool_t apex) {
   pok_ret_t ret;
 
   if (id > POK_CONFIG_NB_BUFFERS) {
@@ -50,7 +51,8 @@ pok_ret_t pok_buffer_receive(const pok_buffer_id_t id, const uint64_t timeout,
       pok_event_unlock(pok_buffers[id].lock);
       return POK_ERRNO_EMPTY;
     } else {
-      ret = pok_event_wait(pok_buffers[id].lock, timeout);
+      ret = apex ? pok_event_wait_apex(pok_buffers[id].lock, timeout)
+                 : pok_event_wait(pok_buffers[id].lock, timeout);
       if (ret != POK_ERRNO_OK) {
         pok_event_unlock(pok_buffers[id].lock);
         return ret;
@@ -75,6 +77,16 @@ pok_ret_t pok_buffer_receive(const pok_buffer_id_t id, const uint64_t timeout,
   pok_event_broadcast(pok_buffers[id].lock);
 
   return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_buffer_receive(pok_buffer_id_t id, uint64_t timeout, void *data,
+                             pok_port_size_t *len) {
+  return buffer_receive(id, timeout, data, len, FALSE);
+}
+
+pok_ret_t pok_buffer_receive_apex(pok_buffer_id_t id, uint64_t timeout,
+                                  void *data, pok_port_size_t *len) {
+  return buffer_receive(id, timeout, data, len, TRUE);
 }
 
 #endif /* POK_NEEDS_BUFFERS */

@@ -593,6 +593,9 @@ if sparc
     scenarios += ['arinc653_resource_lifecycle']
   endif
 endif
+if ppc and get_option('prep_mutex_ceiling')
+  scenarios += ['mutex_ceiling']
+endif
 # Fault tests reuse the schedule deployment, with a different probe in B.
 arm_fault_probes = {
   'stm32l475-mpu-peer': 'PEER',

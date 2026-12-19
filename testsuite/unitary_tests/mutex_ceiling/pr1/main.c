@@ -22,11 +22,20 @@ static pok_mutex_id_t mutex, inner;
 static uint32_t owner_id, waiter_id, witness_id;
 static volatile unsigned int stage;
 
+static void finish(void) {
+#ifdef __powerpc__
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 #define CHECK(test)                                                            \
   do {                                                                         \
     if (!(test)) {                                                             \
       printf("[ceiling] failed at line %u\n", __LINE__);                       \
-      pok_shutdown();                                                          \
+      finish();                                                                \
     }                                                                          \
   } while (0)
 
@@ -67,7 +76,7 @@ static void owner(void) {
   printf(
       "[ceiling] boost, nesting, preemption, contended handoff and restoration "
       "OK\n");
-  pok_shutdown();
+  finish();
 }
 
 static void waiter(void) {

@@ -49,6 +49,9 @@ option('stm32_ada_compiler', type: 'string', value: 'arm-eabi-gcc',
 option('rp2350_qemu', type: 'boolean', value: false,
   description: 'Run the RP2350 CPU and memory isolation smoke test on QEMU instead of building UF2')
 
+option('prep_mutex_ceiling', type: 'boolean', value: false,
+  description: 'Build the priority-ceiling mutex fixture on PowerPC PReP')
+
 option('prep_warm_recovery', type: 'boolean', value: false,
   description: 'Build the PowerPC PReP APEX warm-recovery fixture')
 

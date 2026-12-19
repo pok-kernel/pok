@@ -50,11 +50,21 @@ int main(void) {
   tattr.period = pok_time_milliseconds(1000);
   tattr.stack_size = 4096;
   tattr.time_capacity = 2;
+#ifdef POK_EVENTS_EXAMPLE_SMOKE_TEST
+  tattr.time_capacity = 10000;
+#endif
   ret = pok_thread_create(&(pok_threads[2]), &(tattr));
   assert(!ret);
   /*  This thread was mapped from a thread component containedin this */
   /*  process. The function it executes is also generatedin the file */
   /*  activity.c.*/
+#ifdef POK_EVENTS_EXAMPLE_SMOKE_TEST
+  extern void apex_second_waiter(void);
+  uint32_t waiter;
+  tattr.entry = apex_second_waiter;
+  ret = pok_thread_create(&waiter, &tattr);
+  assert(!ret);
+#endif
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   /*  Now, we created all resources of the process. Consequently,this thread */
   /*  will not be used any more and it will be keptin a dormant state. By */

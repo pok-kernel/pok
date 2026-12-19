@@ -20,7 +20,7 @@ partitions:
       events: 2
       scheduler: RR
       threads:
-          count: 3
+          count: 4
           features: [sleep, suspend]
       size: 130kB
       objects: ["main.o", "activity.o", "subprograms.o"]

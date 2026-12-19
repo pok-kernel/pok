@@ -1,14 +1,27 @@
 #include "subprograms.h"
 #include <assert.h>
+#include <core/thread.h>
 #ifdef POK_EVENTS_EXAMPLE_SMOKE_TEST
 #include <arinc653/event.h>
 #include <core/time.h>
 
 volatile bool_t apex_wait_armed;
+volatile bool_t apex_second_entered;
+volatile bool_t apex_second_done;
+
+void apex_second_waiter(void) {
+  while (!apex_wait_armed)
+    pok_thread_sleep(1000);
+  apex_second_entered = TRUE;
+  RETURN_CODE_TYPE rc;
+  WAIT_EVENT(0, 4000000000LL, &rc);
+  assert(rc == NO_ERROR);
+  apex_second_done = TRUE;
+  pok_thread_stop_self();
+}
 #endif
 #include <core/event.h>
 #include <core/lockobj.h>
-#include <core/thread.h>
 #include <errno.h>
 #include <types.h>
 /*****************************************************/
@@ -26,7 +39,7 @@ void *thr1_job(void) {
     /* A signal is not latched if the receiver has not started waiting. */
     assert(ret == POK_ERRNO_OK || ret == POK_ERRNO_NOTFOUND);
 #ifdef POK_EVENTS_EXAMPLE_SMOKE_TEST
-    if (apex_wait_armed) {
+    if (apex_wait_armed && apex_second_entered) {
       RETURN_CODE_TYPE rc;
       apex_wait_armed = FALSE;
       SET_EVENT(0, &rc);

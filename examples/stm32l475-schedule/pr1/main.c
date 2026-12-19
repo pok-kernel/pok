@@ -12,8 +12,8 @@
  *                                      Copyright (c) 2026 POK team
  */
 
+#include "../../apex-clock-check.h"
 #include <core/shutdown.h>
-#include <core/time.h>
 #include <libc/stdio.h>
 
 static volatile unsigned int initialized = 23;
@@ -44,6 +44,10 @@ int main(void) {
   } while (now < finish);
   if (initialized != 23 || zeroed != 42)
     return 1;
+  if (!apex_clock_matches_native(now)) {
+    printf("[schedule] APEX GET_TIME disagrees with the native clock\n");
+    return 1;
+  }
   printf("[schedule] A resumed\n");
   pok_shutdown();
   return 0;

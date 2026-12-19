@@ -35,8 +35,16 @@ void *pinger_job() {
     printf("P1T1: I will signal semaphores\n");
     ret = pok_sem_signal(sid);
 #ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
-    if (native_phase_done)
+    if (native_phase_done) {
+      RETURN_CODE_TYPE rc;
+      pok_thread_sleep(20000);
+      SIGNAL_SEMAPHORE(0, &rc);
+      if (rc != NO_ERROR) {
+        printf("P1T1: APEX semaphore signal failed\n");
+        pok_shutdown();
+      }
       pok_thread_stop_self();
+    }
 #endif
     printf("P1T1: pok_sem_signal, ret=%d\n", ret);
 #ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
@@ -83,6 +91,9 @@ void *pinger_job2() {
     WAIT_SEMAPHORE(0, 0, &rc);
     if (rc != NOT_AVAILABLE)
       printf("P1T2: empty semaphore poll should not wait\n");
+    WAIT_SEMAPHORE(0, 100000000, &rc);
+    if (rc == NO_ERROR)
+      printf("P1T2: APEX semaphore waiter woke before timeout\n");
     pok_shutdown();
 #endif
     pok_thread_sleep(2000000);

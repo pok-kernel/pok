@@ -19,7 +19,9 @@
  */
 
 #include <core/debug.h>
+#include <core/error.h>
 #include <core/lockobj.h>
+#include <core/partition.h>
 #include <core/sched.h>
 #include <core/thread.h>
 #include <errno.h>
@@ -27,6 +29,7 @@
 #include <types.h>
 
 #include "context_offset.h"
+#include "sparc_conf.h"
 #include "thread.h"
 #include "traps.h"
 
@@ -58,7 +61,16 @@ void trap_handler(unsigned int pc, unsigned int npc, unsigned int psr,
 
   pok_arch_sp = stack_pointer;
 
-  if (pok_sparc_isr[trap_nb] != NULL) {
+  if (trap_nb == 0x2a &&
+      POK_SCHED_CURRENT_PARTITION < POK_CONFIG_NB_PARTITIONS &&
+      pc - SPARC_PARTITION_BASE_VADDR < SPARC_PARTITION_SIZE &&
+      POK_SCHED_CURRENT_THREAD >= POK_CURRENT_PARTITION.thread_index_low &&
+      POK_SCHED_CURRENT_THREAD < POK_CURRENT_PARTITION.thread_index_high &&
+      POK_CURRENT_PARTITION.thread_error != 0 &&
+      POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error) {
+    pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
+    pok_sched_activate_error_thread();
+  } else if (pok_sparc_isr[trap_nb] != NULL) {
     pok_sparc_isr[trap_nb]();
   } else {
 #ifdef POK_NEEDS_DEBUG

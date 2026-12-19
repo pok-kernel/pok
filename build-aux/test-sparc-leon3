@@ -19,8 +19,12 @@ elif [[ $scenario == arinc653_partition ]]; then
 elif [[ $scenario == arinc653_process || $scenario == arinc653_event_lifecycle || $scenario == arinc653_resource_lifecycle || $scenario == arinc653_blackboard_lifecycle || $scenario == arinc653_buffer_lifecycle ]]; then
   diff -u "$(dirname "$0")/../testsuite/unitary_tests/$scenario/expected.txt" \
     <(grep '^\[apex-process\] ' "$build/$scenario.log")
-elif [[ $scenario == arinc653_errors ]]; then
-  diff -u "$(dirname "$0")/../examples/arinc653-errors/expected-prep.txt" \
+elif [[ $scenario == arinc653_errors || $scenario == arinc653_errors_numeric ]]; then
+  expected=expected.txt
+  if [[ $scenario == arinc653_errors ]]; then
+    expected=expected-prep.txt
+  fi
+  diff -u "$(dirname "$0")/../examples/arinc653-errors/$expected" \
     <(grep -F '[hm] ' "$build/$scenario.log" | tr -d '\r')
 elif [[ $scenario == arinc653_sampling ]]; then
   grep -Fxq 'Sampling payload received!' "$build/$scenario.log"

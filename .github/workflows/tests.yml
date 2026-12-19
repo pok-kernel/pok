@@ -576,6 +576,7 @@ jobs:
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_blackboard_lifecycle
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_buffer_lifecycle
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_errors
+      - run: build-aux/test-sparc-leon3 build-sparc arinc653_errors_numeric
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

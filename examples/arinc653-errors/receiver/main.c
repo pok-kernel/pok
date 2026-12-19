@@ -57,7 +57,8 @@ static void handle_error(void) {
     finish();
   }
 
-#if defined(__powerpc__) || defined(__sparc__)
+#if defined(__powerpc__) ||                                                    \
+    (defined(__sparc__) && !defined(POK_LEON3_NUMERIC_RECOVERY))
   if (rc != NO_ERROR || status.ERROR_CODE != APPLICATION_ERROR ||
       status.FAILED_PROCESS_ID != 1 || status.LENGTH != 1 ||
       status.MESSAGE[0] != 'R' || !faulted)
@@ -93,7 +94,8 @@ static void receive_values(void) {
       if (report_rc != NO_ERROR)
         fail("application report failed");
       faulted = TRUE;
-#if defined(__powerpc__) || defined(__sparc__)
+#if defined(__powerpc__) ||                                                    \
+    (defined(__sparc__) && !defined(POK_LEON3_NUMERIC_RECOVERY))
       APEX_BYTE warm_request[] = {'R'};
       RETURN_CODE_TYPE restart_rc;
       printf("[hm] receiver got 2; raising application error\n");
@@ -105,7 +107,12 @@ static void receive_values(void) {
       fail("restart request was not handled");
 #else
       printf("[hm] receiver got 2; raising divide error\n");
+#ifdef __sparc__
+      unsigned quotient;
+      asm volatile("udiv %1, %%g0, %0" : "=r"(quotient) : "r"(1U));
+#else
       pok_division_by_zero_error();
+#endif
       fail("divide error returned");
 #endif
     }

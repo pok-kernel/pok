@@ -10,7 +10,7 @@ timeout 10 qemu-system-sparc -M leon3_generic -kernel "$build/$scenario-pok.elf"
 cat "$build/$scenario.log"
 [[ $status == 124 ]]
 grep -Fxq 'POK kernel initialized' "$build/$scenario.log"
-if [[ $scenario == arinc653_time ]]; then
+if [[ $scenario == arinc653_time || $scenario == arinc653_time_rr ]]; then
   diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_time/expected.txt" \
     <(grep '^\[apex-time\] ' "$build/$scenario.log")
 elif [[ $scenario == arinc653_partition ]]; then

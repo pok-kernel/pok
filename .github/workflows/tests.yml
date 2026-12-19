@@ -451,6 +451,9 @@ jobs:
           build-aux/test-ppc-prep build-ppc arinc653_time '[apex-time] APEX periodic and aperiodic waits checked'
           grep -F '[apex-time] ' build-ppc/arinc653_time.log |
             diff -u testsuite/unitary_tests/arinc653_time/expected.txt -
+          build-aux/test-ppc-prep build-ppc arinc653_time_rr '[apex-time] APEX periodic and aperiodic waits checked'
+          grep -F '[apex-time] ' build-ppc/arinc653_time_rr.log |
+            diff -u testsuite/unitary_tests/arinc653_time/expected.txt -
       - name: Verify APEX partition mode on PowerPC PReP
         run: |
           build-aux/test-ppc-prep build-ppc arinc653_partition '[apex-mode] APEX partition mode transitions checked'
@@ -545,6 +548,7 @@ jobs:
       - run: meson compile -C build-sparc
       - run: build-aux/test-sparc-leon3 build-sparc
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_time
+      - run: build-aux/test-sparc-leon3 build-sparc arinc653_time_rr
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_partition
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_process
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_sampling

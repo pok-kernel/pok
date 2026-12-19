@@ -18,6 +18,16 @@
 #include <core/thread.h>
 #include <libc/stdio.h>
 
+static void finish(void) {
+#ifdef __sparc__
+  /* The LEON3 runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static SAMPLING_PORT_ID_TYPE id;
 
 static void exchange(void) {
@@ -29,13 +39,13 @@ static void exchange(void) {
   READ_SAMPLING_MESSAGE(id, invalid_read, &length, &validity, &rc);
   if (rc != INVALID_MODE) {
     printf("Unexpected return code reading a source port: %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   for (;;) {
     WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
     if (rc != NO_ERROR) {
       printf("write %d\n", rc);
-      pok_shutdown();
+      finish();
     }
   }
 }
@@ -48,7 +58,7 @@ int main(void) {
   CREATE_SAMPLING_PORT(name, 4, SOURCE, 1000000000, &id, &rc);
   if (rc != NO_ERROR) {
     printf("Port creation failed: %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   SAMPLING_PORT_STATUS_TYPE status;
   GET_SAMPLING_PORT_STATUS(id, &status, &rc);
@@ -56,11 +66,11 @@ int main(void) {
       status.LAST_MSG_VALIDITY != INVALID ||
       status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 4) {
     printf("Unexpected status for an empty source port\n");
-    pok_shutdown();
+    finish();
   }
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
     printf("Thread creation failed\n");
-    pok_shutdown();
+    finish();
   }
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;

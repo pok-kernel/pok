@@ -74,6 +74,15 @@ p.write_text('#include <libc/stdio.h>\n#include <arinc653/partition.h>\n'+s.repl
       GET_TIME(&before, &rc);
       if (rc != NO_ERROR) { printf("[prep-time] clock failed\\n"); for (;;) {} }
       
+      TIMED_WAIT(-1, &rc);
+      if (rc != INVALID_PARAM) {
+        printf("[prep-time] negative delay was not rejected\\n"); for (;;) {}
+      }
+      TIMED_WAIT(4294967296000LL, &rc);
+      if (rc != INVALID_PARAM) {
+        printf("[prep-time] out-of-range delay was not rejected\\n"); for (;;) {}
+      }
+      printf("[prep-time] invalid delay rejection verified\\n");
       TIMED_WAIT(1, &rc);
       if (rc != NO_ERROR) { printf("[prep-time] TIMED_WAIT failed\\n"); for (;;) {} }
       GET_TIME(&after, &rc);

@@ -84,7 +84,11 @@ void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
     return;
   }
   process_status->DEADLINE_TIME = attr.deadline;
-  process_status->PROCESS_STATE = attr.state;
+  /* Native thread status uses 0 for stopped and 1 for runnable.
+   * Its remaining states all represent a blocked or delayed thread. */
+  process_status->PROCESS_STATE = attr.state == 0   ? DORMANT
+                                  : attr.state == 1 ? READY
+                                                    : WAITING;
   /* The scheduler keeps the executing thread in its runnable state. */
   uint32_t current_thread;
   if (pok_thread_id(&current_thread) == POK_ERRNO_OK &&

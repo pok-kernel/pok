@@ -17,7 +17,7 @@ target:
 partitions:
     - name: part1
       features: [assert, console, libc]
-      events: 1
+      events: 2
       scheduler: RR
       threads:
           count: 3

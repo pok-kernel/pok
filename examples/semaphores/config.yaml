@@ -17,7 +17,7 @@ target:
 partitions:
     - name: pr1
       features: [timer, console, libc]
-      semaphores: 1
+      semaphores: 2
       scheduler: static
       threads:
           count: 3

@@ -13,6 +13,10 @@
  */
 
 #include "activity.h"
+#ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
+#include <arinc653/semaphore.h>
+#include <core/shutdown.h>
+#endif
 #include <core/partition.h>
 #include <core/semaphore.h>
 #include <core/thread.h>
@@ -28,6 +32,14 @@ int main() {
 
   ret = pok_sem_create(&sid, 0, 50, POK_QUEUEING_DISCIPLINE_DEFAULT);
   printf("[P1] pok_sem_create return=%d, mid=%d\n", ret, sid);
+#ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
+  SEMAPHORE_NAME_TYPE name = "semaphore";
+  SEMAPHORE_ID_TYPE id;
+  RETURN_CODE_TYPE rc;
+  CREATE_SEMAPHORE(name, 1, 1, FIFO, &id, &rc);
+  if (rc != NO_ERROR)
+    pok_shutdown();
+#endif
 
   tattr.priority = 40;
   tattr.entry = pinger_job;

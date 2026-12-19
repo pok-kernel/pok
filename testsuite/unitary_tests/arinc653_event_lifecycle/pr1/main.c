@@ -27,8 +27,8 @@ static RETURN_CODE_TYPE expected_result;
 static volatile bool_t waiting, ran;
 
 static void finish(void) {
-#ifdef __sparc__
-  /* The LEON3 runner stops QEMU after collecting the transcript. */
+#if defined(__sparc__) || defined(__powerpc__)
+  /* The host runner stops QEMU after collecting the transcript. */
   for (;;)
     ;
 #else

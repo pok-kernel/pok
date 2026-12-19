@@ -17,6 +17,7 @@
 #include <core/partition-status-syscall.h>
 #include <core/partition.h>
 #include <core/sched.h>
+#include <core/small-partition-stack.h>
 #include <core/syscall.h>
 #include <core/thread.h>
 #include <core/time.h>
@@ -316,7 +317,8 @@ void pok_arm_check_psp(uint32_t psp, uint32_t exc_return) {
   const pok_partition_t *part = running_partition();
   const uint32_t top =
       part ? POK_CURRENT_THREAD.init_stack_addr : (uint32_t)_idlestack;
-  const uint32_t size = part ? POK_USER_STACK_SIZE : IDLE_STACK_SIZE;
+  const uint32_t size =
+      part ? pok_small_partition_stack_size(part) : IDLE_STACK_SIZE;
   const uint32_t software_size = sizeof(((struct exception_frame *)0)->saved);
   if (exc_return != 0xfffffffdu || (psp & 7u) ||
       psp < top - size + software_size ||
@@ -877,7 +879,7 @@ pok_ret_t pok_space_switch(uint8_t old, uint8_t next) {
 uint32_t pok_thread_stack_addr(uint8_t id, uint32_t local) {
   /* The core increments the partition thread index before allocating. */
   return pok_partitions[id].base_addr + pok_partitions[id].size -
-         (local - 1) * POK_USER_STACK_SIZE;
+         (local - 1) * pok_small_partition_stack_size(&pok_partitions[id]);
 }
 
 uint8_t multiprocessing_system;

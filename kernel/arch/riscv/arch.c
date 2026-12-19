@@ -17,6 +17,7 @@
 #include <core/partition-status-syscall.h>
 #include <core/partition.h>
 #include <core/sched.h>
+#include <core/small-partition-stack.h>
 #include <core/syscall.h>
 #include <core/thread.h>
 #include <core/time.h>
@@ -354,7 +355,7 @@ pok_ret_t pok_space_switch(uint8_t old, uint8_t next) {
 
 uint32_t pok_thread_stack_addr(uint8_t id, uint32_t local) {
   return pok_partitions[id].base_addr + pok_partitions[id].size -
-         (local - 1) * POK_USER_STACK_SIZE;
+         (local - 1) * pok_small_partition_stack_size(&pok_partitions[id]);
 }
 
 uint8_t multiprocessing_system;

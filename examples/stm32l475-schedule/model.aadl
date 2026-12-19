@@ -42,7 +42,7 @@ subcomponents
     entry_point : thread payload;
 properties
     POK::Needed_Memory_Size => 32768 Byte;
-    POK::Additional_Features => (console, libc_stdio, libc_stdlib, timer, shutdown);
+    POK::Additional_Features => (console, libc_stdio, libc_stdlib, timer, shutdown, arinc653_partition);
     Source_Text => ("main.c");
 end application.a;
 

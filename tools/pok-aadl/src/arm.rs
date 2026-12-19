@@ -158,6 +158,7 @@ pub(super) fn generate(root: &InstanceNode, parts: &[&InstanceNode], out: &Path)
                 "libc_stdio" | "libc_stdlib" => "libc",
                 "timer" => "timer",
                 "arinc653_time" => "arinc653_time",
+                "arinc653_partition" => "arinc653_partition",
                 "shutdown" => "shutdown",
                 _ => panic!("unsupported STM32 feature: {value}"),
             };

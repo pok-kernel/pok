@@ -48,7 +48,12 @@ int main(void) {
   if (initialized != 23 || zeroed != 42)
     return 1;
 #ifdef POK_NEEDS_ARINC653_PARTITION
-  if (!apex_first_partition_status(10000000)) {
+#ifdef POK_AADL_SCHEDULE_TEST
+  const SYSTEM_TIME_TYPE duration = 12000000;
+#else
+  const SYSTEM_TIME_TYPE duration = 10000000;
+#endif
+  if (!apex_first_partition_status(duration)) {
     printf("Unexpected APEX partition status\n");
     return 1;
   }

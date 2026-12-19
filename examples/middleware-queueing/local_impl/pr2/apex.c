@@ -59,6 +59,9 @@ static void receive(void) {
                   payload[1] == 43 && payload[2] == 44,
               "second framed receive preserves FIFO and length");
   check_status(0, 0);
+  RECEIVE_QUEUING_MESSAGE(id, 1000000, payload, &length, &rc);
+  smoke_check(rc == TIMED_OUT, "empty framed destination timed out");
+  check_status(0, 0);
   printf("[local] APEX queue status, waiter and FIFO verified\n");
   pok_shutdown();
 }

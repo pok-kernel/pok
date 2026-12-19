@@ -443,7 +443,7 @@ jobs:
           path: /github/home/.ccache
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
-      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross -Dprep_warm_recovery=true -Dprep_apex_time=true
+      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross -Dprep_warm_recovery=true -Dprep_apex_time=true -Dprep_apex_partition=true
       - run: meson compile -C build-ppc
       - run: build-aux/test-ppc-prep build-ppc
       - name: Verify APEX timing on PowerPC PReP
@@ -451,6 +451,11 @@ jobs:
           build-aux/test-ppc-prep build-ppc arinc653_time '[apex-time] APEX periodic and aperiodic waits checked'
           grep -F '[apex-time] ' build-ppc/arinc653_time.log |
             diff -u testsuite/unitary_tests/arinc653_time/expected.txt -
+      - name: Verify APEX partition mode on PowerPC PReP
+        run: |
+          build-aux/test-ppc-prep build-ppc arinc653_partition '[apex-mode] APEX partition mode transitions checked'
+          grep -F '[apex-mode] ' build-ppc/arinc653_partition.log |
+            diff -u testsuite/unitary_tests/arinc653_partition/expected.txt -
       - name: Verify APEX warm restart on PowerPC PReP
         run: |
           build-aux/test-ppc-prep build-ppc arinc653_errors '[hm] application error attributed to receiver'

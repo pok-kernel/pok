@@ -1,3 +1,4 @@
 I received a signal 0 times
 I received a signal 1 times
 I received a signal 2 times
+I received a signal on both APEX waiters

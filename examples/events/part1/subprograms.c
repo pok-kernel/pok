@@ -8,6 +8,7 @@
 #include <arinc653/event.h>
 #include <assert.h>
 #include <core/shutdown.h>
+#include <core/thread.h>
 #include <core/time.h>
 
 char *pok_arinc653_events_names[POK_CONFIG_ARINC653_NB_EVENTS] = {"input"};
@@ -53,6 +54,7 @@ void pok_testevents__spg_receive_event(void) {
   }
   if (ntimes == 3) {
     extern volatile bool_t apex_wait_armed;
+    extern volatile bool_t apex_second_done;
     RETURN_CODE_TYPE rc;
     pok_time_t before, after;
     assert(pok_time_get(&before) == POK_ERRNO_OK);
@@ -61,6 +63,9 @@ void pok_testevents__spg_receive_event(void) {
     assert(rc == NO_ERROR && !apex_wait_armed);
     assert(pok_time_get(&after) == POK_ERRNO_OK);
     assert(after - before >= 1000000 && after - before < 4000000000ULL);
+    while (!apex_second_done)
+      pok_thread_sleep(1000);
+    printf("I received a signal on both APEX waiters\n");
     pok_shutdown();
   }
 #endif

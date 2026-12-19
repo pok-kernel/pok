@@ -4,3 +4,4 @@ P1T2: pok_sem_wait, ret=0
 P1T1: pok_sem_signal, ret=0
 P1T1: I will signal semaphores
 P1T2: pok_sem_wait, ret=0
+P1T2: APEX semaphore waiter woke before timeout

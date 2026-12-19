@@ -408,8 +408,6 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
 pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
                              const pok_lockobj_lockattr_t *attr) {
 
-  (void)attr; /* unused at this time */
-
   if (obj->initialized == FALSE) {
     return POK_ERRNO_LOCKOBJ_NOTREADY;
   }
@@ -443,6 +441,9 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
       // resources if it has not yet reached the maximum value.
       if (obj->current_value < obj->max_value) {
         obj->current_value++;
+      } else if (attr && attr->operation == LOCKOBJ_OPERATION_SEM_SIGNAL) {
+        SPIN_UNLOCK(obj->spin);
+        return POK_ERRNO_READY;
       }
     } else {
       // Otherwise the lock object is limited to one resource. We do not use
@@ -531,6 +532,11 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
   case LOCKOBJ_OPERATION_LOCK:
     ret = pok_lockobj_lock(&pok_partitions_lockobjs[id], attr);
     return ret;
+
+  case LOCKOBJ_OPERATION_SEM_SIGNAL:
+    if (attr->obj_kind != POK_LOCKOBJ_KIND_SEMAPHORE)
+      return POK_ERRNO_EINVAL;
+    return pok_lockobj_unlock(&pok_partitions_lockobjs[id], attr);
 
   case LOCKOBJ_OPERATION_UNLOCK: {
     ret = pok_lockobj_unlock(&pok_partitions_lockobjs[id], attr);

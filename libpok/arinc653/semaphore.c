@@ -149,10 +149,12 @@ void SIGNAL_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID,
   }
 
   core_ret =
-      pok_sem_signal(pok_arinc653_semaphores_layers[SEMAPHORE_ID].core_id);
+      pok_sem_signal_apex(pok_arinc653_semaphores_layers[SEMAPHORE_ID].core_id);
 
   if (core_ret == POK_ERRNO_OK) {
     *RETURN_CODE = NO_ERROR;
+  } else if (core_ret == POK_ERRNO_READY) {
+    *RETURN_CODE = NO_ACTION;
   } else {
     *RETURN_CODE = INVALID_PARAM;
   }

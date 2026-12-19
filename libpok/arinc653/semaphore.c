@@ -117,7 +117,7 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
   if (TIME_OUT == -1)
     pok_timeout = 0;
   else
-    pok_timeout = (uint64_t)TIME_OUT / 1000;
+    pok_timeout = ((uint64_t)TIME_OUT + 999) / 1000;
 
   core_ret = pok_sem_wait(pok_arinc653_semaphores_layers[SEMAPHORE_ID].core_id,
                           pok_timeout);

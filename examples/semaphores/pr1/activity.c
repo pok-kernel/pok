@@ -16,6 +16,8 @@
 #include <arinc653/semaphore.h>
 #include <core/shutdown.h>
 
+static volatile bool_t native_phase_done;
+
 char *pok_arinc653_semaphores_names[POK_CONFIG_ARINC653_NB_SEMAPHORES] = {
     "semaphore"};
 #endif
@@ -32,6 +34,10 @@ void *pinger_job() {
   while (1) {
     printf("P1T1: I will signal semaphores\n");
     ret = pok_sem_signal(sid);
+#ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
+    if (native_phase_done)
+      pok_thread_stop_self();
+#endif
     printf("P1T1: pok_sem_signal, ret=%d\n", ret);
 #ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
     /* Keep both signals in the first slot. */
@@ -64,6 +70,16 @@ void *pinger_job2() {
     ret = pok_sem_wait(sid, 0);
     printf("P1T2: pok_sem_wait, ret=%d\n", ret);
 #ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
+    /* The native phase ends at the second token delivery. */
+    native_phase_done = TRUE;
+    WAIT_SEMAPHORE(0, 1, &rc);
+    if (rc != NO_ERROR) {
+      printf("P1T2: APEX semaphore token expected\n");
+      pok_shutdown();
+    }
+    WAIT_SEMAPHORE(0, 1, &rc);
+    if (rc != TIMED_OUT)
+      printf("P1T2: APEX semaphore timeout expected\n");
     pok_shutdown();
 #endif
     pok_thread_sleep(2000000);

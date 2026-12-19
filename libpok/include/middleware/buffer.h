@@ -61,6 +61,9 @@ pok_ret_t pok_buffer_receive_apex(pok_buffer_id_t id, uint64_t timeout,
 pok_ret_t pok_buffer_send(const pok_buffer_id_t id, const void *data,
                           const pok_port_size_t len, const uint64_t timeout);
 
+pok_ret_t pok_buffer_send_apex(pok_buffer_id_t id, const void *data,
+                               pok_port_size_t len, uint64_t timeout);
+
 pok_ret_t pok_port_buffer_status(const pok_buffer_id_t id,
                                  const pok_buffer_status_t *status);
 

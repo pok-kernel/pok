@@ -21,7 +21,7 @@ partitions:
       events: 1
       scheduler: fifo
       threads:
-          count: 3
+          count: 5
           features: [sleep]
       size: 120kB
       objects: ["main.o"]

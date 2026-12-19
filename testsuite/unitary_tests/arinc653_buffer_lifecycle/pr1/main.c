@@ -21,7 +21,7 @@
 
 char *pok_buffers_names[] = {"test"};
 static BUFFER_ID_TYPE buffer;
-static PROCESS_ID_TYPE peer;
+static PROCESS_ID_TYPE peer, send_stop_peer, send_suspend_peer;
 static volatile bool_t waiting, ran;
 
 static void check(bool_t valid, const char *why) {
@@ -41,6 +41,89 @@ static void waiter(void) {
         "buffer waiter did not get expected value");
   ran = TRUE;
   STOP_SELF();
+}
+
+static void sender(void) {
+  RETURN_CODE_TYPE rc;
+  uint32_t value = 99;
+  waiting = TRUE;
+  SEND_BUFFER(buffer, (MESSAGE_ADDR_TYPE)&value, sizeof(value), 100000000, &rc);
+  check(rc == NO_ERROR, "blocked sender did not complete successfully");
+  ran = TRUE;
+  STOP_SELF();
+}
+
+static void check_sender_stop(void) {
+  PROCESS_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  PROCESS_ID_TYPE sender = send_stop_peer;
+  waiting = FALSE;
+  ran = FALSE;
+  for (uint32_t value = 1; value <= 2; value++) {
+    SEND_BUFFER(buffer, (MESSAGE_ADDR_TYPE)&value, sizeof(value), 0, &rc);
+    check(rc == NO_ERROR, "prefill buffer");
+  }
+  uint32_t extra = 3;
+  SEND_BUFFER(buffer, (MESSAGE_ADDR_TYPE)&extra, sizeof(extra), 0, &rc);
+  check(rc == NOT_AVAILABLE, "buffer is not full before starting sender");
+  START(sender, &rc);
+  check(rc == NO_ERROR, "start sender");
+  check(pok_thread_sleep(1000) == POK_ERRNO_OK, "allow sender to block");
+  GET_PROCESS_STATUS(sender, &status, &rc);
+  check(rc == NO_ERROR && waiting && !ran && status.PROCESS_STATE == WAITING,
+        "peer has not blocked on the full buffer");
+  STOP(sender, &rc);
+  check(rc == NO_ERROR, "STOP rejected a blocked APEX buffer sender");
+  uint32_t value = 0;
+  MESSAGE_SIZE_TYPE length = 0;
+  RECEIVE_BUFFER(buffer, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  check(rc == NO_ERROR && length == sizeof(value) && value == 1 && !ran,
+        "freeing one buffer slot reordered data or dispatched the sender");
+  GET_PROCESS_STATUS(sender, &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == DORMANT,
+        "stopped sender did not remain dormant");
+  RECEIVE_BUFFER(buffer, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  check(rc == NO_ERROR && length == sizeof(value) && value == 2,
+        "second buffered value changed");
+  RECEIVE_BUFFER(buffer, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  check(rc == NOT_AVAILABLE && !ran, "stopped sender enqueued a message");
+}
+
+static void check_sender_suspend(void) {
+  PROCESS_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  PROCESS_ID_TYPE sender = send_suspend_peer;
+  waiting = FALSE;
+  ran = FALSE;
+  for (uint32_t value = 1; value <= 2; value++) {
+    SEND_BUFFER(buffer, (MESSAGE_ADDR_TYPE)&value, sizeof(value), 0, &rc);
+    check(rc == NO_ERROR, "prefill buffer");
+  }
+  uint32_t extra = 3;
+  SEND_BUFFER(buffer, (MESSAGE_ADDR_TYPE)&extra, sizeof(extra), 0, &rc);
+  check(rc == NOT_AVAILABLE, "buffer is not full before starting sender");
+  START(sender, &rc);
+  check(rc == NO_ERROR, "start sender");
+  check(pok_thread_sleep(1000) == POK_ERRNO_OK, "allow sender to block");
+  GET_PROCESS_STATUS(sender, &status, &rc);
+  check(rc == NO_ERROR && waiting && !ran && status.PROCESS_STATE == WAITING,
+        "peer has not blocked on the full buffer");
+  SUSPEND(sender, &rc);
+  check(rc == NO_ERROR, "SUSPEND rejected a blocked APEX buffer sender");
+  uint32_t value = 0;
+  MESSAGE_SIZE_TYPE length = 0;
+  RECEIVE_BUFFER(buffer, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  check(rc == NO_ERROR && length == sizeof(value) && value == 1 && !ran,
+        "freeing one buffer slot reordered data or dispatched the sender");
+  RESUME(sender, &rc);
+  check(rc == NO_ERROR, "resume suspended sender");
+  check(pok_thread_sleep(10000) == POK_ERRNO_OK, "allow resumed sender to run");
+  check(ran, "resumed sender did not enqueue");
+  RECEIVE_BUFFER(buffer, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  check(rc == NO_ERROR && length == sizeof(value) && value == 2,
+        "second buffered value changed");
+  RECEIVE_BUFFER(buffer, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  check(rc == NO_ERROR && value == 99, "resumed sender value missing");
 }
 
 static void controller(void) {
@@ -63,7 +146,9 @@ static void controller(void) {
   check(rc == NO_ERROR && !ran && length == sizeof(value) && value == 42,
         "stopped peer consumed the pending buffer message");
 
-  printf("[apex-process] Buffer receiver lifecycle verified\n");
+  check_sender_stop();
+  check_sender_suspend();
+  printf("[apex-process] Buffer sender and receiver lifecycle verified\n");
   pok_shutdown();
 }
 
@@ -89,6 +174,13 @@ int main(void) {
   check(rc == NO_ERROR, "create receiver");
   START(peer, &rc);
   check(rc == NO_ERROR, "start receiver");
+  process.ENTRY_POINT = sender;
+  process.NAME[0] = 's';
+  CREATE_PROCESS(&process, &send_stop_peer, &rc);
+  check(rc == NO_ERROR, "create STOP sender");
+  process.NAME[0] = 'r';
+  CREATE_PROCESS(&process, &send_suspend_peer, &rc);
+  check(rc == NO_ERROR, "create SUSPEND sender");
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;
 }

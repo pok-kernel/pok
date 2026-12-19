@@ -196,6 +196,7 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].partition = partition_id;
   pok_sched_unlock_thread(id);
   pok_threads[id].wakeup_time = 0;
+  pok_threads[id].timer_sleep = FALSE;
   pok_threads[id].sp = pok_space_context_create(
       partition_id, (uint32_t)attr->entry, pok_threads[id].processor_affinity,
       stack_vaddr, 0xdead, 0xbeaf);
@@ -236,16 +237,20 @@ void pok_thread_start(void (*entry)(), unsigned int id) {
 pok_ret_t pok_thread_sleep(uint32_t us) {
   uint64_t mytime;
   mytime = ((uint64_t)us) * 1000 + POK_GETTICK();
+  POK_CURRENT_THREAD.timer_sleep = TRUE;
   pok_sched_lock_current_thread_timed(mytime);
   pok_sched_thread(TRUE);
+  POK_CURRENT_THREAD.timer_sleep = FALSE;
   return POK_ERRNO_OK;
 }
 #endif
 
 #ifdef POK_NEEDS_THREAD_SLEEP_UNTIL
 pok_ret_t pok_thread_sleep_until(uint32_t us) {
+  POK_CURRENT_THREAD.timer_sleep = TRUE;
   pok_sched_lock_current_thread_timed(((uint64_t)us) * 1000);
   pok_sched_thread(TRUE);
+  POK_CURRENT_THREAD.timer_sleep = FALSE;
   return POK_ERRNO_OK;
 }
 #endif
@@ -300,6 +305,7 @@ pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us) {
 #endif
 
   pok_threads[id].priority = pok_threads[id].base_priority;
+  pok_threads[id].timer_sleep = FALSE;
   // reset stack
   pok_context_reset(POK_USER_STACK_SIZE, pok_threads[id].init_stack_addr);
   if ((long long)pok_threads[id].period == INFINITE_TIME_VALUE) {
@@ -392,8 +398,13 @@ pok_ret_t pok_thread_suspend_apex(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
   if (thread->period != 0 && thread->period != INFINITE_TIME_VALUE)
     return POK_ERRNO_MODE;
-  if (thread->state == POK_STATE_SUSPENDED)
+  if (thread->state == POK_STATE_SUSPENDED ||
+      thread->state == POK_STATE_SUSPENDED_SLEEP)
     return POK_ERRNO_READY;
+  if (thread->state == POK_STATE_WAITING && thread->timer_sleep) {
+    thread->state = POK_STATE_SUSPENDED_SLEEP;
+    return POK_ERRNO_OK;
+  }
   if (thread->state != POK_STATE_RUNNABLE)
     return POK_ERRNO_MODE;
 
@@ -407,12 +418,18 @@ pok_ret_t pok_thread_resume_apex(uint32_t id) {
     return POK_ERRNO_PARAM;
   if (pok_threads[id].state == POK_STATE_RUNNABLE)
     return POK_ERRNO_READY;
+  if (pok_threads[id].state == POK_STATE_SUSPENDED_SLEEP) {
+    if (pok_threads[id].wakeup_time <= POK_GETTICK())
+      return pok_thread_resume(id);
+    pok_threads[id].state = POK_STATE_WAITING;
+    return POK_ERRNO_OK;
+  }
   if (pok_threads[id].state != POK_STATE_SUSPENDED)
     return POK_ERRNO_MODE;
   return pok_thread_resume(id);
 }
 
-pok_ret_t pok_thread_stop_apex_ready(uint32_t id) {
+pok_ret_t pok_thread_stop_apex(uint32_t id) {
   if (id < POK_CURRENT_PARTITION.thread_index_low ||
       id >= POK_CURRENT_PARTITION.thread_index_high ||
       id == POK_CURRENT_PARTITION.thread_main ||
@@ -420,12 +437,16 @@ pok_ret_t pok_thread_stop_apex_ready(uint32_t id) {
     return POK_ERRNO_PARAM;
   if (pok_threads[id].state == POK_STATE_STOPPED)
     return POK_ERRNO_READY;
-  if (pok_threads[id].state != POK_STATE_RUNNABLE)
+  if (pok_threads[id].state != POK_STATE_RUNNABLE &&
+      !((pok_threads[id].state == POK_STATE_WAITING ||
+         pok_threads[id].state == POK_STATE_SUSPENDED_SLEEP) &&
+        pok_threads[id].timer_sleep))
     return POK_ERRNO_MODE;
 #ifdef POK_NEEDS_LOCKOBJECTS
   if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
     return POK_ERRNO_MODE;
 #endif
+  pok_threads[id].timer_sleep = FALSE;
   if (id == POK_SCHED_CURRENT_THREAD)
     pok_sched_stop_self();
   else

@@ -59,6 +59,7 @@ typedef struct {
   pok_state_t state;
   uint64_t end_time;
   uint64_t wakeup_time;
+  bool_t timer_sleep;
   void *entry;
   uint8_t partition;
   uint32_t sp;
@@ -103,7 +104,7 @@ pok_ret_t pok_thread_resume(const uint32_t id);
 pok_ret_t pok_thread_suspend_target(const uint32_t id);
 pok_ret_t pok_thread_suspend_apex(uint32_t id);
 pok_ret_t pok_thread_resume_apex(uint32_t id);
-pok_ret_t pok_thread_stop_apex_ready(uint32_t id);
+pok_ret_t pok_thread_stop_apex(uint32_t id);
 pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
                                       const pok_thread_attr_t *attr,
                                       const uint8_t partition_id);

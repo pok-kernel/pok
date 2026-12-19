@@ -200,7 +200,7 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
     return pok_partition_restart_thread(args->arg1);
   case POK_SYSCALL_THREAD_STOP:
     if (args->arg2 != 0)
-      return pok_thread_stop_apex_ready(args->arg1);
+      return pok_thread_stop_apex(args->arg1);
     return pok_partition_stop_thread(args->arg1);
 
   /**

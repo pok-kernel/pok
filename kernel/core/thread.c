@@ -412,6 +412,27 @@ pok_ret_t pok_thread_resume_apex(uint32_t id) {
   return pok_thread_resume(id);
 }
 
+pok_ret_t pok_thread_stop_apex_ready(uint32_t id) {
+  if (id < POK_CURRENT_PARTITION.thread_index_low ||
+      id >= POK_CURRENT_PARTITION.thread_index_high ||
+      id == POK_CURRENT_PARTITION.thread_main ||
+      id == POK_CURRENT_PARTITION.thread_error)
+    return POK_ERRNO_PARAM;
+  if (pok_threads[id].state == POK_STATE_STOPPED)
+    return POK_ERRNO_READY;
+  if (pok_threads[id].state != POK_STATE_RUNNABLE)
+    return POK_ERRNO_MODE;
+#ifdef POK_NEEDS_LOCKOBJECTS
+  if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
+    return POK_ERRNO_MODE;
+#endif
+  if (id == POK_SCHED_CURRENT_THREAD)
+    pok_sched_stop_self();
+  else
+    pok_sched_stop_thread(id);
+  return POK_ERRNO_OK;
+}
+
 pok_ret_t pok_thread_suspend_target(const uint32_t id) {
   if (POK_CURRENT_PARTITION.thread_index_low > id ||
       POK_CURRENT_PARTITION.thread_index_high < id ||

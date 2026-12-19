@@ -216,8 +216,13 @@ void START(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
 }
 
 void STOP(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
-  uint32_t core_process_id = pok_arinc653_processes[process_id];
-  *return_code = process_result(pok_thread_stop(core_process_id));
+  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
+    *return_code = INVALID_PARAM;
+    return;
+  }
+  pok_ret_t result = pok_syscall2(POK_SYSCALL_THREAD_STOP,
+                                  pok_arinc653_processes[process_id], 1);
+  *return_code = result == POK_ERRNO_READY ? NO_ACTION : process_result(result);
 }
 
 void DELAYED_START(PROCESS_ID_TYPE process_id, SYSTEM_TIME_TYPE delay_time,

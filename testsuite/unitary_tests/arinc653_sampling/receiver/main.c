@@ -18,6 +18,16 @@
 #include <core/thread.h>
 #include <libc/stdio.h>
 
+static void finish(void) {
+#ifdef __sparc__
+  /* The LEON3 runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static SAMPLING_PORT_ID_TYPE id;
 
 static void exchange(void) {
@@ -26,7 +36,7 @@ static void exchange(void) {
   WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
   if (rc != INVALID_MODE) {
     printf("Unexpected return code writing a destination port: %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   for (;;) {
     MESSAGE_SIZE_TYPE length = 0;
@@ -40,10 +50,10 @@ static void exchange(void) {
           status.LAST_MSG_VALIDITY != VALID ||
           status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 4) {
         printf("Unexpected status for a fresh destination port\n");
-        pok_shutdown();
+        finish();
       }
       printf("Sampling payload received!\n");
-      pok_shutdown();
+      finish();
     }
   }
 }
@@ -56,23 +66,23 @@ int main(void) {
   CREATE_SAMPLING_PORT(name, 4, DESTINATION, 1000000000, &id, &rc);
   if (rc != NO_ERROR) {
     printf("Port creation failed: %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   SAMPLING_PORT_ID_TYPE lookup = -1;
   SAMPLING_PORT_NAME_TYPE peer_name = "dataout";
   GET_SAMPLING_PORT_ID(peer_name, &lookup, &rc);
   if (rc != INVALID_CONFIG || lookup != -1) {
     printf("Sampling lookup did not reject a peer name\n");
-    pok_shutdown();
+    finish();
   }
   GET_SAMPLING_PORT_ID(name, &lookup, &rc);
   if (rc != NO_ERROR || lookup != id) {
     printf("Local sampling lookup failed\n");
-    pok_shutdown();
+    finish();
   }
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
     printf("Thread creation failed\n");
-    pok_shutdown();
+    finish();
   }
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;

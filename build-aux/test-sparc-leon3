@@ -19,6 +19,9 @@ elif [[ $scenario == arinc653_partition ]]; then
 elif [[ $scenario == arinc653_process ]]; then
   diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_process/expected.txt" \
     <(grep '^\[apex-process\] ' "$build/$scenario.log")
+elif [[ $scenario == arinc653_sampling ]]; then
+  grep -Fxq 'Sampling payload received!' "$build/$scenario.log"
+  ! grep -Eq '^Unexpected|^write |^Port creation failed|^Sampling lookup did not|^Local sampling lookup failed|^Thread creation failed' "$build/$scenario.log"
 else
   grep -Fxq 'Hello, World!' "$build/$scenario.log"
 fi

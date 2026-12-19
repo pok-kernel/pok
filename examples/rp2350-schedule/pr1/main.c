@@ -12,6 +12,7 @@
  *                                      Copyright (c) 2026 POK team
  */
 
+#include "../../apex-partition-check.h"
 #include <core/time.h>
 #include <libc/stdio.h>
 
@@ -23,6 +24,10 @@ int main(void) {
     if (pok_time_gettick(&now) != POK_ERRNO_OK)
       return 1;
   } while (now < 21000000);
+  if (!apex_first_partition_status(10000000)) {
+    printf("Unexpected APEX partition status\n");
+    return 1;
+  }
   printf("[rp2350] A resumed\n");
   for (;;)
     asm volatile("nop");

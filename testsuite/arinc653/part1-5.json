@@ -10,6 +10,16 @@
     "pico2-hazard3"
   ],
   "fixtures": {
+    "arinc653_process": {
+      "interface": "apex",
+      "expected": "testsuite/unitary_tests/arinc653_process/expected.txt",
+      "checks": "Process creation, lookup, attributes, initial DORMANT state, START and executing self-ID/status."
+    },
+    "standalone_events": {
+      "interface": "apex",
+      "expected": "examples/events/expected.txt",
+      "checks": "APEX timeout, latch and reset, plus unchanged native pulse delivery."
+    },
     "arinc653_time": {
       "interface": "apex",
       "expected": "testsuite/unitary_tests/arinc653_time/expected.txt",
@@ -69,15 +79,21 @@
     },
     "GET_PROCESS_ID": {
       "section": "3.3.2.1",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "arinc653_process",
+      "notes": "Valid name resolves to the APEX ID."
     },
     "GET_PROCESS_STATUS": {
       "section": "3.3.2.2",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "arinc653_process",
+      "notes": "Checks attributes, DORMANT before START, and RUNNING from the executing process."
     },
     "CREATE_PROCESS": {
       "section": "3.3.2.3",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "arinc653_process",
+      "notes": "Creates a SOFT process and checks its initial status."
     },
     "SET_PRIORITY": {
       "section": "3.3.2.4",
@@ -105,7 +121,9 @@
     },
     "START": {
       "section": "3.3.2.10",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "arinc653_process",
+      "notes": "Starts the created process, which executes in NORMAL mode."
     },
     "DELAYED_START": {
       "section": "3.3.2.11",
@@ -121,7 +139,9 @@
     },
     "GET_MY_ID": {
       "section": "3.3.2.14",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "arinc653_process",
+      "notes": "The executing process returns its APEX ID, distinct from its native thread ID."
     },
     "INITIALIZE_PROCESS_CORE_AFFINITY": {
       "section": "3.3.2.15",
@@ -316,27 +336,37 @@
     },
     "CREATE_EVENT": {
       "section": "3.7.2.4.1",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "standalone_events",
+      "notes": "Creates the configured APEX event during initialization."
     },
     "SET_EVENT": {
       "section": "3.7.2.4.2",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "standalone_events",
+      "notes": "Setting before any wait latches the event."
     },
     "RESET_EVENT": {
       "section": "3.7.2.4.3",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "standalone_events",
+      "notes": "Clears the latch; a subsequent poll is unavailable."
     },
     "WAIT_EVENT": {
       "section": "3.7.2.4.4",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "standalone_events",
+      "notes": "Checks finite timeout, nonblocking wait, and repeated waits while set."
     },
     "GET_EVENT_ID": {
       "section": "3.7.2.4.5",
-      "default": "unverified"
+      "default": "unverified",
+      "apex": "standalone_events",
+      "notes": "Checks exact-name lookup and rejects a prefix."
     },
     "GET_EVENT_STATUS": {
       "section": "3.7.2.4.6",
-      "default": "unverified"
+      "default": "stub"
     },
     "CREATE_MUTEX": {
       "section": "3.7.2.5.1",

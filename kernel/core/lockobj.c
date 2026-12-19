@@ -386,9 +386,13 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
     pok_lockobj_enqueue(&obj->fifo, POK_SCHED_CURRENT_THREAD,
                         obj->queueing_policy);
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
-    if (attr && attr->operation == LOCKOBJ_OPERATION_SEM_WAIT_APEX &&
-        deadline == 0)
+    const bool_t apex_wait =
+        attr && attr->operation == LOCKOBJ_OPERATION_SEM_WAIT_APEX;
+    if (apex_wait) {
       POK_CURRENT_THREAD.apex_sem_wait = obj;
+      POK_CURRENT_THREAD.apex_sem_deadline = deadline;
+      POK_CURRENT_THREAD.apex_sem_granted = FALSE;
+    }
 #endif
     if (deadline > 0)
       pok_sched_lock_current_thread_timed(deadline);
@@ -399,6 +403,18 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
     pok_sched_thread(TRUE);
     SPIN_LOCK(obj->spin);
 
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+    if (apex_wait) {
+      if (POK_CURRENT_THREAD.apex_sem_wait == obj)
+        pok_lockobj_remove_thread(&obj->fifo, POK_SCHED_CURRENT_THREAD);
+      const bool_t granted = POK_CURRENT_THREAD.apex_sem_granted;
+      POK_CURRENT_THREAD.apex_sem_wait = NULL;
+      POK_CURRENT_THREAD.apex_sem_deadline = 0;
+      POK_CURRENT_THREAD.apex_sem_granted = FALSE;
+      SPIN_UNLOCK(obj->spin);
+      return granted ? POK_ERRNO_OK : POK_ERRNO_TIMEOUT;
+    }
+#endif
     if ((deadline != 0) && (POK_GETTICK() >= deadline)) {
       pok_lockobj_remove_thread(&obj->fifo, POK_SCHED_CURRENT_THREAD);
       SPIN_UNLOCK(obj->spin);
@@ -466,6 +482,21 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
     // End of scenario 1
   }
 
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  /* A suspended waiter can expire without returning to its wait syscall. */
+  while (!pok_lockobj_fifo_is_empty(&obj->fifo)) {
+    pok_thread_t *waiter = &pok_threads[pok_lockobj_get_head(&obj->fifo)];
+    if (waiter->apex_sem_wait != obj || !waiter->apex_sem_deadline ||
+        waiter->apex_sem_deadline > POK_GETTICK())
+      break;
+
+    pok_lockobj_dequeue(&obj->fifo);
+    waiter->apex_sem_wait = NULL;
+    if (waiter->state == POK_STATE_SUSPENDED_SEM)
+      waiter->state = POK_STATE_SUSPENDED;
+  }
+#endif
+
   if (pok_lockobj_fifo_is_empty(&obj->fifo)) {
     /*
      * Scenario 2: no resources are available prior to the unlock and
@@ -495,6 +526,7 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
   if (pok_threads[to_unblock].apex_sem_wait == obj) {
     pok_threads[to_unblock].apex_sem_wait = NULL;
+    pok_threads[to_unblock].apex_sem_granted = TRUE;
     if (pok_threads[to_unblock].state == POK_STATE_SUSPENDED_SEM) {
       pok_threads[to_unblock].state = POK_STATE_SUSPENDED;
       SPIN_UNLOCK(obj->spin);
@@ -527,6 +559,8 @@ pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id) {
   const pok_ret_t ret = pok_lockobj_remove_thread(&obj->fifo, id);
   if (ret == POK_ERRNO_OK) {
     thread->apex_sem_wait = NULL;
+    thread->apex_sem_deadline = 0;
+    thread->apex_sem_granted = FALSE;
     pok_sched_stop_thread(id);
   }
   SPIN_UNLOCK(obj->spin);

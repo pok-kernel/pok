@@ -21,7 +21,9 @@
 
 char *pok_arinc653_semaphores_names[] = {"test"};
 static SEMAPHORE_ID_TYPE sem;
-static PROCESS_ID_TYPE peers[3];
+static PROCESS_ID_TYPE peers[4];
+static SYSTEM_TIME_TYPE timeout;
+static RETURN_CODE_TYPE expected_result;
 static volatile bool_t waiting, ran;
 
 static void check(bool_t valid, const char *why) {
@@ -34,15 +36,18 @@ static void check(bool_t valid, const char *why) {
 static void waiter(void) {
   RETURN_CODE_TYPE rc;
   waiting = TRUE;
-  WAIT_SEMAPHORE(sem, INFINITE_TIME_VALUE, &rc);
-  check(rc == NO_ERROR, "waiter did not obtain semaphore");
+  WAIT_SEMAPHORE(sem, timeout, &rc);
+  check(rc == expected_result, "waiter returned wrong result");
   ran = TRUE;
   STOP_SELF();
 }
 
-static void start_waiter(PROCESS_ID_TYPE peer) {
+static void start_waiter(PROCESS_ID_TYPE peer, SYSTEM_TIME_TYPE delay,
+                         RETURN_CODE_TYPE result) {
   PROCESS_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
+  timeout = delay;
+  expected_result = result;
   waiting = FALSE;
   ran = FALSE;
   START(peer, &rc);
@@ -55,7 +60,7 @@ static void start_waiter(PROCESS_ID_TYPE peer) {
 static void controller(void) {
   PROCESS_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
-  start_waiter(peers[0]);
+  start_waiter(peers[0], INFINITE_TIME_VALUE, NO_ERROR);
   SUSPEND(peers[0], &rc);
   check(rc == NO_ERROR, "SUSPEND rejected a semaphore waiter");
   RESUME(peers[0], &rc);
@@ -66,7 +71,7 @@ static void controller(void) {
   SIGNAL_SEMAPHORE(sem, &rc);
   check(rc == NO_ERROR && ran, "resumed waiter did not get the signal");
 
-  start_waiter(peers[1]);
+  start_waiter(peers[1], 100000000, NO_ERROR);
   SUSPEND(peers[1], &rc);
   check(rc == NO_ERROR, "suspend second semaphore waiter");
   SIGNAL_SEMAPHORE(sem, &rc);
@@ -74,10 +79,12 @@ static void controller(void) {
   GET_PROCESS_STATUS(peers[1], &status, &rc);
   check(rc == NO_ERROR && status.PROCESS_STATE == WAITING,
         "granted waiter did not remain suspended");
+  check(pok_thread_sleep(150000) == POK_ERRNO_OK, "wait past grant deadline");
+  check(!ran, "granted waiter ran without RESUME");
   RESUME(peers[1], &rc);
   check(rc == NO_ERROR && ran, "resumed waiter lost its semaphore grant");
 
-  start_waiter(peers[2]);
+  start_waiter(peers[2], 100000000, NO_ERROR);
   STOP(peers[2], &rc);
   check(rc == NO_ERROR, "STOP rejected a semaphore waiter");
   GET_PROCESS_STATUS(peers[2], &status, &rc);
@@ -87,6 +94,18 @@ static void controller(void) {
   check(rc == NO_ERROR, "signal after stopping waiter");
   WAIT_SEMAPHORE(sem, 0, &rc);
   check(rc == NO_ERROR && !ran, "stopped peer consumed the semaphore");
+
+  start_waiter(peers[3], 100000000, TIMED_OUT);
+  SUSPEND(peers[3], &rc);
+  check(rc == NO_ERROR, "suspend expiring timed waiter");
+  check(pok_thread_sleep(150000) == POK_ERRNO_OK,
+        "wait past semaphore deadline");
+  SIGNAL_SEMAPHORE(sem, &rc);
+  check(rc == NO_ERROR && !ran, "signal after expiry dispatched a waiter");
+  RESUME(peers[3], &rc);
+  check(rc == NO_ERROR && ran, "resumed expired waiter did not return");
+  WAIT_SEMAPHORE(sem, 0, &rc);
+  check(rc == NO_ERROR, "expired waiter consumed a later token");
 
   printf("[apex-process] Semaphore waiter lifecycle verified\n");
   pok_shutdown();
@@ -110,7 +129,7 @@ int main(void) {
       .DEADLINE = SOFT,
       .NAME = "waiter",
   };
-  for (unsigned i = 0; i < 3; ++i) {
+  for (unsigned i = 0; i < 4; ++i) {
     process.NAME[0] = 'a' + i;
     CREATE_PROCESS(&process, &peers[i], &rc);
     check(rc == NO_ERROR, "create waiter");

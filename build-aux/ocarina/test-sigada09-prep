@@ -21,3 +21,4 @@ diff -u "$src/build-aux/ocarina/case-study-sigada09-expected.txt" \
 grep -Fxq '[prep-buffer] finite wait verified' "$out/serial.log"
 grep -Fxq '[prep-buffer] finite send verified' "$out/serial.log"
 grep -Fxq '[prep-process] identity and status verified' "$out/serial.log"
+grep -Fxq '[prep-process] dormant state and delayed-start rejection verified' "$out/serial.log"

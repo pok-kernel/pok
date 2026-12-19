@@ -20,7 +20,27 @@ main=part / 'main.c'
 m=main.read_text()
 n='  tattr.DEADLINE = 10000000ULL;'
 assert m.count(n)==1
-main.write_text(m.replace(n,'  tattr.DEADLINE = SOFT;'))
+m = m.replace(n, '  tattr.DEADLINE = SOFT;')
+start = '  START (arinc_threads[3], &(ret));'
+if m.count(start) != 1:
+    sys.exit("Unexpected generated PReP consumer start")
+main.write_text('#include <libc/stdio.h>\n' + m.replace(start, r"""  PROCESS_STATUS_TYPE initial;
+  if (ret != NO_ERROR) {
+    printf("[prep-process] consumer creation failed\n");
+    for (;;) {}
+  }
+  GET_PROCESS_STATUS(arinc_threads[3], &initial, &ret);
+  if (ret != NO_ERROR || initial.PROCESS_STATE != DORMANT) {
+    printf("[prep-process] consumer was not dormant before START\n");
+    for (;;) {}
+  }
+  DELAYED_START(arinc_threads[3], INFINITE_TIME_VALUE, &ret);
+  if (ret != INVALID_PARAM) {
+    printf("[prep-process] invalid delayed start was not rejected\n");
+    for (;;) {}
+  }
+  printf("[prep-process] dormant state and delayed-start rejection verified\n");
+""" + start))
 p=part / 'activity.c'
 s=p.read_text()
 n='    if (ret == NO_ERROR)\n      sigada09__queued_buffer_consumer_spg (consumed_data_dvalue);'

@@ -27,7 +27,14 @@ static void check(bool_t ok, const char *why) {
   }
 }
 
-static void native_thread(void) { pok_thread_stop_self(); }
+static void native_thread(void) {
+  PROCESS_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  GET_PROCESS_STATUS(worker_id, &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == WAITING,
+        "sleeping APEX process is not WAITING");
+  pok_thread_stop_self();
+}
 
 static void worker(void) {
   RETURN_CODE_TYPE rc;
@@ -38,6 +45,7 @@ static void worker(void) {
   GET_PROCESS_STATUS(id, &status, &rc);
   check(rc == NO_ERROR && status.PROCESS_STATE == RUNNING,
         "executing APEX process is not RUNNING");
+  check(pok_thread_sleep(20000) == POK_ERRNO_OK, "worker sleep");
   printf("[apex-process] Public process identity verified\n");
   pok_shutdown();
 }

@@ -71,6 +71,14 @@ int main(void) {
   RETURN_CODE_TYPE rc;
   CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &id, &rc);
   smoke_check(rc == NO_ERROR, "create framed destination");
+  QUEUING_PORT_ID_TYPE lookup = -1;
+  QUEUING_PORT_NAME_TYPE peer_name = "dataout";
+  GET_QUEUING_PORT_ID(peer_name, &lookup, &rc);
+  smoke_check(rc == INVALID_CONFIG && lookup == -1,
+              "queue lookup is partition-local");
+  GET_QUEUING_PORT_ID(name, &lookup, &rc);
+  smoke_check(rc == NO_ERROR && lookup == id,
+              "lookup local framed destination");
   uint32_t tid;
   pok_thread_attr_t attr = {.priority = 42, .entry = receive};
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,

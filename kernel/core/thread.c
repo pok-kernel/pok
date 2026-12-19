@@ -25,6 +25,7 @@
 #include <assert.h>
 #include <core/debug.h>
 #include <core/error.h>
+#include <core/lockobj.h>
 #include <core/multiprocessing.h>
 #include <core/partition.h>
 #include <core/sched.h>
@@ -197,6 +198,9 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_sched_unlock_thread(id);
   pok_threads[id].wakeup_time = 0;
   pok_threads[id].timer_sleep = FALSE;
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  pok_threads[id].apex_sem_wait = NULL;
+#endif
   pok_threads[id].sp = pok_space_context_create(
       partition_id, (uint32_t)attr->entry, pok_threads[id].processor_affinity,
       stack_vaddr, 0xdead, 0xbeaf);
@@ -398,8 +402,15 @@ pok_ret_t pok_thread_suspend_apex(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
   if (thread->period != 0 && thread->period != INFINITE_TIME_VALUE)
     return POK_ERRNO_MODE;
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  if (thread->state == POK_STATE_LOCK && thread->apex_sem_wait) {
+    thread->state = POK_STATE_SUSPENDED_SEM;
+    return POK_ERRNO_OK;
+  }
+#endif
   if (thread->state == POK_STATE_SUSPENDED ||
-      thread->state == POK_STATE_SUSPENDED_SLEEP)
+      thread->state == POK_STATE_SUSPENDED_SLEEP ||
+      thread->state == POK_STATE_SUSPENDED_SEM)
     return POK_ERRNO_READY;
   if (thread->state == POK_STATE_WAITING && thread->timer_sleep) {
     thread->state = POK_STATE_SUSPENDED_SLEEP;
@@ -418,6 +429,12 @@ pok_ret_t pok_thread_resume_apex(uint32_t id) {
     return POK_ERRNO_PARAM;
   if (pok_threads[id].state == POK_STATE_RUNNABLE)
     return POK_ERRNO_READY;
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  if (pok_threads[id].state == POK_STATE_SUSPENDED_SEM) {
+    pok_threads[id].state = POK_STATE_LOCK;
+    return POK_ERRNO_OK;
+  }
+#endif
   if (pok_threads[id].state == POK_STATE_SUSPENDED_SLEEP) {
     if (pok_threads[id].wakeup_time <= POK_GETTICK())
       return pok_thread_resume(id);
@@ -437,6 +454,15 @@ pok_ret_t pok_thread_stop_apex(uint32_t id) {
     return POK_ERRNO_PARAM;
   if (pok_threads[id].state == POK_STATE_STOPPED)
     return POK_ERRNO_READY;
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  if (pok_threads[id].apex_sem_wait &&
+      (pok_threads[id].state == POK_STATE_LOCK ||
+       pok_threads[id].state == POK_STATE_SUSPENDED_SEM)) {
+    if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
+      return POK_ERRNO_MODE;
+    return pok_lockobj_cancel_apex_sem_wait(id);
+  }
+#endif
   if (pok_threads[id].state != POK_STATE_RUNNABLE &&
       !((pok_threads[id].state == POK_STATE_WAITING ||
          pok_threads[id].state == POK_STATE_SUSPENDED_SLEEP) &&

@@ -385,6 +385,11 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
         attr != NULL && attr->timeout > 0 ? attr->timeout + POK_GETTICK() : 0;
     pok_lockobj_enqueue(&obj->fifo, POK_SCHED_CURRENT_THREAD,
                         obj->queueing_policy);
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+    if (attr && attr->operation == LOCKOBJ_OPERATION_SEM_WAIT_APEX &&
+        deadline == 0)
+      POK_CURRENT_THREAD.apex_sem_wait = obj;
+#endif
     if (deadline > 0)
       pok_sched_lock_current_thread_timed(deadline);
     else
@@ -487,6 +492,16 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
   // does not change.
   uint32_t to_unblock = pok_lockobj_get_head(&obj->fifo);
   pok_lockobj_dequeue(&obj->fifo);
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  if (pok_threads[to_unblock].apex_sem_wait == obj) {
+    pok_threads[to_unblock].apex_sem_wait = NULL;
+    if (pok_threads[to_unblock].state == POK_STATE_SUSPENDED_SEM) {
+      pok_threads[to_unblock].state = POK_STATE_SUSPENDED;
+      SPIN_UNLOCK(obj->spin);
+      return POK_ERRNO_OK;
+    }
+  }
+#endif
   pok_sched_unlock_thread(to_unblock);
 
   // Release the lock object internal lock, reschedule in case the unblocked
@@ -501,6 +516,24 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
 }
 
 #ifdef POK_NEEDS_LOCKOBJECTS
+#if POK_CONFIG_NB_PROCESSORS == 1
+pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id) {
+  pok_thread_t *thread = &pok_threads[id];
+  pok_lockobj_t *obj = thread->apex_sem_wait;
+  if (!obj)
+    return POK_ERRNO_MODE;
+
+  SPIN_LOCK(obj->spin);
+  const pok_ret_t ret = pok_lockobj_remove_thread(&obj->fifo, id);
+  if (ret == POK_ERRNO_OK) {
+    thread->apex_sem_wait = NULL;
+    pok_sched_stop_thread(id);
+  }
+  SPIN_UNLOCK(obj->spin);
+  return ret;
+}
+#endif
+
 pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
                                         const pok_lockobj_lockattr_t *attr) {
   /* First, we check that the locked object belongs to the partition
@@ -524,6 +557,7 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
   }
 
   switch (attr->operation) {
+  case LOCKOBJ_OPERATION_SEM_WAIT_APEX:
   case LOCKOBJ_OPERATION_SEM_TRYWAIT:
     if (attr->obj_kind != POK_LOCKOBJ_KIND_SEMAPHORE)
       return POK_ERRNO_EINVAL;

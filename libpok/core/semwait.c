@@ -40,6 +40,10 @@ pok_ret_t pok_sem_wait(pok_sem_id_t id, uint64_t timeout_us) {
   return sem_wait(id, timeout_us, LOCKOBJ_OPERATION_LOCK);
 }
 
+pok_ret_t pok_sem_wait_apex_infinite(pok_sem_id_t id) {
+  return sem_wait(id, 0, LOCKOBJ_OPERATION_SEM_WAIT_APEX);
+}
+
 pok_ret_t pok_sem_trywait(pok_sem_id_t id) {
   return sem_wait(id, 0, LOCKOBJ_OPERATION_SEM_TRYWAIT);
 }

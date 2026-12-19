@@ -1,6 +1,7 @@
 option('pok_tests', type: 'array', choices: [
     'hello_world_shutdown_qemu', 'sched_fifo', 'events', 'assert', 'limit_threads', 'mutexes',
     'semaphore_sched', 'test_modulo_div_64', 'test_printf', 'arinc653_sampling', 'arinc653_time', 'arinc653_time_rr', 'arinc653_partition', 'arinc653_process', 'arinc653_errors', 'smp_events', 'smp_mutexes', 'smp_semaphore_sched', 'standalone_events', 'standalone_semaphores', 'standalone_mutexes', 'standalone_mutexes_timed', 'mutex_ceiling',
+    'arinc653_resource_lifecycle',
     'local_middleware_blackboard',
     'local_middleware_buffer',
     'local_middleware_queueing',

@@ -582,6 +582,8 @@ local_middleware_tests = {
   'apex_framed_queueing': 'middleware-queueing',
   'apex_framed_queueing_stop': 'middleware-queueing',
   'apex_framed_queueing_suspend': 'middleware-queueing',
+  'apex_framed_queueing_sender_stop': 'middleware-queueing',
+  'apex_framed_queueing_sender_suspend': 'middleware-queueing',
   'local_middleware_queueing_timed': 'middleware-queueing-timed',
   'local_middleware_sampling': 'middleware-sampling',
 }
@@ -644,7 +646,8 @@ foreach scenario : scenarios + example_directories.keys()
     local = example / 'local_impl'
     root = meson.project_source_root()
     framed = scenario.startswith('apex_framed_queueing')
-    framed_lifecycle = framed and scenario != 'apex_framed_queueing'
+    framed_sender = scenario.startswith('apex_framed_queueing_sender_')
+    framed_lifecycle = framed and not framed_sender and scenario != 'apex_framed_queueing'
     local_ipc = local_middleware_key in ['local_middleware_blackboard', 'local_middleware_buffer']
     partitions = []
     foreach name : (local_ipc ? ['pr1'] : ['pr1', 'pr2'])
@@ -658,6 +661,12 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       if framed
         args += ['-DPOK_NEEDS_ARINC653_QUEUEING=1']
+        if framed_sender and name == 'pr1'
+          args += ['-DPOK_NEEDS_ARINC653_PROCESS=1', '-DPOK_FRAMED_SENDER_TEST=1']
+          if scenario.endswith('_suspend')
+            args += ['-DPOK_FRAMED_SENDER_SUSPEND_TEST=1']
+          endif
+        endif
         if framed_lifecycle and name == 'pr2'
           args += ['-DPOK_NEEDS_ARINC653_PROCESS=1', '-DPOK_APEX_FRAMED_QUEUE_TEST=1', '-DPOK_FRAMED_LIFECYCLE_TEST=1']
           args += [scenario.endswith('_stop') ? '-DPOK_FRAMED_STOP_TEST=1' : '-DPOK_FRAMED_SUSPEND_TEST=1']
@@ -699,6 +708,9 @@ foreach scenario : scenarios + example_directories.keys()
       receiver_filter = ['[local] ']
       if framed
         kernel_args += ['-DPOK_APEX_FRAMED_QUEUE_TEST=1']
+        if framed_sender
+          kernel_args += ['-DPOK_NEEDS_THREAD_ID=1', '-DPOK_FRAMED_SENDER_TEST=1']
+        endif
         if framed_lifecycle
           kernel_args += ['-DPOK_NEEDS_THREAD_ID=1']
         endif

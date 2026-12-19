@@ -13,12 +13,57 @@
  */
 
 #include "../../../local-middleware-smoke.h"
+#include <arinc653/process.h>
 #include <arinc653/queueing.h>
 #include <core/partition.h>
 #include <core/thread.h>
 #include <libc/stdio.h>
 
 static QUEUING_PORT_ID_TYPE id;
+
+#ifdef POK_FRAMED_SENDER_TEST
+static PROCESS_ID_TYPE sender_id;
+static volatile bool_t entering_full_wait;
+static void observe(void) {
+  while (!entering_full_wait)
+    pok_thread_sleep(1000);
+  RETURN_CODE_TYPE rc;
+  QUEUING_PORT_STATUS_TYPE status;
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 2 &&
+                  status.WAITING_PROCESSES == 1,
+              "full framed source has sender");
+#ifdef POK_FRAMED_SENDER_SUSPEND_TEST
+  SUSPEND(sender_id, &rc);
+  smoke_check(rc == NO_ERROR, "SUSPEND rejected a blocked framed APEX sender");
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 2 &&
+                  status.WAITING_PROCESSES == 1,
+              "suspended sender stays queued");
+  RESUME(sender_id, &rc);
+  smoke_check(rc == NO_ERROR, "resume framed sender");
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 2 &&
+                  status.WAITING_PROCESSES == 1,
+              "resumed sender still awaits space");
+  STOP(sender_id, &rc);
+  smoke_check(rc == NO_ERROR, "stop resumed sender");
+#else
+  STOP(sender_id, &rc);
+  smoke_check(rc == NO_ERROR, "STOP rejected a blocked framed APEX sender");
+#endif
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 2 &&
+                  status.WAITING_PROCESSES == 0,
+              "STOP removes only the queued sender");
+  PROCESS_STATUS_TYPE process_status;
+  GET_PROCESS_STATUS(sender_id, &process_status, &rc);
+  smoke_check(rc == NO_ERROR && process_status.PROCESS_STATE == DORMANT,
+              "stopped framed sender becomes DORMANT");
+  pok_thread_wait_infinite();
+}
+
+#endif
 
 static void check_count(MESSAGE_RANGE_TYPE count) {
   QUEUING_PORT_STATUS_TYPE status;
@@ -53,6 +98,11 @@ static void send(void) {
   smoke_check(rc == TIMED_OUT, "full framed source timed out");
   check_count(2);
   printf("[local] APEX queue full-send timeout verified\n");
+#ifdef POK_FRAMED_SENDER_TEST
+  entering_full_wait = TRUE;
+  SEND_QUEUING_MESSAGE(id, first, 2, 1000000000, &rc);
+  smoke_check(FALSE, "blocked probe sender returned");
+#endif
   pok_thread_wait_infinite();
 }
 
@@ -61,9 +111,29 @@ int main(void) {
   RETURN_CODE_TYPE rc;
   CREATE_QUEUING_PORT(name, 4, 2, SOURCE, FIFO, &id, &rc);
   smoke_check(rc == NO_ERROR, "create framed source");
+#ifdef POK_FRAMED_SENDER_TEST
+  PROCESS_ATTRIBUTE_TYPE process = {
+      .ENTRY_POINT = send,
+      .BASE_PRIORITY = 42,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .STACK_SIZE = POK_DEFAULT_STACK_SIZE,
+      .DEADLINE = SOFT,
+      .NAME = "sender",
+  };
+  CREATE_PROCESS(&process, &sender_id, &rc);
+  smoke_check(rc == NO_ERROR, "create APEX sender");
+  START(sender_id, &rc);
+  smoke_check(rc == NO_ERROR, "start APEX sender");
+  uint32_t tid;
+  pok_thread_attr_t attr = {.priority = 40, .entry = observe};
+  smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
+              "observer thread");
+#else
   uint32_t tid;
   pok_thread_attr_t attr = {.priority = 42, .entry = send};
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK, "sender thread");
+#endif
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;
 }

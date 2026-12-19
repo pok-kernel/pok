@@ -11,6 +11,8 @@ option('pok_tests', type: 'array', choices: [
     'apex_framed_queueing',
     'apex_framed_queueing_stop',
     'apex_framed_queueing_suspend',
+    'apex_framed_queueing_sender_stop',
+    'apex_framed_queueing_sender_suspend',
     'local_middleware_queueing_timed',
     'local_middleware_sampling',
   ], description: 'x86/QEMU test images to build (all by default)')

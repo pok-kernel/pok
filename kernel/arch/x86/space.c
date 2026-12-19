@@ -72,17 +72,10 @@ uint32_t pok_space_base_vaddr(uint32_t addr) {
  * will execute pok_dispatch_space() with the right informations on the
  * stack to "return" to user mode and start executing the user code.
  */
-uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
-                                  uint8_t processor_affinity,
-                                  uint32_t stack_rel, uint32_t arg1,
-                                  uint32_t arg2) {
-  char *stack_addr;
-  space_context_t *sp;
-
-  stack_addr = pok_bsp_mem_alloc(KERNEL_STACK_SIZE);
-
-  sp = (space_context_t *)(stack_addr + KERNEL_STACK_SIZE - 4 -
-                           sizeof(space_context_t));
+void pok_space_context_init(uint32_t frame, uint8_t partition_id,
+                            uint32_t entry_rel, uint8_t processor_affinity,
+                            uint32_t stack_rel, uint32_t arg1, uint32_t arg2) {
+  space_context_t *sp = (space_context_t *)frame;
 
   memset(sp, 0, sizeof(space_context_t));
 
@@ -98,8 +91,18 @@ uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
   sp->user_pc = entry_rel;
   sp->processor_affinity = (uint32_t)processor_affinity;
   sp->partition_id = partition_id;
+}
 
-  return ((uint32_t)sp);
+uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
+                                  uint8_t processor_affinity,
+                                  uint32_t stack_rel, uint32_t arg1,
+                                  uint32_t arg2) {
+  char *stack_addr = pok_bsp_mem_alloc(KERNEL_STACK_SIZE);
+  const uint32_t frame =
+      (uint32_t)(stack_addr + KERNEL_STACK_SIZE - 4 - sizeof(space_context_t));
+  pok_space_context_init(frame, partition_id, entry_rel, processor_affinity,
+                         stack_rel, arg1, arg2);
+  return frame;
 }
 
 void pok_space_context_restart(uint32_t sp, uint32_t entry,

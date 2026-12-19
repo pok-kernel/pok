@@ -186,6 +186,10 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 
   case POK_SYSCALL_THREAD_DELAYED_START:
     return pok_thread_delayed_start(args->arg1, args->arg2);
+#if defined(__i386__) || defined(__powerpc__)
+  case POK_SYSCALL_APEX_DELAYED_START:
+    return pok_thread_delayed_start_apex(args->arg1, args->arg2);
+#endif
   case POK_SYSCALL_THREAD_SET_PRIORITY:
     return pok_thread_set_priority(args->arg1, args->arg2);
   case POK_SYSCALL_THREAD_RESUME:

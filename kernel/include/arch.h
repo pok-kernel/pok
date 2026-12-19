@@ -74,6 +74,12 @@ uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
                                   uint32_t stack_rel, uint32_t arg1,
                                   uint32_t arg2);
 
+#if defined(__i386__) || defined(__powerpc__)
+void pok_space_context_init(uint32_t frame, uint8_t partition_id,
+                            uint32_t entry_rel, uint8_t processor_affinity,
+                            uint32_t stack_rel, uint32_t arg1, uint32_t arg2);
+#endif
+
 void pok_space_context_restart(uint32_t sp, uint32_t entry,
                                uint32_t user_stack);
 

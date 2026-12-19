@@ -8,6 +8,7 @@
 #include <arinc653/event.h>
 #include <assert.h>
 #include <core/shutdown.h>
+#include <core/time.h>
 
 char *pok_arinc653_events_names[POK_CONFIG_ARINC653_NB_EVENTS] = {"input"};
 #endif
@@ -29,6 +30,16 @@ void pok_testevents__spg_receive_event(void) {
     id = -1;
     GET_EVENT_ID(prefix, &id, &rc);
     assert(rc == INVALID_CONFIG && id == -1);
+    GET_EVENT_ID(name, &id, &rc);
+    assert(rc == NO_ERROR && id == 0);
+    pok_time_t before, after;
+    assert(pok_time_get(&before) == POK_ERRNO_OK);
+    WAIT_EVENT(id, 1000000, &rc);
+    assert(rc == TIMED_OUT);
+    assert(pok_time_get(&after) == POK_ERRNO_OK);
+    assert(after - before >= 1000000 && after - before < 100000000);
+    WAIT_EVENT(id, 0, &rc);
+    assert(rc == NOT_AVAILABLE);
   }
   if (ntimes == 3) {
     pok_shutdown();

@@ -805,7 +805,7 @@ foreach scenario : scenarios + example_directories.keys()
       endif
     endforeach
 
-    if scenario in ['sched_fifo', 'arinc653_time', 'arinc653_time_rr']
+    if scenario in ['sched_fifo', 'arinc653_time', 'arinc653_time_rr', 'standalone_events']
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
     if scenario in ['arinc653_sampling', 'arinc653_errors']

@@ -137,8 +137,21 @@ void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
     return;
   }
 
-  core_ret =
-      pok_event_wait(pok_arinc653_events_layers[EVENT_ID].core_id, TIME_OUT);
+  if (TIME_OUT < INFINITE_TIME_VALUE)
+    return;
+  if (TIME_OUT == 0) {
+    *RETURN_CODE = NOT_AVAILABLE;
+    return;
+  }
+
+  const pok_event_id_t core_id = pok_arinc653_events_layers[EVENT_ID].core_id;
+  const uint64_t timeout_us =
+      TIME_OUT == INFINITE_TIME_VALUE ? 0 : ((uint64_t)TIME_OUT + 999) / 1000;
+  if (pok_event_lock(core_id) != POK_ERRNO_OK)
+    return;
+  core_ret = pok_event_wait(core_id, timeout_us);
+  if (pok_event_unlock(core_id) != POK_ERRNO_OK)
+    return;
 
   switch (core_ret) {
   case POK_ERRNO_OK:

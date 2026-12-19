@@ -1,6 +1,9 @@
 #include "activity.h"
 #include "deployment.h"
 #include <assert.h>
+#ifdef POK_EVENTS_EXAMPLE_SMOKE_TEST
+#include <arinc653/event.h>
+#endif
 #include <core/event.h>
 #include <core/partition.h>
 #include <core/thread.h>
@@ -33,6 +36,13 @@ int main(void) {
   /*  activity.c.*/
   ret = pok_event_create(&(input_id));
   assert(!ret);
+#ifdef POK_EVENTS_EXAMPLE_SMOKE_TEST
+  EVENT_NAME_TYPE name = "input";
+  EVENT_ID_TYPE id;
+  RETURN_CODE_TYPE rc;
+  CREATE_EVENT(name, &id, &rc);
+  assert(rc == NO_ERROR);
+#endif
   ret = pok_thread_attr_init(&(tattr));
   assert(!ret);
   tattr.entry = thr2_job;

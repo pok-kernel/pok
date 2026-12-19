@@ -37,6 +37,10 @@ static void send(void) {
   /* Give the receiver one window to block before producing messages. */
   pok_thread_sleep(40000);
   check_count(0);
+  MESSAGE_SIZE_TYPE length;
+  APEX_BYTE payload[4];
+  RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
+  smoke_check(rc == INVALID_MODE, "source rejects receive");
   SEND_QUEUING_MESSAGE(id, first, 2, 0, &rc);
   smoke_check(rc == NO_ERROR, "first framed send");
   check_count(1);

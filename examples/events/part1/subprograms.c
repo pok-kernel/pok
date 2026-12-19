@@ -40,6 +40,16 @@ void pok_testevents__spg_receive_event(void) {
     assert(after - before >= 1000000 && after - before < 100000000);
     WAIT_EVENT(id, 0, &rc);
     assert(rc == NOT_AVAILABLE);
+    SET_EVENT(id, &rc);
+    assert(rc == NO_ERROR);
+    WAIT_EVENT(id, 0, &rc);
+    assert(rc == NO_ERROR);
+    WAIT_EVENT(id, 0, &rc);
+    assert(rc == NO_ERROR);
+    RESET_EVENT(id, &rc);
+    assert(rc == NO_ERROR);
+    WAIT_EVENT(id, 0, &rc);
+    assert(rc == NOT_AVAILABLE);
   }
   if (ntimes == 3) {
     pok_shutdown();

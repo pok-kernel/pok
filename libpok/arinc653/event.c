@@ -36,6 +36,7 @@ bool_t pok_arinc653_events_initialized = 0;
 typedef struct {
   pok_event_id_t core_id;
   pok_bool_t ready;
+  pok_bool_t up;
 } pok_arinc653_event_layer_t;
 
 extern char *pok_arinc653_events_names[POK_CONFIG_ARINC653_NB_EVENTS];
@@ -80,43 +81,41 @@ void CREATE_EVENT(EVENT_NAME_TYPE EVENT_NAME, EVENT_ID_TYPE *EVENT_ID,
     return;
   }
 
+  pok_arinc653_events_layers[*EVENT_ID].up = FALSE;
   pok_arinc653_events_layers[*EVENT_ID].ready = 1;
   pok_arinc653_events_layers[*EVENT_ID].core_id = core_id;
   *RETURN_CODE = NO_ERROR;
 }
 
-void SET_EVENT(EVENT_ID_TYPE EVENT_ID, RETURN_CODE_TYPE *RETURN_CODE) {
-  pok_ret_t core_ret;
-
-  *RETURN_CODE = INVALID_PARAM;
-
+static void set_event_state(EVENT_ID_TYPE id, pok_bool_t up,
+                            RETURN_CODE_TYPE *rc) {
   CHECK_EVENTS_INIT
+  *rc = INVALID_CONFIG;
+  if (id < 0 || id >= POK_CONFIG_ARINC653_NB_EVENTS)
+    return;
 
-  if (EVENT_ID >= POK_CONFIG_ARINC653_NB_EVENTS) {
-    *RETURN_CODE = INVALID_CONFIG;
+  pok_arinc653_event_layer_t *event = &pok_arinc653_events_layers[id];
+  *rc = NOT_AVAILABLE;
+  if (!event->ready)
     return;
-  }
 
-  if (pok_arinc653_events_layers[EVENT_ID].ready == 0) {
-    *RETURN_CODE = NOT_AVAILABLE;
+  *rc = INVALID_PARAM;
+  if (pok_event_lock(event->core_id) != POK_ERRNO_OK)
     return;
-  }
 
-  core_ret = pok_event_signal(pok_arinc653_events_layers[EVENT_ID].core_id);
-  if (core_ret == POK_ERRNO_OK) {
-    *RETURN_CODE = NO_ERROR;
-    return;
-  } else {
-    *RETURN_CODE = INVALID_PARAM;
-    return;
-  }
+  event->up = up;
+  pok_ret_t result = up ? pok_event_broadcast(event->core_id) : POK_ERRNO_OK;
+  if (pok_event_unlock(event->core_id) == POK_ERRNO_OK &&
+      result == POK_ERRNO_OK)
+    *rc = NO_ERROR;
 }
 
-void RESET_EVENT(EVENT_ID_TYPE EVENT_ID, RETURN_CODE_TYPE *RETURN_CODE) {
-  (void)EVENT_ID;
-  (void)RETURN_CODE;
+void SET_EVENT(EVENT_ID_TYPE id, RETURN_CODE_TYPE *rc) {
+  set_event_state(id, TRUE, rc);
+}
 
-  /* Not yet implemented */
+void RESET_EVENT(EVENT_ID_TYPE id, RETURN_CODE_TYPE *rc) {
+  set_event_state(id, FALSE, rc);
 }
 
 void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
@@ -127,7 +126,7 @@ void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
 
   CHECK_EVENTS_INIT
 
-  if (EVENT_ID >= POK_CONFIG_ARINC653_NB_EVENTS) {
+  if (EVENT_ID < 0 || EVENT_ID >= POK_CONFIG_ARINC653_NB_EVENTS) {
     *RETURN_CODE = INVALID_CONFIG;
     return;
   }
@@ -139,16 +138,18 @@ void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
 
   if (TIME_OUT < INFINITE_TIME_VALUE)
     return;
-  if (TIME_OUT == 0) {
-    *RETURN_CODE = NOT_AVAILABLE;
-    return;
-  }
 
   const pok_event_id_t core_id = pok_arinc653_events_layers[EVENT_ID].core_id;
   const uint64_t timeout_us =
       TIME_OUT == INFINITE_TIME_VALUE ? 0 : ((uint64_t)TIME_OUT + 999) / 1000;
   if (pok_event_lock(core_id) != POK_ERRNO_OK)
     return;
+  if (pok_arinc653_events_layers[EVENT_ID].up || TIME_OUT == 0) {
+    const pok_bool_t up = pok_arinc653_events_layers[EVENT_ID].up;
+    if (pok_event_unlock(core_id) == POK_ERRNO_OK)
+      *RETURN_CODE = up ? NO_ERROR : NOT_AVAILABLE;
+    return;
+  }
   core_ret = pok_event_wait(core_id, timeout_us);
   if (pok_event_unlock(core_id) != POK_ERRNO_OK)
     return;

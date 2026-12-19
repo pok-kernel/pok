@@ -147,6 +147,9 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
                                         const pok_lockobj_lockattr_t *attr);
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id);
+#ifdef POK_ARCH_SPARC
+pok_ret_t pok_lockobj_complete_apex_sem_wait(uint32_t id);
+#endif
 #endif
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1

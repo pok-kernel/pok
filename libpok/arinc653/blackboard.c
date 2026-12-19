@@ -73,8 +73,8 @@ void READ_BLACKBOARD(
   const uint64_t timeout_us = TIME_OUT == INFINITE_TIME_VALUE
                                   ? ~(uint64_t)0
                                   : ((uint64_t)TIME_OUT + 999) / 1000;
-  core_ret =
-      pok_blackboard_read(BLACKBOARD_ID, timeout_us, MESSAGE_ADDR, &length);
+  core_ret = pok_blackboard_read_apex(BLACKBOARD_ID, timeout_us, MESSAGE_ADDR,
+                                      &length);
   *RETURN_CODE = blackboard_result(core_ret);
   if (core_ret == POK_ERRNO_OK)
     *LENGTH = length;

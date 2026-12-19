@@ -19,6 +19,7 @@
 #include <arinc653/arincutils.h>
 #include <arinc653/process.h>
 #include <arinc653/types.h>
+#include <core/syscall.h>
 #include <core/thread.h>
 #include <libc/string.h>
 
@@ -191,53 +192,23 @@ void SUSPEND_SELF(SYSTEM_TIME_TYPE time_out, RETURN_CODE_TYPE *return_code) {
 #endif
 
 void SUSPEND(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
-  pok_thread_attr_t attr;
-  pok_ret_t core_ret;
-
-  uint32_t core_process_id = pok_arinc653_processes[process_id];
-
-  core_ret = pok_thread_status(core_process_id, &attr);
-  if (attr.state == DORMANT) {
-    *return_code = INVALID_MODE;
-    return;
-  }
-  if (attr.period == (uint64_t)INFINITE_TIME_VALUE) {
-    *return_code = INVALID_MODE;
-    return;
-  }
-  if (attr.state == WAITING) {
-    *return_code = NO_ACTION;
-    return;
-  }
-  core_ret = pok_thread_suspend_target(core_process_id);
-  *return_code = process_result(core_ret);
-}
-
-void RESUME(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
-  pok_thread_attr_t attr;
-  pok_ret_t core_ret;
-
-  uint32_t core_process_id = pok_arinc653_processes[process_id];
-
-  core_ret = pok_thread_status(core_process_id, &attr);
-  if (core_ret != 0) {
+  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
     *return_code = INVALID_PARAM;
     return;
   }
-  if (attr.state == DORMANT) {
-    *return_code = INVALID_MODE;
+  pok_ret_t result = pok_syscall2(POK_SYSCALL_THREAD_SUSPEND_TARGET,
+                                  pok_arinc653_processes[process_id], 1);
+  *return_code = result == POK_ERRNO_READY ? NO_ACTION : process_result(result);
+}
+
+void RESUME(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
+  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
+    *return_code = INVALID_PARAM;
     return;
   }
-  if (attr.period == (uint64_t)INFINITE_TIME_VALUE) {
-    *return_code = INVALID_MODE;
-    return;
-  }
-  if (attr.state != WAITING) {
-    *return_code = INVALID_MODE;
-    return;
-  }
-  core_ret = pok_thread_resume(core_process_id);
-  *return_code = process_result(core_ret);
+  pok_ret_t result = pok_syscall2(POK_SYSCALL_THREAD_RESUME,
+                                  pok_arinc653_processes[process_id], 1);
+  *return_code = result == POK_ERRNO_READY ? NO_ACTION : process_result(result);
 }
 
 void START(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {

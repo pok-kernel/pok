@@ -384,6 +384,34 @@ pok_ret_t pok_thread_resume(const uint32_t id) {
   return POK_ERRNO_OK;
 }
 
+pok_ret_t pok_thread_suspend_apex(uint32_t id) {
+  if (id < POK_CURRENT_PARTITION.thread_index_low ||
+      id >= POK_CURRENT_PARTITION.thread_index_high ||
+      id == POK_SCHED_CURRENT_THREAD)
+    return POK_ERRNO_PARAM;
+  pok_thread_t *thread = &pok_threads[id];
+  if (thread->period != 0 && thread->period != INFINITE_TIME_VALUE)
+    return POK_ERRNO_MODE;
+  if (thread->state == POK_STATE_SUSPENDED)
+    return POK_ERRNO_READY;
+  if (thread->state != POK_STATE_RUNNABLE)
+    return POK_ERRNO_MODE;
+
+  thread->state = POK_STATE_SUSPENDED;
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_thread_resume_apex(uint32_t id) {
+  if (id < POK_CURRENT_PARTITION.thread_index_low ||
+      id >= POK_CURRENT_PARTITION.thread_index_high)
+    return POK_ERRNO_PARAM;
+  if (pok_threads[id].state == POK_STATE_RUNNABLE)
+    return POK_ERRNO_READY;
+  if (pok_threads[id].state != POK_STATE_SUSPENDED)
+    return POK_ERRNO_MODE;
+  return pok_thread_resume(id);
+}
+
 pok_ret_t pok_thread_suspend_target(const uint32_t id) {
   if (POK_CURRENT_PARTITION.thread_index_low > id ||
       POK_CURRENT_PARTITION.thread_index_high < id ||

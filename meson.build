@@ -522,6 +522,9 @@ endif
 if ppc and get_option('prep_apex_event')
   scenarios += ['arinc653_event_lifecycle']
 endif
+if ppc and get_option('prep_apex_buffer')
+  scenarios += ['arinc653_buffer_lifecycle']
+endif
 if ppc and get_option('prep_apex_blackboard')
   scenarios += ['arinc653_blackboard_lifecycle']
 endif

@@ -488,6 +488,13 @@ jobs:
           build-aux/test-ppc-prep build-ppc arinc653_errors '[hm] application error attributed to receiver'
           grep -F '[hm] ' build-ppc/arinc653_errors.log |
             diff -u examples/arinc653-errors/expected-prep.txt -
+      - name: Verify APEX buffer lifecycle on PowerPC PReP
+        run: |
+          meson configure build-ppc -Dprep_apex_buffer=true
+          meson compile -C build-ppc
+          build-aux/test-ppc-prep build-ppc arinc653_buffer_lifecycle '[apex-process] Buffer sender and receiver lifecycle verified'
+          diff -u testsuite/unitary_tests/arinc653_buffer_lifecycle/expected.txt \
+            <(grep '^\[apex-process\] ' build-ppc/arinc653_buffer_lifecycle.log)
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

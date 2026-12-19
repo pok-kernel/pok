@@ -504,6 +504,9 @@ libpok_c = libpok_arch + files(
 )
 
 scenarios = ppc ? ['ppc_hello'] : get_option('pok_tests')
+if ppc and get_option('prep_warm_recovery')
+  scenarios += ['arinc653_errors']
+endif
 ramses_output = get_option('ramses_output')
 if ramses_output != ''
   scenarios += ['ramses_queueing']
@@ -705,6 +708,9 @@ foreach scenario : scenarios + example_directories.keys()
     is_arm_lab = scenario in ['example-' + arm_lab, 'example-' + arm_ada_lab]
     generated_arm = scenario == 'stm32l475-aadl-schedule' or is_arm_lab
     config_name = scenario == 'arinc653_time_rr' ? 'config-rr.yaml' : 'config.yaml'
+    if ppc and scenario == 'arinc653_errors'
+      config_name = 'config-prep.yaml'
+    endif
     config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator

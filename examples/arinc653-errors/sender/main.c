@@ -18,11 +18,20 @@
 #include <libc/stdio.h>
 #include <middleware/port.h>
 
+static __attribute__((noreturn)) void finish(void) {
+#ifdef __powerpc__
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static pok_port_id_t port;
 
 static void fail(void) {
   printf("[hm] sender setup or send failed\n");
-  pok_shutdown();
+  finish();
 }
 
 static void send_values(void) {

@@ -1,0 +1,7 @@
+[hm] receiver initialization
+[hm] application report
+[hm] receiver got 2; raising application error
+[hm] application error in receiver; requesting warm restart
+[hm] receiver initialization
+[hm] reinitialized receiver got 3
+[hm] application error attributed to receiver

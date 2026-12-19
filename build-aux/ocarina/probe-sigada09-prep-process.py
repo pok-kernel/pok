@@ -45,7 +45,28 @@ p=part / 'activity.c'
 s=p.read_text()
 n='    if (ret == NO_ERROR)\n      sigada09__queued_buffer_consumer_spg (consumed_data_dvalue);'
 assert s.count(n)==1
-p.write_text('#include <libc/stdio.h>\n#include <arinc653/partition.h>\n'+s.replace(n,'''    if (ret == NO_ERROR && consumed_data_dvalue == 1) {
+observer = '''    if (waiting_probe == 1) {
+      PROCESS_ID_TYPE consumer;
+      PROCESS_NAME_TYPE name = "thr_consumer1";
+      PROCESS_STATUS_TYPE status;
+      RETURN_CODE_TYPE rc;
+      GET_PROCESS_ID(&name, &consumer, &rc);
+      if (rc != NO_ERROR) {
+        printf("[prep-process] waiting observer lookup failed\\n"); for (;;) {}
+      }
+      GET_PROCESS_STATUS(consumer, &status, &rc);
+      if (rc != NO_ERROR || status.PROCESS_STATE != WAITING) {
+        printf("[prep-process] sleeping consumer is not WAITING\\n"); for (;;) {}
+      }
+      waiting_probe = 2;
+      printf("[prep-process] waiting state verified\\n");
+    }
+'''
+hook = '    sigada09__queued_buffer_producer_spg (&(consumed_data_dvalue));'
+assert s.count(hook) == 2
+s = s.replace(hook, observer + hook, 1)
+p.write_text('#include <libc/stdio.h>\n#include <arinc653/partition.h>\n'
+             'static volatile int waiting_probe;\n'+s.replace(n,'''    if (ret == NO_ERROR && consumed_data_dvalue == 1) {
       PROCESS_ID_TYPE self, expected;
       PROCESS_NAME_TYPE name = "thr_consumer1";
       PROCESS_STATUS_TYPE status;
@@ -101,5 +122,10 @@ p.write_text('#include <libc/stdio.h>\n#include <arinc653/partition.h>\n'+s.repl
         printf("[prep-periodic] release spacing mismatch: rc=%d elapsed_ns=%u\\n", rc, (unsigned)(after - before)); for (;;) {}
       }
       printf("[prep-periodic] consecutive releases verified\\n");
+      waiting_probe = 1;
+      TIMED_WAIT(45000000, &rc);
+      if (rc != NO_ERROR || waiting_probe != 2) {
+        printf("[prep-process] waiting observer did not run\\n"); for (;;) {}
+      }
     }
 '''+n))

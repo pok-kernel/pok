@@ -15,8 +15,8 @@
 #ifdef POK_NEEDS_ARINC653_PARTITION
 #include "../../apex-partition-check.h"
 #endif
+#include "../../apex-clock-check.h"
 #include <core/shutdown.h>
-#include <core/time.h>
 #include <libc/stdio.h>
 
 static volatile unsigned int initialized = 23;
@@ -58,6 +58,10 @@ int main(void) {
     return 1;
   }
 #endif
+  if (!apex_clock_matches_native(now)) {
+    printf("[schedule] APEX GET_TIME disagrees with the native clock\n");
+    return 1;
+  }
   printf("[schedule] A resumed\n");
   pok_shutdown();
   return 0;

@@ -75,3 +75,6 @@ option('prep_apex_partition', type: 'boolean', value: false,
 
 option('prep_apex_process', type: 'boolean', value: false,
   description: 'Build the shared APEX process lifecycle fixture on PowerPC PReP')
+
+option('prep_apex_sampling', type: 'boolean', value: false,
+  description: 'Build the shared APEX sampling fixture on PowerPC PReP')

@@ -24,7 +24,7 @@ m = m.replace(n, '  tattr.DEADLINE = SOFT;')
 start = '  START (arinc_threads[3], &(ret));'
 if m.count(start) != 1:
     sys.exit("Unexpected generated PReP consumer start")
-main.write_text('#include <libc/stdio.h>\n' + m.replace(start, r"""  PROCESS_STATUS_TYPE initial;
+main.write_text('#include <libc/stdio.h>\n#include <arinc653/partition.h>\n' + m.replace(start, r"""  PROCESS_STATUS_TYPE initial;
   if (ret != NO_ERROR) {
     printf("[prep-process] consumer creation failed\n");
     for (;;) {}
@@ -45,7 +45,7 @@ p=part / 'activity.c'
 s=p.read_text()
 n='    if (ret == NO_ERROR)\n      sigada09__queued_buffer_consumer_spg (consumed_data_dvalue);'
 assert s.count(n)==1
-p.write_text('#include <libc/stdio.h>\n'+s.replace(n,'''    if (ret == NO_ERROR && consumed_data_dvalue == 1) {
+p.write_text('#include <libc/stdio.h>\n#include <arinc653/partition.h>\n'+s.replace(n,'''    if (ret == NO_ERROR && consumed_data_dvalue == 1) {
       PROCESS_ID_TYPE self, expected;
       PROCESS_NAME_TYPE name = "thr_consumer1";
       PROCESS_STATUS_TYPE status;
@@ -61,6 +61,14 @@ p.write_text('#include <libc/stdio.h>\n'+s.replace(n,'''    if (ret == NO_ERROR 
         printf("[prep-process] process status mismatch\\n"); for (;;) {}
       }
       printf("[prep-process] identity and status verified\\n");
+      PARTITION_STATUS_TYPE partition_status = {.IDENTIFIER = -1};
+      GET_PARTITION_STATUS(&partition_status, &rc);
+      if (rc != NO_ERROR || partition_status.IDENTIFIER != 2 ||
+          partition_status.PERIOD != 500000000 || partition_status.DURATION != 100000000 ||
+          partition_status.OPERATING_MODE != NORMAL) {
+        printf("[prep-partition] partition status mismatch\\n"); for (;;) {}
+      }
+      printf("[prep-partition] partition status verified\\n");
       SYSTEM_TIME_TYPE before, after;
       
       GET_TIME(&before, &rc);

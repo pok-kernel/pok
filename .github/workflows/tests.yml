@@ -541,7 +541,7 @@ jobs:
           path: /github/home/.ccache
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
-      - run: meson setup build-sparc --cross-file misc/sparc-leon3.cross -Dleon3_apex_time=true -Dleon3_apex_partition=true -Dleon3_apex_process=true -Dleon3_apex_sampling=true -Dleon3_apex_event=true -Dleon3_apex_semaphore=true -Dleon3_apex_blackboard=true -Dleon3_apex_buffer=true
+      - run: meson setup build-sparc --cross-file misc/sparc-leon3.cross -Dleon3_apex_time=true -Dleon3_apex_partition=true -Dleon3_apex_process=true -Dleon3_apex_sampling=true -Dleon3_apex_event=true -Dleon3_apex_semaphore=true -Dleon3_apex_blackboard=true -Dleon3_apex_buffer=true -Dleon3_warm_recovery=true
       - run: meson compile -C build-sparc
       - run: build-aux/test-sparc-leon3 build-sparc
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_time
@@ -552,6 +552,7 @@ jobs:
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_resource_lifecycle
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_blackboard_lifecycle
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_buffer_lifecycle
+      - run: build-aux/test-sparc-leon3 build-sparc arinc653_errors
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

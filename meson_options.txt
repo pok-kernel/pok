@@ -52,6 +52,9 @@ option('rp2350_qemu', type: 'boolean', value: false,
 option('prep_warm_recovery', type: 'boolean', value: false,
   description: 'Build the PowerPC PReP APEX warm-recovery fixture')
 
+option('leon3_warm_recovery', type: 'boolean', value: false,
+  description: 'Build the shared APEX warm-recovery fixture on SPARC LEON3')
+
 option('leon3_apex_time', type: 'boolean', value: false,
   description: 'Build the shared APEX timing fixture on SPARC LEON3')
 

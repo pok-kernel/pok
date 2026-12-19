@@ -443,7 +443,7 @@ jobs:
           path: /github/home/.ccache
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
-      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross -Dprep_warm_recovery=true -Dprep_apex_time=true -Dprep_apex_partition=true -Dprep_apex_process=true -Dprep_apex_sampling=true
+      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross -Dprep_warm_recovery=true -Dprep_apex_time=true -Dprep_apex_partition=true -Dprep_apex_process=true -Dprep_apex_sampling=true -Dprep_apex_event=true
       - run: meson compile -C build-ppc
       - run: build-aux/test-ppc-prep build-ppc
       - name: Verify APEX timing on PowerPC PReP
@@ -465,6 +465,11 @@ jobs:
         run: |
           build-aux/test-ppc-prep build-ppc arinc653_sampling 'Sampling payload received!'
           ! grep -Eq '^Unexpected|^write |^Port creation failed|^Sampling lookup did not|^Local sampling lookup failed|^Thread creation failed' build-ppc/arinc653_sampling.log
+      - name: Verify APEX event lifecycle on PowerPC PReP
+        run: |
+          build-aux/test-ppc-prep build-ppc arinc653_event_lifecycle '[apex-process] Event waiter lifecycle verified'
+          grep -F '[apex-process] ' build-ppc/arinc653_event_lifecycle.log |
+            diff -u testsuite/unitary_tests/arinc653_event_lifecycle/expected.txt -
       - name: Verify APEX warm restart on PowerPC PReP
         run: |
           build-aux/test-ppc-prep build-ppc arinc653_errors '[hm] application error attributed to receiver'

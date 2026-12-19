@@ -81,3 +81,6 @@ option('prep_apex_sampling', type: 'boolean', value: false,
 
 option('leon3_apex_semaphore', type: 'boolean', value: false,
   description: 'Build the shared APEX semaphore lifecycle fixture on SPARC LEON3')
+
+option('prep_apex_event', type: 'boolean', value: false,
+  description: 'Build the shared APEX event lifecycle fixture on PowerPC PReP')

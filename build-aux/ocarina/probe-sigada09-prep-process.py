@@ -81,5 +81,16 @@ p.write_text('#include <libc/stdio.h>\n#include <arinc653/partition.h>\n'+s.repl
         printf("[prep-time] positive delay was rounded to zero\\n"); for (;;) {}
       }
       printf("[prep-time] positive sub-microsecond delay verified\\n");
+      PERIODIC_WAIT(&rc);
+      if (rc != NO_ERROR) { printf("[prep-periodic] wait failed\\n"); for (;;) {} }
+      GET_TIME(&before, &rc);
+      if (rc != NO_ERROR) for (;;) {}
+      PERIODIC_WAIT(&rc);
+      if (rc != NO_ERROR) { printf("[prep-periodic] wait failed\\n"); for (;;) {} }
+      GET_TIME(&after, &rc);
+      if (rc != NO_ERROR || after - before < 9000000 || after - before > 11000000) {
+        printf("[prep-periodic] release spacing mismatch: rc=%d elapsed_ns=%u\\n", rc, (unsigned)(after - before)); for (;;) {}
+      }
+      printf("[prep-periodic] consecutive releases verified\\n");
     }
 '''+n))

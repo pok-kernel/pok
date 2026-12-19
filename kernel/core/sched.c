@@ -822,6 +822,14 @@ void pok_sched_lock_thread(const uint32_t thread_id) {
 #endif
 
 pok_ret_t pok_sched_end_period() {
+  const uint64_t period = POK_CURRENT_THREAD.period;
+  const uint64_t now = POK_GETTICK();
+  const uint64_t next = POK_CURRENT_THREAD.next_activation;
+  if (period != 0 && period != (uint64_t)INFINITE_TIME_VALUE && next < now) {
+    /* Keep the original release grid, but don't replay missed releases. */
+    const uint64_t overdue = now - next;
+    POK_CURRENT_THREAD.next_activation = now + (period - overdue % period);
+  }
   POK_CURRENT_THREAD.state = POK_STATE_WAIT_NEXT_ACTIVATION;
   POK_CURRENT_THREAD.remaining_time_capacity = 0;
   pok_sched_thread(TRUE);

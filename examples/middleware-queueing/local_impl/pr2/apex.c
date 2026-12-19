@@ -43,6 +43,9 @@ static void receive(void) {
   RETURN_CODE_TYPE rc;
   MESSAGE_SIZE_TYPE length;
   APEX_BYTE payload[4];
+  APEX_BYTE sample[2] = {23, 24};
+  SEND_QUEUING_MESSAGE(id, sample, sizeof(sample), 0, &rc);
+  smoke_check(rc == INVALID_MODE, "destination rejects send");
   check_status(0, 0);
   RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
   smoke_check(rc == NOT_AVAILABLE, "empty framed destination");

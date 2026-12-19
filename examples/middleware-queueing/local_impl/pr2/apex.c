@@ -77,7 +77,8 @@ int main(void) {
   smoke_check(rc == INVALID_CONFIG && lookup == -1,
               "queue lookup is partition-local");
   GET_QUEUING_PORT_ID(name, &lookup, &rc);
-  smoke_check(rc == NO_ERROR && lookup == id, "lookup local framed destination");
+  smoke_check(rc == NO_ERROR && lookup == id,
+              "lookup local framed destination");
   uint32_t tid;
   pok_thread_attr_t attr = {.priority = 42, .entry = receive};
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,

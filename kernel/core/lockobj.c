@@ -199,7 +199,8 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex) {
 #endif
   uint64_t deadline = timeout ? timeout + POK_GETTICK() : 0;
 
-#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
   if (apex) {
     POK_CURRENT_THREAD.apex_event_wait = obj;
     POK_CURRENT_THREAD.apex_event_deadline = deadline;
@@ -219,7 +220,8 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex) {
 
   pok_ret_t ret_wait;
   /* Here, we come back after we wait*/
-#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
   if (apex) {
     SPIN_LOCK(obj->eventspin);
     if (POK_CURRENT_THREAD.apex_event_wait == obj)
@@ -253,11 +255,16 @@ pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
   return event_wait(obj, timeout, FALSE);
 }
 
+pok_ret_t pok_lockobj_eventwait_apex(pok_lockobj_t *obj, uint64_t timeout) {
+  return event_wait(obj, timeout, TRUE);
+}
+
 typedef enum { EVENT_EXPIRED, EVENT_DEFERRED, EVENT_READY } event_wake_t;
 
 /* The caller holds eventspin and has removed the waiter from the FIFO. */
 static event_wake_t event_wake(pok_lockobj_t *obj, uint32_t id) {
-#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
   pok_thread_t *thread = &pok_threads[id];
   if (thread->apex_event_wait == obj) {
     const bool_t expired = thread->apex_event_deadline &&
@@ -621,7 +628,10 @@ pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id) {
 }
 #endif
 
-#if POK_CONFIG_NB_PROCESSORS == 1
+#endif /* POK_NEEDS_LOCKOBJECTS */
+
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
   pok_lockobj_t *obj = thread->apex_event_wait;
@@ -641,6 +651,7 @@ pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id) {
 }
 #endif
 
+#ifdef POK_NEEDS_LOCKOBJECTS
 pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
                                         const pok_lockobj_lockattr_t *attr) {
   /* First, we check that the locked object belongs to the partition

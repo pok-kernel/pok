@@ -102,8 +102,9 @@ pok_ret_t pok_port_queueing_receive(const pok_port_id_t id, uint64_t timeout,
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
         return POK_ERRNO_TIMEOUT;
       }
-      ret = pok_lockobj_eventwait(&pok_ports[id].lock,
-                                  infinite ? 0 : deadline - now);
+      const uint64_t wait = infinite ? 0 : deadline - now;
+      ret = framed ? pok_lockobj_eventwait_apex(&pok_ports[id].lock, wait)
+                   : pok_lockobj_eventwait(&pok_ports[id].lock, wait);
       if (ret != POK_ERRNO_OK) {
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
         return ret;

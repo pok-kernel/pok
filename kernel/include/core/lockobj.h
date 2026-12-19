@@ -139,6 +139,7 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
 pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
                              const pok_lockobj_lockattr_t *attr);
 pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, const uint64_t timeout);
+pok_ret_t pok_lockobj_eventwait_apex(pok_lockobj_t *obj, uint64_t timeout);
 uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventsignal(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj);
@@ -147,7 +148,8 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id);
 #endif
-#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id);
 #endif
 void pok_lockobj_fifo_init(pok_lockobj_fifo_t *fifo);

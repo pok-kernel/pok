@@ -15,7 +15,7 @@
 #ifdef POK_NEEDS_ARINC653_PARTITION
 #include "../../apex-partition-check.h"
 #endif
-#include "../../apex-clock-check.h"
+#include "../../../testsuite/unitary_tests/apex-clock-check.h"
 #include <core/shutdown.h>
 #include <libc/stdio.h>
 

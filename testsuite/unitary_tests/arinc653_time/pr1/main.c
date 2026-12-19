@@ -12,7 +12,7 @@
  *                                      Copyright (c) 2007-2026 POK team
  */
 
-#include <arinc653/time.h>
+#include "../../apex-clock-check.h"
 #include <core/partition.h>
 #include <core/shutdown.h>
 #include <core/thread.h>
@@ -32,6 +32,13 @@ static void check_wait(void) {
   RETURN_CODE_TYPE rc;
   SYSTEM_TIME_TYPE before, after;
   const SYSTEM_TIME_TYPE delay = 20000001;
+
+  pok_time_t native_before;
+  if (pok_time_gettick(&native_before) != POK_ERRNO_OK ||
+      !apex_clock_matches_native(native_before)) {
+    printf("[apex-time] APEX GET_TIME disagrees with the native clock\n");
+    finish();
+  }
 
   GET_TIME(&before, &rc);
   if (rc != NO_ERROR) {

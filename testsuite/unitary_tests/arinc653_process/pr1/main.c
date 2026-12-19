@@ -31,10 +31,20 @@ static PROCESS_ID_TYPE delayed_id;
 static volatile bool_t delayed_ran;
 static SYSTEM_TIME_TYPE delayed_release;
 
+static void finish(void) {
+#ifdef __sparc__
+  /* The LEON3 runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static void check(bool_t ok, const char *why) {
   if (!ok) {
     printf("[apex-process] %s\n", why);
-    pok_shutdown();
+    finish();
   }
 }
 
@@ -167,7 +177,7 @@ static void worker(void) {
         "observer let restarted peer run");
   check(peer_ran, "restarted peer did not enter its entry point");
   printf("[apex-process] Public process identity verified\n");
-  pok_shutdown();
+  finish();
 }
 
 int main(void) {

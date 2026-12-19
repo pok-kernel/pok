@@ -95,8 +95,8 @@ void RECEIVE_BUFFER(
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
   pok_port_size_t core_size = 0;
-  core_ret = pok_buffer_receive(BUFFER_ID, buffer_timeout_us(TIME_OUT),
-                                MESSAGE_ADDR, &core_size);
+  core_ret = pok_buffer_receive_apex(BUFFER_ID, buffer_timeout_us(TIME_OUT),
+                                     MESSAGE_ADDR, &core_size);
   *LENGTH = (APEX_INTEGER)core_size;
   *RETURN_CODE = buffer_result(core_ret);
 }

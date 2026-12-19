@@ -58,6 +58,18 @@ int main(void) {
     printf("Port creation failed: %d\n", rc);
     pok_shutdown();
   }
+  SAMPLING_PORT_ID_TYPE lookup = -1;
+  SAMPLING_PORT_NAME_TYPE peer_name = "dataout";
+  GET_SAMPLING_PORT_ID(peer_name, &lookup, &rc);
+  if (rc != INVALID_CONFIG || lookup != -1) {
+    printf("Sampling lookup did not reject a peer name\n");
+    pok_shutdown();
+  }
+  GET_SAMPLING_PORT_ID(name, &lookup, &rc);
+  if (rc != NO_ERROR || lookup != id) {
+    printf("Local sampling lookup failed\n");
+    pok_shutdown();
+  }
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
     printf("Thread creation failed\n");
     pok_shutdown();

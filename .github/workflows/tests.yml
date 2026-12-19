@@ -122,6 +122,10 @@ jobs:
     name: ARM Cortex-M4 B-L475E-IOT01A
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,28 +134,45 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc-arm-none-eabi binutils-arm-none-eabi qemu-system-arm meson ninja-build python3-yaml
+            ccache gcc-arm-none-eabi binutils-arm-none-eabi qemu-system-arm meson ninja-build python3-yaml
           qemu-system-arm -machine help | grep '^b-l475e-iot01a '
+      - name: Restore and checkpoint ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
+      - name: Wrap the ARM cross compiler
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm-ccache"
+          ln -s /usr/bin/ccache "$RUNNER_TEMP/arm-ccache/arm-none-eabi-gcc"
+          ccache --zero-stats
       - name: Build and test the ARM port
         run: |
-          PATH=/usr/bin:/bin /usr/bin/meson setup build-arm --cross-file build-aux/cross/b-l475e-iot01a.ini
+          export PATH="$RUNNER_TEMP/arm-ccache:/usr/bin:/bin"
+          /usr/bin/meson setup build-arm --cross-file build-aux/cross/b-l475e-iot01a.ini
           /usr/bin/meson test -C build-arm --list | grep -E '(^|:)stm32l475-hello$'
           /usr/bin/meson test -C build-arm --print-errorlogs
 
       - name: Cross-build the optional RTT console
         run: |
-          PATH=/usr/bin:/bin /usr/bin/meson setup build-arm-rtt --cross-file build-aux/cross/b-l475e-iot01a.ini -Dstm32l475_console=rtt
+          export PATH="$RUNNER_TEMP/arm-ccache:/usr/bin:/bin"
+          /usr/bin/meson setup build-arm-rtt --cross-file build-aux/cross/b-l475e-iot01a.ini -Dstm32l475_console=rtt
           /usr/bin/meson compile -C build-arm-rtt
 
       - name: Generate and run the ARM AADL deployment
         run: |
           cargo build --locked --manifest-path tools/pok-aadl/Cargo.toml
-          PATH=/usr/bin:/bin build-aux/spar/test-stm32l475 \
+          export PATH="$RUNNER_TEMP/arm-ccache:/usr/bin:/bin"
+          build-aux/spar/test-stm32l475 \
             tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-aadl"
-          PATH=/usr/bin:/bin build-aux/spar/test-stm32l475-fifo \
+          build-aux/spar/test-stm32l475-fifo \
             tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-fifo"
-          PATH=/usr/bin:/bin build-aux/spar/test-stm32l475-sampling \
+          build-aux/spar/test-stm32l475-sampling \
             tools/pok-aadl/target/debug/pok-aadl "$RUNNER_TEMP/stm32-sampling"
+      - name: Report ccache statistics
+        if: always()
+        run: ccache --show-stats
 
   pico2-cortex-m33:
     name: Pico 2 Cortex-M33

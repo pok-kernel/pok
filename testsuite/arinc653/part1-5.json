@@ -18,7 +18,7 @@
     "standalone_events": {
       "interface": "apex",
       "expected": "examples/events/expected.txt",
-      "checks": "APEX timeout, latch and reset, plus unchanged native pulse delivery."
+      "checks": "APEX timeout, latch, reset and two-waiter broadcast, plus unchanged native pulse delivery."
     },
     "arinc653_time": {
       "interface": "apex",
@@ -356,7 +356,7 @@
       "section": "3.7.2.4.4",
       "default": "unverified",
       "apex": "standalone_events",
-      "notes": "Checks finite timeout, nonblocking wait, and repeated waits while set."
+      "notes": "Checks finite timeout, nonblocking wait, repeated waits while set, and wakeup of both blocked waiters."
     },
     "GET_EVENT_ID": {
       "section": "3.7.2.4.5",

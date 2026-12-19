@@ -18,6 +18,7 @@
 #include <core/partition.h>
 #include <core/sched.h>
 #include <core/small-partition-stack.h>
+#include <core/small-partition-worker.h>
 #include <core/syscall.h>
 #include <core/thread.h>
 #include <core/time.h>
@@ -159,6 +160,34 @@ static void syscall(struct context *ctx, uint32_t pid) {
     result = pok_partition_status_syscall(ctx->x[10], arity, addr,
                                           base + REGION_SIZE, REGION_SIZE);
     break;
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+  case POK_SYSCALL_THREAD_CREATE:
+    if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
+      result = pok_small_worker_create(pid, addr, length, REGION_SIZE);
+    break;
+  case POK_SYSCALL_THREAD_STATUS:
+  case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+  case POK_SYSCALL_THREAD_DELAYED_START:
+    if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
+      result =
+          pok_small_worker_control(pid, ctx->x[10], addr, length, REGION_SIZE);
+    break;
+  case POK_SYSCALL_PARTITION_SET_MODE:
+    if (arity == 2 && length == 0 && addr == POK_PARTITION_MODE_NORMAL &&
+        (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
+      result = pok_partition_set_mode_current(POK_PARTITION_MODE_NORMAL);
+    break;
+#endif
+#ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
+  case POK_SYSCALL_THREAD_SLEEP:
+    if (arity != 2 || length != 0 ||
+        !(POK_CONFIG_SMALL_THREAD_SLEEP_MASK & (1u << pid)))
+      break;
+    result = POK_ERRNO_OK;
+    pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)addr * 1000);
+    pok_sched_thread(TRUE);
+    break;
+#endif
   case POK_SYSCALL_GETTICK:
     if (arity != 2 || (addr & 7u) ||
         !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint64_t)))

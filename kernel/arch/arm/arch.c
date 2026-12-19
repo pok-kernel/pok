@@ -18,6 +18,7 @@
 #include <core/partition.h>
 #include <core/sched.h>
 #include <core/small-partition-stack.h>
+#include <core/small-partition-worker.h>
 #include <core/syscall.h>
 #include <core/thread.h>
 #include <core/time.h>
@@ -641,6 +642,43 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     result = pok_partition_status_syscall(frame->r0, frame->r12, addr,
                                           base + REGION_SIZE, REGION_SIZE);
     break;
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+  case POK_SYSCALL_THREAD_CREATE:
+    if (frame->r12 == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK &
+                            (1u << POK_CURRENT_THREAD.partition)))
+      result = pok_small_worker_create(POK_CURRENT_THREAD.partition, addr,
+                                       frame->r2, REGION_SIZE);
+    break;
+  case POK_SYSCALL_THREAD_STATUS:
+  case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+  case POK_SYSCALL_THREAD_DELAYED_START:
+    if (frame->r12 == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK &
+                            (1u << POK_CURRENT_THREAD.partition)))
+      result = pok_small_worker_control(POK_CURRENT_THREAD.partition, frame->r0,
+                                        addr, frame->r2, REGION_SIZE);
+    break;
+  case POK_SYSCALL_PARTITION_SET_MODE:
+    if (frame->r12 != 2 || frame->r2 != 0 ||
+        addr != POK_PARTITION_MODE_NORMAL ||
+        !(POK_CONFIG_SMALL_APEX_WORKER_MASK &
+          (1u << POK_CURRENT_THREAD.partition)))
+      break;
+    current_sp = sp;
+    frame->r0 = pok_partition_set_mode_current(POK_PARTITION_MODE_NORMAL);
+    return current_sp;
+#endif
+#ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
+  case POK_SYSCALL_THREAD_SLEEP:
+    if (frame->r12 != 2 || frame->r2 != 0 ||
+        !(POK_CONFIG_SMALL_THREAD_SLEEP_MASK &
+          (1u << POK_CURRENT_THREAD.partition)))
+      break;
+    current_sp = sp;
+    frame->r0 = POK_ERRNO_OK;
+    pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)addr * 1000);
+    pok_sched_thread(TRUE);
+    return current_sp;
+#endif
   case POK_SYSCALL_GETTICK:
     if (frame->r12 != 2 || (addr & 7u) ||
         !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint64_t)))

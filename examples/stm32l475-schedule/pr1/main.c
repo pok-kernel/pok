@@ -22,7 +22,7 @@
 static volatile unsigned int initialized = 23;
 static volatile unsigned int zeroed;
 
-int main(void) {
+static int run_schedule(void) {
   pok_time_t now;
   if (initialized != 23 || zeroed != 0)
     return 1;
@@ -66,3 +66,23 @@ int main(void) {
   pok_shutdown();
   return 0;
 }
+
+#ifdef POK_NEEDS_ARINC653_PROCESS
+#include "../../../testsuite/unitary_tests/apex-timed-wait-check.h"
+#include "../../apex-worker-check.h"
+
+static void worker(void) {
+  if (!apex_timed_wait_checks()) {
+    printf("Unexpected APEX TIMED_WAIT behavior\n");
+    for (;;)
+      asm volatile("nop");
+  }
+  (void)run_schedule();
+  for (;;)
+    asm volatile("nop");
+}
+
+int main(void) { return apex_run_worker(worker); }
+#else
+int main(void) { return run_schedule(); }
+#endif

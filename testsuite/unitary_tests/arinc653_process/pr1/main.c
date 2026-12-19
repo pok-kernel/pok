@@ -13,6 +13,7 @@
  */
 
 #include <arinc653/process.h>
+#include <arinc653/time.h>
 #include <core/partition.h>
 #include <core/shutdown.h>
 #include <core/thread.h>
@@ -25,6 +26,10 @@ static PROCESS_ID_TYPE sleep_resume_id;
 static volatile bool_t peer_ran;
 static volatile bool_t peer_should_sleep;
 static volatile bool_t peer_entered_sleep;
+
+static PROCESS_ID_TYPE delayed_id;
+static volatile bool_t delayed_ran;
+static SYSTEM_TIME_TYPE delayed_release;
 
 static void check(bool_t ok, const char *why) {
   if (!ok) {
@@ -112,6 +117,14 @@ static void check_sleeping_peer_lifecycle(void) {
   check(peer_ran, "resumed sleeper did not run after expiry");
 }
 
+static void delayed_peer(void) {
+  RETURN_CODE_TYPE rc;
+  GET_TIME(&delayed_release, &rc);
+  check(rc == NO_ERROR, "delayed peer clock");
+  delayed_ran = TRUE;
+  STOP_SELF();
+}
+
 static void worker(void) {
   RETURN_CODE_TYPE rc;
   PROCESS_ID_TYPE id = -1;
@@ -137,6 +150,17 @@ static void worker(void) {
   check(pok_thread_sleep(20000) == POK_ERRNO_OK, "observer sleep");
   check(!peer_ran, "stopped peer executed");
   check_sleeping_peer_lifecycle();
+  SYSTEM_TIME_TYPE before;
+  GET_TIME(&before, &rc);
+  check(rc == NO_ERROR, "delayed start clock");
+  DELAYED_START(delayed_id, 2000000, &rc);
+  check(rc == NO_ERROR, "positive delayed start");
+  check(pok_thread_sleep(20000) == POK_ERRNO_OK,
+        "delayed start observer sleep");
+  check(delayed_ran, "2 ms delayed peer did not execute");
+  check(delayed_release - before >= 2000000 &&
+            delayed_release - before < 20000000,
+        "delayed start used incorrect time units");
   printf("[apex-process] Public process identity verified\n");
   pok_shutdown();
 }
@@ -189,6 +213,11 @@ int main(void) {
   observer_peer.NAME[0] = 'r';
   CREATE_PROCESS(&observer_peer, &sleep_resume_id, &rc);
   check(rc == NO_ERROR, "create timer resume peer");
+  process.ENTRY_POINT = delayed_peer;
+  process.BASE_PRIORITY = 12;
+  process.NAME[0] = 'd';
+  CREATE_PROCESS(&process, &delayed_id, &rc);
+  check(rc == NO_ERROR, "create delayed peer");
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;
 }

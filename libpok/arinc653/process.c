@@ -241,16 +241,13 @@ void DELAYED_START(PROCESS_ID_TYPE process_id, SYSTEM_TIME_TYPE delay_time,
     *return_code = NO_ACTION;
     return;
   }
-  if (delay_time == INFINITE_TIME_VALUE) {
+  if (delay_time < 0 || (uint64_t)delay_time > 0xffffffffull * 1000) {
     *return_code = INVALID_PARAM;
     return;
   }
-  /*if ((int)attr.period != INFINITE_TIME_VALUE && delay_time >= attr.period)
-  {
-    *return_code = INVALID_PARAM;
-    return;
-  }*/
-  core_ret = pok_thread_delayed_start(core_process_id, delay_time);
+  /* APEX uses nanoseconds; the native syscall accepts microseconds. */
+  const uint32_t delay_us = ((uint64_t)delay_time + 999) / 1000;
+  core_ret = pok_thread_delayed_start(core_process_id, delay_us);
   if (core_ret == POK_ERRNO_OK) {
     *return_code = NO_ERROR;
   } else {

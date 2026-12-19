@@ -82,8 +82,8 @@ void SEND_BUFFER(
     /*in */ SYSTEM_TIME_TYPE TIME_OUT,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
-  core_ret = pok_buffer_send(BUFFER_ID, MESSAGE_ADDR, LENGTH,
-                             buffer_timeout_us(TIME_OUT));
+  core_ret = pok_buffer_send_apex(BUFFER_ID, MESSAGE_ADDR, LENGTH,
+                                  buffer_timeout_us(TIME_OUT));
   *RETURN_CODE = buffer_result(core_ret);
 }
 

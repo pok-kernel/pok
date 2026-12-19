@@ -1,1 +1,1 @@
-[apex-process] Buffer receiver lifecycle verified
+[apex-process] Buffer sender and receiver lifecycle verified

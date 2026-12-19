@@ -205,6 +205,9 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex) {
     POK_CURRENT_THREAD.apex_event_wait = obj;
     POK_CURRENT_THREAD.apex_event_deadline = deadline;
     POK_CURRENT_THREAD.apex_event_signaled = FALSE;
+#ifdef POK_ARCH_SPARC
+    POK_CURRENT_THREAD.apex_event_pending = TRUE;
+#endif
   }
 #else
   (void)apex;
@@ -218,6 +221,11 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex) {
   SPIN_UNLOCK(obj->eventspin);
   pok_sched_thread(TRUE);
 
+#ifdef POK_ARCH_SPARC
+  /* The trap exit restores the elected thread, not this C continuation. */
+  if (apex)
+    return POK_ERRNO_OK;
+#endif
   pok_ret_t ret_wait;
   /* Here, we come back after we wait*/
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
@@ -632,8 +640,35 @@ pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id) {
 
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1
+#ifdef POK_ARCH_SPARC
+pok_ret_t pok_lockobj_complete_apex_event_wait(uint32_t id) {
+  pok_thread_t *thread = &pok_threads[id];
+  pok_lockobj_t *obj = thread->apex_event_wait;
+  if (obj) {
+    SPIN_LOCK(obj->eventspin);
+    pok_lockobj_remove_thread(&obj->event_fifo, id);
+    SPIN_UNLOCK(obj->eventspin);
+  }
+  const pok_ret_t result =
+      thread->apex_event_signaled ? POK_ERRNO_OK : POK_ERRNO_TIMEOUT;
+  thread->apex_event_wait = NULL;
+  thread->apex_event_deadline = 0;
+  thread->apex_event_signaled = FALSE;
+  thread->apex_event_pending = FALSE;
+  return result;
+}
+#endif
+
 pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
+#ifdef POK_ARCH_SPARC
+  if (!thread->apex_event_pending)
+    return POK_ERRNO_MODE;
+  /* Discard the result even if the event already removed the waiter. */
+  pok_lockobj_complete_apex_event_wait(id);
+  pok_sched_stop_thread(id);
+  return POK_ERRNO_OK;
+#else
   pok_lockobj_t *obj = thread->apex_event_wait;
   if (!obj)
     return POK_ERRNO_MODE;
@@ -648,6 +683,7 @@ pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id) {
   }
   SPIN_UNLOCK(obj->eventspin);
   return ret;
+#endif
 }
 #endif
 

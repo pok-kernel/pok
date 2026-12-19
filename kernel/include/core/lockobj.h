@@ -151,6 +151,9 @@ pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id);
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id);
+#ifdef POK_ARCH_SPARC
+pok_ret_t pok_lockobj_complete_apex_event_wait(uint32_t id);
+#endif
 #endif
 void pok_lockobj_fifo_init(pok_lockobj_fifo_t *fifo);
 uint32_t pok_lockobj_get_head(pok_lockobj_fifo_t *fifo);

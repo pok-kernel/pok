@@ -26,10 +26,20 @@ static SYSTEM_TIME_TYPE timeout;
 static RETURN_CODE_TYPE expected_result;
 static volatile bool_t waiting, ran;
 
+static void finish(void) {
+#ifdef __sparc__
+  /* The LEON3 runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static void check(bool_t valid, const char *why) {
   if (!valid) {
     printf("[apex-process] %s\n", why);
-    pok_shutdown();
+    finish();
   }
 }
 
@@ -101,7 +111,7 @@ static void controller(void) {
   check(rc == NO_ERROR && ran, "expired waiter did not return after RESUME");
 
   printf("[apex-process] Event waiter lifecycle verified\n");
-  pok_shutdown();
+  finish();
 }
 
 int main(void) {

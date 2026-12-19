@@ -63,3 +63,6 @@ option('leon3_apex_process', type: 'boolean', value: false,
 
 option('leon3_apex_sampling', type: 'boolean', value: false,
   description: 'Build the shared APEX sampling fixture on SPARC LEON3')
+
+option('leon3_apex_event', type: 'boolean', value: false,
+  description: 'Build the shared APEX event lifecycle fixture on SPARC LEON3')

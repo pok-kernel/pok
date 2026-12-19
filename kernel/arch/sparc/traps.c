@@ -19,10 +19,14 @@
  */
 
 #include <core/debug.h>
+#include <core/lockobj.h>
+#include <core/sched.h>
+#include <core/thread.h>
 #include <errno.h>
 #include <libc.h>
 #include <types.h>
 
+#include "context_offset.h"
 #include "thread.h"
 #include "traps.h"
 
@@ -74,5 +78,12 @@ void trap_handler(unsigned int pc, unsigned int npc, unsigned int psr,
 #endif
     POK_FATAL("Unhandled trap");
   }
-  return;
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
+  const uint32_t elected = POK_SCHED_CURRENT_THREAD;
+  if (pok_threads[elected].apex_event_pending) {
+    const pok_ret_t result = pok_lockobj_complete_apex_event_wait(elected);
+    *(uint32_t *)(pok_arch_sp - I0_OFFSET) = result;
+  }
+#endif
 }

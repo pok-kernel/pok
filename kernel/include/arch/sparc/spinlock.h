@@ -15,28 +15,25 @@
 #ifndef __POK_SPINLOCK_H__
 #define __POK_SPINLOCK_H__
 
-/*
- * FIXME: MUST BE IMPLEMENTED
- */
+#include <assert.h>
 
-typedef unsigned int pok_spinlock_t;
+typedef unsigned char pok_spinlock_t;
 
-#define SPIN_UNLOCK(_spin_)                                                    \
-  do {                                                                         \
-    assert(_spin_);                                                            \
-    (_spin_) = 0;                                                              \
-  } while (0)
+static inline void pok_sparc_spin_lock(volatile pok_spinlock_t *lock) {
+  unsigned int previous;
+  do {
+    asm volatile("ldstub [%1], %0" : "=r"(previous) : "r"(lock) : "memory");
+  } while (previous != 0);
+}
 
-#define IS_LOCK(_spin_) ((_spin_) != 0)
+static inline void pok_sparc_spin_unlock(volatile pok_spinlock_t *lock) {
+  assert(*lock);
+  asm volatile("" ::: "memory");
+  *lock = 0;
+}
 
-#define SPIN_LOCK(_spin_)                                                      \
-  do {                                                                         \
-    asm volatile("1:              \n"                                          \
-                 "ldstub [%0], %1 \n"                                          \
-                 "tst %1          \n"                                          \
-                 "bnz 1b          \n"                                          \
-                 : /* no output */                                             \
-                 : "r"(&(_spin_)), "r"(1));                                    \
-  } while (0)
+#define SPIN_LOCK(spin) pok_sparc_spin_lock(&(spin))
+#define SPIN_UNLOCK(spin) pok_sparc_spin_unlock(&(spin))
+#define IS_LOCK(spin) ((spin) != 0)
 
 #endif /* !__POK_SPINLOCK_H__ */

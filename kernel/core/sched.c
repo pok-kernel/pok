@@ -87,7 +87,9 @@ uint64_t pok_sched_next_flush; // variable used to handle user defined
 uint8_t pok_sched_current_slot =
     0; /* Which slot are we executing at this time ?*/
 
+#if defined(POK_ARCH_X86) && defined(POK_NEEDS_LOCKOBJECTS)
 extern int spinlocks[POK_CONFIG_NB_PROCESSORS];
+#endif
 
 void pok_sched_thread_switch(void);
 
@@ -470,7 +472,7 @@ void pok_global_sched_context_switch(const uint32_t elected_id,
 
   } else {
 
-#ifdef POK_NEEDS_LOCKOBJECTS
+#if defined(POK_ARCH_X86) && defined(POK_NEEDS_LOCKOBJECTS)
 
     // Check if every spin lock is unlocked before changing context
     assert(!spinlocks[pok_get_proc_id()]);
@@ -502,7 +504,7 @@ void pok_sched_context_switch(const uint32_t elected_id,
 
   } else {
 
-#ifdef POK_NEEDS_LOCKOBJECTS
+#if defined(POK_ARCH_X86) && defined(POK_NEEDS_LOCKOBJECTS)
     // Check if every spin lock is unlocked before changing context
     assert(!spinlocks[pok_get_proc_id()]);
 #endif

@@ -40,6 +40,15 @@ static void check_wait(void) {
     finish();
   }
 
+  const SYSTEM_TIME_TYPE rejected[] = {-1, 0x100000000LL * 1000};
+  for (unsigned i = 0; i < sizeof(rejected) / sizeof(rejected[0]); ++i) {
+    TIMED_WAIT(rejected[i], &rc);
+    if (rc != INVALID_PARAM) {
+      printf("[apex-time] Invalid TIMED_WAIT returned %d\n", rc);
+      finish();
+    }
+  }
+
   GET_TIME(&before, &rc);
   if (rc != NO_ERROR) {
     printf("[apex-time] Initial GET_TIME failed: %d\n", rc);

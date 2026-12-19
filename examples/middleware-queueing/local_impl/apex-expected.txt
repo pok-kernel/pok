@@ -1,1 +1,2 @@
+[local] APEX queue full-send timeout verified
 [local] APEX queue status, waiter and FIFO verified

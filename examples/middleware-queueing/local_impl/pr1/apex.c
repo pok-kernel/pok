@@ -49,6 +49,10 @@ static void send(void) {
   check_count(2);
   SEND_QUEUING_MESSAGE(id, first, 2, 0, &rc);
   smoke_check(rc == NOT_AVAILABLE, "full framed source");
+  SEND_QUEUING_MESSAGE(id, first, 2, 1000000, &rc);
+  smoke_check(rc == TIMED_OUT, "full framed source timed out");
+  check_count(2);
+  printf("[local] APEX queue full-send timeout verified\n");
   pok_thread_wait_infinite();
 }
 

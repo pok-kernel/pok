@@ -103,6 +103,7 @@ pok_ret_t pok_thread_resume(const uint32_t id);
 pok_ret_t pok_thread_suspend_target(const uint32_t id);
 pok_ret_t pok_thread_suspend_apex(uint32_t id);
 pok_ret_t pok_thread_resume_apex(uint32_t id);
+pok_ret_t pok_thread_stop_apex_ready(uint32_t id);
 pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
                                       const pok_thread_attr_t *attr,
                                       const uint8_t partition_id);

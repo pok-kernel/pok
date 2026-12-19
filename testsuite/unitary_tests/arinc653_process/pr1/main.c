@@ -32,6 +32,7 @@ static void check(bool_t ok, const char *why) {
 static void peer(void) {
   peer_ran = TRUE;
   STOP_SELF();
+  check(FALSE, "STOP_SELF returned");
 }
 
 static void native_thread(void) {
@@ -61,6 +62,19 @@ static void worker(void) {
         "executing APEX process is not RUNNING");
   check(pok_thread_sleep(20000) == POK_ERRNO_OK, "worker sleep");
   check(peer_ran, "resumed aperiodic peer did not execute");
+  GET_PROCESS_STATUS(peer_id, &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == DORMANT,
+        "peer did not become DORMANT after STOP_SELF");
+  peer_ran = FALSE;
+  START(peer_id, &rc);
+  check(rc == NO_ERROR, "restart peer before STOP");
+  STOP(peer_id, &rc);
+  check(rc == NO_ERROR, "stop ready aperiodic peer");
+  GET_PROCESS_STATUS(peer_id, &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == DORMANT,
+        "peer did not become DORMANT after STOP");
+  check(pok_thread_sleep(20000) == POK_ERRNO_OK, "observer sleep");
+  check(!peer_ran, "stopped peer executed");
   printf("[apex-process] Public process identity verified\n");
   pok_shutdown();
 }

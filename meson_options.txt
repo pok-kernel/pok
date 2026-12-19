@@ -93,3 +93,6 @@ option('leon3_apex_blackboard', type: 'boolean', value: false,
 
 option('leon3_apex_buffer', type: 'boolean', value: false,
   description: 'Build the shared APEX buffer lifecycle fixture on SPARC LEON3')
+
+option('prep_apex_buffer', type: 'boolean', value: false,
+  description: 'Build the shared APEX buffer lifecycle fixture on PowerPC PReP')

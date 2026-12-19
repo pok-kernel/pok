@@ -197,7 +197,7 @@ jobs:
       - name: Test RP2350 Cortex-M33 scheduling and MPU recovery in QEMU
         run: |
           PATH=/usr/bin:/bin /usr/bin/meson setup build-pico2-qemu --cross-file build-aux/cross/pico2.ini -Drp2350_qemu=true
-          /usr/bin/meson test -C build-pico2-qemu --print-errorlogs rp2350-schedule-qemu
+          /usr/bin/meson test -C build-pico2-qemu --print-errorlogs rp2350-schedule-qemu rp2350-sampling-qemu
 
   pico2-hazard3:
     name: Pico 2 Hazard3

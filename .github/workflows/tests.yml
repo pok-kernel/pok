@@ -495,6 +495,13 @@ jobs:
           build-aux/test-ppc-prep build-ppc arinc653_buffer_lifecycle '[apex-process] Buffer sender and receiver lifecycle verified'
           diff -u testsuite/unitary_tests/arinc653_buffer_lifecycle/expected.txt \
             <(grep '^\[apex-process\] ' build-ppc/arinc653_buffer_lifecycle.log)
+      - name: Verify priority-ceiling mutexes on PowerPC PReP
+        run: |
+          meson configure build-ppc -Dprep_mutex_ceiling=true
+          meson compile -C build-ppc
+          build-aux/test-ppc-prep build-ppc mutex_ceiling "$(cat testsuite/unitary_tests/mutex_ceiling/expected.txt)"
+          grep -F '[ceiling] ' build-ppc/mutex_ceiling.log |
+            diff -u testsuite/unitary_tests/mutex_ceiling/expected.txt -
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

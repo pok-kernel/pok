@@ -16,7 +16,7 @@
 
 #include <arinc653/sampling.h>
 #include <arinc653/types.h>
-#ifdef __arm__
+#if defined(__arm__) || defined(POK_ARCH_RISCV)
 #include <arinc653/arm-sampling.h>
 #include <core/syscall.h>
 

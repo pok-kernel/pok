@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 qemu, image = sys.argv[1:3]
-riscv = sys.argv[3:] == ["riscv"]
+riscv = "riscv" in sys.argv[3:]
 machine_args = (["-M", "virt", "-bios", "none", "-serial", "stdio"] if riscv else
                 ["-M", "mps2-an521", "-serial", "none", "-semihosting-config",
                  "enable=on,target=native,userspace=off"])
@@ -26,10 +26,11 @@ run = subprocess.run(
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
-if sys.argv[3:] == ["sampling"]:
+if "sampling" in sys.argv[3:]:
     expected = ["[sampling] latest value, expiry and endpoint checks passed"]
     observed = [line for line in run.stdout.splitlines()
-                if line.startswith(("[sampling]", "POK fault:", "POK Cortex-M33 fault"))]
+                if line.startswith(("[sampling]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Hazard3 kernel fault"))]
     if run.returncode != 0 or observed != expected:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)

@@ -27,5 +27,9 @@ int main(void) {
       return 2;
   }
   for (;;)
+#ifdef __riscv
+    asm volatile("nop");
+#else
     asm volatile("wfi");
+#endif
 }

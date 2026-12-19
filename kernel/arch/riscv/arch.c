@@ -130,12 +130,19 @@ static bool_t contains(uint32_t base, uint32_t size, uint32_t addr,
   return addr >= base && length <= size && addr - base <= size - length;
 }
 
+#include <core/small-partition-sampling.h>
+
 static void syscall(struct context *ctx, uint32_t pid) {
   const uint32_t base = pok_partitions[pid].base_addr;
   const uint32_t addr = ctx->x[11], length = ctx->x[12], arity = ctx->x[17];
   pok_ret_t result = POK_ERRNO_EPERM;
   ctx->pc += 4; /* ECALL is always a 32-bit instruction. */
   switch (ctx->x[10]) {
+#ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
+  case ARM_SAMPLING_SVC:
+    ctx->x[10] = arity == 2 ? sampling_call(base, pid, addr, length) : 3;
+    return;
+#endif
   case POK_SYSCALL_CONSWRITE:
     if (arity != 2 || length > 128 || !contains(base, SLOT_SIZE, addr, length))
       result = POK_ERRNO_EINVAL;

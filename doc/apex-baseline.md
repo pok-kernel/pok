@@ -12,15 +12,38 @@ Each service has a source-level default and optional target overrides:
 that returns without doing the requested work, `known-gap` records a concrete
 discrepancy, and `unverified` means implementation evidence only. A fixture
 records the behavior tested, not a pass for the entire service. Fixture
-evidence applies only to single-core x86/QEMU in this matrix. Native IPC
+evidence in the matrix applies only to single-core x86/QEMU. Native IPC
 fixtures verify backend behavior, not APEX return codes or OUT parameters.
-Other targets have boot, scheduling or generated-example coverage, not
-equivalent evidence for these cases. No multicore profile is claimed.
+This inventory is distinct from the cross-target evidence below. No
+multicore profile is claimed.
 
 The initial parity baseline is the configured sampling exchange and
 numeric-error status cases through C APEX, plus the five named native IPC
 backend fixtures. Extend those cases before treating another port as on par;
 the existing cases alone are not the Phase 1 exit criteria.
+
+## Cross-target coverage in CI
+
+These are selected, checked behaviors, not a declaration of full service
+parity. The [CI workflow](../.github/workflows/tests.yml) is the source of
+truth for which deployments and fixtures run.
+
+| Target | Current coverage beyond boot | What this does not establish |
+| --- | --- | --- |
+| x86/QEMU | Reference single-core timing, lifecycle, IPC, and health-monitoring fixtures. | The same behavior on other ports. |
+| PowerPC/PReP | Shared APEX finite/periodic timing; public warm recovery in the PReP error fixture; process and buffer behavior in generated SIGAda09. | SIGAda09 is not a substitute for running the remaining shared fixtures. |
+| SPARC/LEON3 | Shared timing, partition status/mode, process lifecycle, sampling, and blocking APEX event fixtures. | Equivalent coverage of the remaining IPC and health-monitoring paths. |
+| STM32L475 | Cortex-M scheduling and fault probes, plus generated sampling and FIFO examples. | The ARM sampling/FIFO implementation is distinct; these checks do not verify generic blocking IPC or the full public timing and lifecycle fixtures. |
+| Pico 2 Cortex-M33 | UF2 build and scheduling/MPU recovery checks in QEMU using the Cortex-M33 test platform. | The shared APEX lifecycle and IPC fixtures or the behavior of the RP2350 MPU, timer, and restart on a board. |
+| Pico 2 Hazard3 | UF2 build and scheduling/PMP checks on QEMU RV32 virt. | The shared APEX lifecycle and IPC fixtures or Hazard3-specific PMP, timer, and restart on a board. |
+
+Record unavailable or failing baseline behavior explicitly under
+[#291](https://github.com/pok-kernel/pok/issues/291),
+[#292](https://github.com/pok-kernel/pok/issues/292), or
+[#293](https://github.com/pok-kernel/pok/issues/293).
+For the Pico 2 and Cortex-M ports, keep build, emulator, and board results
+separate. See [Pico 2 build and test notes](meson-rp2350.md) for the emulator
+substitutions and hardware procedure.
 
 ## Shared fixture format
 

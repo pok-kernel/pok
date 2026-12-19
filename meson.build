@@ -508,7 +508,7 @@ if ppc and get_option('prep_warm_recovery')
   scenarios += ['arinc653_errors']
 endif
 if ppc and get_option('prep_apex_time')
-  scenarios += ['arinc653_time']
+  scenarios += ['arinc653_time', 'arinc653_time_rr']
 endif
 if ppc and get_option('prep_apex_partition')
   scenarios += ['arinc653_partition']
@@ -557,7 +557,7 @@ endif
 if sparc
   scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
   if get_option('leon3_apex_time')
-    scenarios += ['arinc653_time']
+    scenarios += ['arinc653_time', 'arinc653_time_rr']
   endif
   if get_option('leon3_apex_partition')
     scenarios += ['arinc653_partition']
@@ -768,6 +768,9 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if ppc and scenario in ['arinc653_errors', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle']
       config_name = 'config-prep.yaml'
+    endif
+    if scenario == 'arinc653_time_rr' and (ppc or sparc)
+      config_name = ppc ? 'config-rr-prep.yaml' : 'config-rr-leon3.yaml'
     endif
     config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.

@@ -34,6 +34,10 @@ static void worker(void) {
   PROCESS_ID_TYPE id = -1;
   GET_MY_ID(&id, &rc);
   check(rc == NO_ERROR && id == worker_id, "GET_MY_ID returned a native ID");
+  PROCESS_STATUS_TYPE status;
+  GET_PROCESS_STATUS(id, &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == RUNNING,
+        "executing APEX process is not RUNNING");
   printf("[apex-process] Public process identity verified\n");
   pok_shutdown();
 }
@@ -64,6 +68,7 @@ int main(void) {
             status.ATTRIBUTES.NAME[0] == 'w',
         "APEX GET_PROCESS_STATUS attributes");
   check(status.ATTRIBUTES.DEADLINE == SOFT, "APEX status changed SOFT to HARD");
+  check(status.PROCESS_STATE == DORMANT, "new APEX process is not DORMANT");
   START(worker_id, &rc);
   check(rc == NO_ERROR, "APEX START");
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);

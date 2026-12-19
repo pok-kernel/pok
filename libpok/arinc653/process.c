@@ -85,6 +85,11 @@ void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
   }
   process_status->DEADLINE_TIME = attr.deadline;
   process_status->PROCESS_STATE = attr.state;
+  /* The scheduler keeps the executing thread in its runnable state. */
+  uint32_t current_thread;
+  if (pok_thread_id(&current_thread) == POK_ERRNO_OK &&
+      current_thread == core_process_id)
+    process_status->PROCESS_STATE = RUNNING;
   strcpy(process_status->ATTRIBUTES.NAME,
          arinc_process_attribute[process_id].NAME);
   process_status->ATTRIBUTES.BASE_PRIORITY =

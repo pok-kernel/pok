@@ -653,6 +653,9 @@ foreach scenario : scenarios + example_directories.keys()
       if framed
         args += ['-DPOK_NEEDS_ARINC653_QUEUEING=1']
       endif
+      if scenario == 'local_middleware_sampling' and name == 'pr2'
+        args += ['-DPOK_NEEDS_ARINC653_SAMPLING=1']
+      endif
       lib = static_library(target + '-pok', libpok_c, header,
         include_directories: libpok_includes, c_args: args)
       sources = files(part / 'main.c', part / 'activity.c',

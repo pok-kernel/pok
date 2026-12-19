@@ -16,6 +16,9 @@
 #include "subprograms.h"
 #include "types.h"
 #include <core/thread.h>
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+#include <arinc653/sampling.h>
+#endif
 #include <libc/stdio.h>
 #include <middleware/port.h>
 
@@ -50,6 +53,21 @@ void pingme_job(void) {
 #ifdef POK_LOCAL_MIDDLEWARE_SMOKE
       smoke_check(length == sizeof(data_sink_request_var), "payload length");
       smoke_check(data_sink_request_var == 4, "sampling returns latest write");
+      APEX_BYTE sample[sizeof(simple_type)];
+      MESSAGE_SIZE_TYPE apex_length;
+      VALIDITY_TYPE apex_validity;
+      RETURN_CODE_TYPE rc;
+      READ_SAMPLING_MESSAGE(port_pingme_data_sink, sample, &apex_length,
+                            &apex_validity, &rc);
+      smoke_check(rc == NO_ERROR && apex_length == sizeof(sample),
+                  "APEX sampling read length");
+      if (!valid) {
+        SAMPLING_PORT_STATUS_TYPE status;
+        smoke_check(apex_validity == INVALID, "APEX sampling read expiry");
+        GET_SAMPLING_PORT_STATUS(port_pingme_data_sink, &status, &rc);
+        smoke_check(rc == NO_ERROR && status.LAST_MSG_VALIDITY == INVALID,
+                    "APEX sampling status expiry");
+      }
       if (valid && !fresh_seen) {
         printf("[local] fresh sample %d\n", data_sink_request_var);
         fresh_seen = 1;

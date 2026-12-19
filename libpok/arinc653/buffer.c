@@ -19,6 +19,12 @@
 #include <middleware/port.h>
 #include <types.h>
 
+/* The native buffer API takes microseconds; preserve its zero and infinite
+ * sentinels. Round positive APEX waits up so they remain blocking waits. */
+static uint64_t buffer_timeout_us(SYSTEM_TIME_TYPE timeout) {
+  return timeout > 0 ? ((uint64_t)timeout + 999) / 1000 : (uint64_t)timeout;
+}
+
 static RETURN_CODE_TYPE buffer_result(pok_ret_t result) {
   switch (result) {
   case POK_ERRNO_OK:
@@ -76,7 +82,8 @@ void SEND_BUFFER(
     /*in */ SYSTEM_TIME_TYPE TIME_OUT,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
-  core_ret = pok_buffer_send(BUFFER_ID, MESSAGE_ADDR, LENGTH, TIME_OUT);
+  core_ret = pok_buffer_send(BUFFER_ID, MESSAGE_ADDR, LENGTH,
+                             buffer_timeout_us(TIME_OUT));
   *RETURN_CODE = buffer_result(core_ret);
 }
 
@@ -88,7 +95,8 @@ void RECEIVE_BUFFER(
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
   pok_port_size_t core_size = 0;
-  core_ret = pok_buffer_receive(BUFFER_ID, TIME_OUT, MESSAGE_ADDR, &core_size);
+  core_ret = pok_buffer_receive(BUFFER_ID, buffer_timeout_us(TIME_OUT),
+                                MESSAGE_ADDR, &core_size);
   *LENGTH = (APEX_INTEGER)core_size;
   *RETURN_CODE = buffer_result(core_ret);
 }

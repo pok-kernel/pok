@@ -189,8 +189,12 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
   case POK_SYSCALL_THREAD_SET_PRIORITY:
     return pok_thread_set_priority(args->arg1, args->arg2);
   case POK_SYSCALL_THREAD_RESUME:
+    if (args->arg2 != 0)
+      return pok_thread_resume_apex(args->arg1);
     return pok_thread_resume(args->arg1);
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+    if (args->arg2 != 0)
+      return pok_thread_suspend_apex(args->arg1);
     return pok_thread_suspend_target(args->arg1);
   case POK_SYSCALL_THREAD_RESTART:
     return pok_partition_restart_thread(args->arg1);

@@ -20,7 +20,7 @@ partitions:
       features: [arinc653_process, timer, console, libc, shutdown]
       scheduler: fifo
       threads:
-          count: 3
+          count: 4
           features: [sleep]
       size: 120kB
       objects: ["main.o"]

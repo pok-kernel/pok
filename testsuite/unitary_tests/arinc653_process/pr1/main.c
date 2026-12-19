@@ -19,6 +19,8 @@
 #include <libc/stdio.h>
 
 static PROCESS_ID_TYPE worker_id;
+static PROCESS_ID_TYPE peer_id;
+static volatile bool_t peer_ran;
 
 static void check(bool_t ok, const char *why) {
   if (!ok) {
@@ -27,12 +29,24 @@ static void check(bool_t ok, const char *why) {
   }
 }
 
+static void peer(void) {
+  peer_ran = TRUE;
+  STOP_SELF();
+}
+
 static void native_thread(void) {
   PROCESS_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
   GET_PROCESS_STATUS(worker_id, &status, &rc);
   check(rc == NO_ERROR && status.PROCESS_STATE == WAITING,
         "sleeping APEX process is not WAITING");
+  SUSPEND(peer_id, &rc);
+  check(rc == NO_ERROR && !peer_ran, "suspend of ready aperiodic peer");
+  GET_PROCESS_STATUS(peer_id, &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == WAITING,
+        "suspended peer is not WAITING");
+  RESUME(peer_id, &rc);
+  check(rc == NO_ERROR, "resume of suspended aperiodic peer");
   pok_thread_stop_self();
 }
 
@@ -46,6 +60,7 @@ static void worker(void) {
   check(rc == NO_ERROR && status.PROCESS_STATE == RUNNING,
         "executing APEX process is not RUNNING");
   check(pok_thread_sleep(20000) == POK_ERRNO_OK, "worker sleep");
+  check(peer_ran, "resumed aperiodic peer did not execute");
   printf("[apex-process] Public process identity verified\n");
   pok_shutdown();
 }
@@ -79,6 +94,19 @@ int main(void) {
   check(status.PROCESS_STATE == DORMANT, "new APEX process is not DORMANT");
   START(worker_id, &rc);
   check(rc == NO_ERROR, "APEX START");
+  PROCESS_ATTRIBUTE_TYPE observer_peer = {
+      .ENTRY_POINT = peer,
+      .BASE_PRIORITY = 3,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .STACK_SIZE = POK_DEFAULT_STACK_SIZE,
+      .DEADLINE = SOFT,
+      .NAME = "peer",
+  };
+  CREATE_PROCESS(&observer_peer, &peer_id, &rc);
+  check(rc == NO_ERROR, "create aperiodic peer");
+  START(peer_id, &rc);
+  check(rc == NO_ERROR, "start aperiodic peer");
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;
 }

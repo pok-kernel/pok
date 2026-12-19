@@ -61,5 +61,17 @@ p.write_text('#include <libc/stdio.h>\n'+s.replace(n,'''    if (ret == NO_ERROR 
         printf("[prep-process] process status mismatch\\n"); for (;;) {}
       }
       printf("[prep-process] identity and status verified\\n");
+      SYSTEM_TIME_TYPE before, after;
+      
+      GET_TIME(&before, &rc);
+      if (rc != NO_ERROR) { printf("[prep-time] clock failed\\n"); for (;;) {} }
+      
+      TIMED_WAIT(1, &rc);
+      if (rc != NO_ERROR) { printf("[prep-time] TIMED_WAIT failed\\n"); for (;;) {} }
+      GET_TIME(&after, &rc);
+      if (rc != NO_ERROR || after <= before) {
+        printf("[prep-time] positive delay was rounded to zero\\n"); for (;;) {}
+      }
+      printf("[prep-time] positive sub-microsecond delay verified\\n");
     }
 '''+n))

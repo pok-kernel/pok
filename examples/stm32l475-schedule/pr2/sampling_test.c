@@ -16,6 +16,24 @@
 #include <core/syscall.h>
 #include <libc/stdio.h>
 
+#ifdef __riscv
+#include <core/time.h>
+#endif
+
+static void pause_polling(void) {
+#ifdef __riscv
+  pok_time_t before, now;
+  if (pok_time_gettick(&before) != POK_ERRNO_OK)
+    return;
+  do {
+    if (pok_time_gettick(&now) != POK_ERRNO_OK)
+      return;
+  } while (now - before < 1000000);
+#else
+  asm volatile("wfi");
+#endif
+}
+
 int main(void) {
   SAMPLING_PORT_NAME_TYPE name = "updates_in";
   SAMPLING_PORT_ID_TYPE id, found;
@@ -44,12 +62,12 @@ int main(void) {
   do {
     READ_SAMPLING_MESSAGE(id, (MESSAGE_ADDR_TYPE)&value, &size, &valid, &rc);
     if (rc == NO_ACTION)
-      asm volatile("wfi");
+      pause_polling();
   } while (rc == NO_ACTION);
   if (rc != NO_ERROR || size != 4 || value != 2 || valid != VALID)
     return 5;
   do {
-    asm volatile("wfi");
+    pause_polling();
     READ_SAMPLING_MESSAGE(id, (MESSAGE_ADDR_TYPE)&value, &size, &valid, &rc);
     if (rc != NO_ERROR || size != 4 || value != 2 || ++count > 500)
       return 6;

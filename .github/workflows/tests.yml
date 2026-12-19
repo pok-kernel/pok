@@ -443,7 +443,7 @@ jobs:
           path: /github/home/.ccache
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
-      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross -Dprep_warm_recovery=true -Dprep_apex_time=true -Dprep_apex_partition=true -Dprep_apex_process=true -Dprep_apex_sampling=true -Dprep_apex_event=true -Dprep_apex_blackboard=true
+      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross -Dprep_warm_recovery=true -Dprep_apex_time=true -Dprep_apex_partition=true -Dprep_apex_process=true -Dprep_apex_sampling=true -Dprep_apex_event=true -Dprep_apex_blackboard=true -Dprep_apex_semaphore=true
       - run: meson compile -C build-ppc
       - run: build-aux/test-ppc-prep build-ppc
       - name: Verify APEX timing on PowerPC PReP
@@ -478,6 +478,11 @@ jobs:
           build-aux/test-ppc-prep build-ppc arinc653_blackboard_lifecycle '[apex-process] Blackboard lifecycle verified'
           diff -u testsuite/unitary_tests/arinc653_blackboard_lifecycle/expected.txt \
             <(grep '^\[apex-process\] ' build-ppc/arinc653_blackboard_lifecycle.log)
+      - name: Verify APEX semaphore lifecycle on PowerPC PReP
+        run: |
+          build-aux/test-ppc-prep build-ppc arinc653_resource_lifecycle '[apex-process] Semaphore waiter lifecycle verified'
+          grep -F '[apex-process] ' build-ppc/arinc653_resource_lifecycle.log |
+            diff -u testsuite/unitary_tests/arinc653_resource_lifecycle/expected.txt -
       - name: Verify APEX warm restart on PowerPC PReP
         run: |
           build-aux/test-ppc-prep build-ppc arinc653_errors '[hm] application error attributed to receiver'

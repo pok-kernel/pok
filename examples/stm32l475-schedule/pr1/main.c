@@ -18,6 +18,9 @@
 #include "../../../testsuite/unitary_tests/apex-clock-check.h"
 #include <core/shutdown.h>
 #include <libc/stdio.h>
+#ifdef POK_NEEDS_ARINC653_PROCESS
+#include "../../../testsuite/unitary_tests/apex-timed-wait-check.h"
+#endif
 
 static volatile unsigned int initialized = 23;
 static volatile unsigned int zeroed;
@@ -28,6 +31,12 @@ static int run_schedule(void) {
     return 1;
   zeroed = 42;
   printf("[schedule] A\n");
+#ifdef POK_SMALL_PERIODIC_TEST
+  if (!apex_periodic_release_checks()) {
+    printf("Unexpected periodic release spacing\n");
+    return 1;
+  }
+#endif
   /* Keep A runnable; the kernel must preempt it to run B, then resume A. */
 #ifdef POK_RESTART_TEST
   const pok_time_t finish = 41000000;
@@ -68,7 +77,7 @@ static int run_schedule(void) {
 }
 
 #ifdef POK_NEEDS_ARINC653_PROCESS
-#include "../../../testsuite/unitary_tests/apex-timed-wait-check.h"
+
 #include "../../apex-worker-check.h"
 
 static void worker(void) {

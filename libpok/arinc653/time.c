@@ -37,7 +37,7 @@ void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
 
 #endif
 
-#ifndef POK_ARCH_ARM
+#if !defined(POK_ARCH_ARM) || defined(POK_NEEDS_THREAD_SLEEP)
 void PERIODIC_WAIT(RETURN_CODE_TYPE *return_code) {
   pok_ret_t core_ret;
   core_ret = pok_thread_period_apex();

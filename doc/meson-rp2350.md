@@ -90,3 +90,14 @@ not emulate the Pico 2 hardware or Boot ROM.
 meson setup build-pico2-riscv-qemu --cross-file build-aux/cross/pico2-riscv.ini -Drp2350_qemu=true
 meson test -C build-pico2-riscv-qemu --print-errorlogs rp2350-riscv-schedule-qemu
 ```
+
+
+## Periodic APEX worker on the bench
+
+Add `-Drp2350_periodic_bench=true` to either physical Pico 2 setup
+command above. With the default example selection, the build also
+produces `periodic-rp2350-schedule-pok.uf2` (Arm) or
+`periodic-rp2350-riscv-schedule-pok.uf2` (Hazard3).
+Flash the image for the selected core, then check the UART transcript
+for worker release spacing and the existing isolation and cold-restart
+success markers. Building a UF2 is not a hardware test.

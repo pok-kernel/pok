@@ -15,10 +15,19 @@
 #include "../../../testsuite/unitary_tests/apex-clock-check.h"
 #include "../../apex-partition-check.h"
 #include <libc/stdio.h>
+#ifdef POK_NEEDS_ARINC653_PROCESS
+#include "../../../testsuite/unitary_tests/apex-timed-wait-check.h"
+#endif
 
 static int run_schedule(void) {
   pok_time_t now;
   printf("[rp2350] A\n");
+#ifdef POK_SMALL_PERIODIC_TEST
+  if (!apex_periodic_release_checks()) {
+    printf("Unexpected periodic release spacing\n");
+    return 1;
+  }
+#endif
   /* Remain runnable across B's slot, then confirm that A was resumed. */
   do {
     if (pok_time_gettick(&now) != POK_ERRNO_OK)
@@ -38,7 +47,7 @@ static int run_schedule(void) {
 }
 
 #ifdef POK_NEEDS_ARINC653_PROCESS
-#include "../../../testsuite/unitary_tests/apex-timed-wait-check.h"
+
 #include "../../apex-worker-check.h"
 
 static void worker(void) {

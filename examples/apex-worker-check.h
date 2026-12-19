@@ -21,8 +21,13 @@
 
 static inline int apex_run_worker(void (*entry)(void)) {
   PROCESS_ATTRIBUTE_TYPE attr = {
+#ifdef POK_SMALL_PERIODIC_TEST
+      .PERIOD = 4000000,
+      .TIME_CAPACITY = 2000000,
+#else
       .PERIOD = INFINITE_TIME_VALUE,
       .TIME_CAPACITY = INFINITE_TIME_VALUE,
+#endif
       .ENTRY_POINT = (SYSTEM_ADDRESS_TYPE)entry,
       .STACK_SIZE = 4096,
       .BASE_PRIORITY = 10,

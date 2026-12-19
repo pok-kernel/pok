@@ -12,7 +12,7 @@
  *                                      Copyright (c) 2026 POK team
  */
 
-#include "../../apex-clock-check.h"
+#include "../../../testsuite/unitary_tests/apex-clock-check.h"
 #include <core/shutdown.h>
 #include <libc/stdio.h>
 

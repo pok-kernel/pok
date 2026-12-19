@@ -443,7 +443,7 @@ jobs:
           path: /github/home/.ccache
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
-      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross -Dprep_warm_recovery=true -Dprep_apex_time=true -Dprep_apex_partition=true -Dprep_apex_process=true -Dprep_apex_sampling=true -Dprep_apex_event=true
+      - run: meson setup build-ppc --cross-file misc/powerpc-prep.cross -Dprep_warm_recovery=true -Dprep_apex_time=true -Dprep_apex_partition=true -Dprep_apex_process=true -Dprep_apex_sampling=true -Dprep_apex_event=true -Dprep_apex_blackboard=true
       - run: meson compile -C build-ppc
       - run: build-aux/test-ppc-prep build-ppc
       - name: Verify APEX timing on PowerPC PReP
@@ -470,6 +470,11 @@ jobs:
           build-aux/test-ppc-prep build-ppc arinc653_event_lifecycle '[apex-process] Event waiter lifecycle verified'
           grep -F '[apex-process] ' build-ppc/arinc653_event_lifecycle.log |
             diff -u testsuite/unitary_tests/arinc653_event_lifecycle/expected.txt -
+      - name: Verify APEX blackboard lifecycle on PowerPC PReP
+        run: |
+          build-aux/test-ppc-prep build-ppc arinc653_blackboard_lifecycle '[apex-process] Blackboard lifecycle verified'
+          diff -u testsuite/unitary_tests/arinc653_blackboard_lifecycle/expected.txt \
+            <(grep '^\[apex-process\] ' build-ppc/arinc653_blackboard_lifecycle.log)
       - name: Verify APEX warm restart on PowerPC PReP
         run: |
           build-aux/test-ppc-prep build-ppc arinc653_errors '[hm] application error attributed to receiver'
@@ -536,7 +541,7 @@ jobs:
           path: /github/home/.ccache
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
-      - run: meson setup build-sparc --cross-file misc/sparc-leon3.cross -Dleon3_apex_time=true -Dleon3_apex_partition=true -Dleon3_apex_process=true -Dleon3_apex_sampling=true -Dleon3_apex_event=true -Dleon3_apex_semaphore=true
+      - run: meson setup build-sparc --cross-file misc/sparc-leon3.cross -Dleon3_apex_time=true -Dleon3_apex_partition=true -Dleon3_apex_process=true -Dleon3_apex_sampling=true -Dleon3_apex_event=true -Dleon3_apex_semaphore=true -Dleon3_apex_blackboard=true
       - run: meson compile -C build-sparc
       - run: build-aux/test-sparc-leon3 build-sparc
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_time
@@ -545,6 +550,7 @@ jobs:
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_sampling
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_event_lifecycle
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_resource_lifecycle
+      - run: build-aux/test-sparc-leon3 build-sparc arinc653_blackboard_lifecycle
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

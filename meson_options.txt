@@ -84,3 +84,9 @@ option('leon3_apex_semaphore', type: 'boolean', value: false,
 
 option('prep_apex_event', type: 'boolean', value: false,
   description: 'Build the shared APEX event lifecycle fixture on PowerPC PReP')
+
+option('prep_apex_blackboard', type: 'boolean', value: false,
+  description: 'Build the shared APEX blackboard lifecycle fixture on PowerPC PReP')
+
+option('leon3_apex_blackboard', type: 'boolean', value: false,
+  description: 'Build the shared APEX blackboard lifecycle fixture on SPARC LEON3')

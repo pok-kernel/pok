@@ -23,6 +23,14 @@ static SAMPLING_PORT_ID_TYPE id;
 static void exchange(void) {
   RETURN_CODE_TYPE rc;
   APEX_BYTE payload[2] = {0x42, 0x17};
+  APEX_BYTE invalid_read[4];
+  MESSAGE_SIZE_TYPE length;
+  VALIDITY_TYPE validity;
+  READ_SAMPLING_MESSAGE(id, invalid_read, &length, &validity, &rc);
+  if (rc != INVALID_MODE) {
+    printf("Unexpected return code reading a source port: %d\n", rc);
+    pok_shutdown();
+  }
   for (;;) {
     WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
     if (rc != NO_ERROR) {

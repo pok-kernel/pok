@@ -89,7 +89,7 @@ void pingme_job(void) {
         smoke_check(pok_buffer_receive(buffer_id, 0, &data_sink_request_var,
                                        &length) == POK_ERRNO_EMPTY,
                     "buffer empty after drain");
-        APEX_BYTE payload[sizeof(simple_type)];
+        APEX_BYTE payload[sizeof(simple_type)] = {0};
         MESSAGE_SIZE_TYPE apex_length;
         RETURN_CODE_TYPE rc;
         RECEIVE_BUFFER(buffer_id, 0, payload, &apex_length, &rc);
@@ -101,6 +101,17 @@ void pingme_job(void) {
         smoke_check(pok_time_get(&after) == POK_ERRNO_OK, "buffer clock");
         smoke_check(after - before >= 1000000 && after - before < 100000000,
                     "APEX buffer wait did not use nanoseconds");
+        /* Two messages fill this fixture's eight-byte buffer. */
+        for (unsigned i = 0; i < 2; ++i) {
+          SEND_BUFFER(buffer_id, payload, sizeof(payload), 0, &rc);
+          smoke_check(rc == NO_ERROR, "APEX buffer fill");
+        }
+        smoke_check(pok_time_get(&before) == POK_ERRNO_OK, "buffer clock");
+        SEND_BUFFER(buffer_id, payload, sizeof(payload), 1000000, &rc);
+        smoke_check(rc == TIMED_OUT, "APEX full buffer timed send");
+        smoke_check(pok_time_get(&after) == POK_ERRNO_OK, "buffer clock");
+        smoke_check(after - before >= 1000000 && after - before < 100000000,
+                    "APEX buffer send did not use nanoseconds");
         printf("[local] buffer empty after drain\n");
         pok_shutdown();
       }

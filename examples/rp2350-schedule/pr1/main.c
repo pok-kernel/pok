@@ -13,7 +13,7 @@
  */
 
 #include "../../apex-partition-check.h"
-#include "../../apex-clock-check.h"
+#include "../../../testsuite/unitary_tests/apex-clock-check.h"
 #include <libc/stdio.h>
 
 int main(void) {

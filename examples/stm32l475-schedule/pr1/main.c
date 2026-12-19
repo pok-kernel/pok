@@ -16,7 +16,7 @@
 #include "../../apex-partition-check.h"
 #endif
 #include <core/shutdown.h>
-#include "../../apex-clock-check.h"
+#include "../../../testsuite/unitary_tests/apex-clock-check.h"
 #include <libc/stdio.h>
 
 static volatile unsigned int initialized = 23;

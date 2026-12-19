@@ -609,6 +609,9 @@ if rp2350 or riscv
   endif
   arm_examples = [riscv ? 'rp2350-riscv-schedule' : 'rp2350-schedule']
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
+  if rp2350_qemu and not riscv and scenarios.length() != 0
+    scenarios += ['rp2350-sampling']
+  endif
 elif arm
   if ramses_output != '' or ocarina_output != '' or (spar_output != '' and not arm_aadl)
     error('Cortex-M4 supports only the STM32 Spar deployment')
@@ -802,6 +805,9 @@ foreach scenario : scenarios + example_directories.keys()
     partitions = []
     slot = 0
     partition_source_dir = riscv ? 'examples/rp2350-schedule' : directory
+    if scenario == 'rp2350-sampling'
+      partition_source_dir = 'examples/stm32l475-schedule'
+    endif
     foreach line : manifest.strip().split('\n')
       fields = line.split()
       name = fields[0]
@@ -1001,9 +1007,15 @@ foreach scenario : scenarios + example_directories.keys()
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
   if rp2350_qemu
+    runner_mode = []
+    if riscv
+      runner_mode = ['riscv']
+    elif scenario == 'rp2350-sampling'
+      runner_mode = ['sampling']
+    endif
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
       (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +
-      (riscv ? ['riscv'] : []), timeout: 20)
+      runner_mode, timeout: 20)
   elif rp2350 or riscv
     bin = custom_target(scenario + '-bin', input: image,
       output: scenario + '-pok.bin', command: [objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@'])

@@ -26,6 +26,14 @@ run = subprocess.run(
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
+if sys.argv[3:] == ["sampling"]:
+    expected = ["[sampling] latest value, expiry and endpoint checks passed"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[sampling]", "POK fault:", "POK Cortex-M33 fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 expected = [
     "[rp2350] A",
     "[rp2350] B",

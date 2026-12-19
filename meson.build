@@ -522,6 +522,9 @@ endif
 if ppc and get_option('prep_apex_event')
   scenarios += ['arinc653_event_lifecycle']
 endif
+if ppc and get_option('prep_apex_blackboard')
+  scenarios += ['arinc653_blackboard_lifecycle']
+endif
 ramses_output = get_option('ramses_output')
 if ramses_output != ''
   scenarios += ['ramses_queueing']
@@ -570,6 +573,9 @@ if sparc
   endif
   if get_option('leon3_apex_event')
     scenarios += ['arinc653_event_lifecycle']
+  endif
+  if get_option('leon3_apex_blackboard')
+    scenarios += ['arinc653_blackboard_lifecycle']
   endif
   if get_option('leon3_apex_semaphore')
     scenarios += ['arinc653_resource_lifecycle']

@@ -20,6 +20,16 @@
 #include <libc/stdio.h>
 
 char *pok_blackboards_names[] = {"test", "second"};
+static void finish(void) {
+#if defined(__sparc__) || defined(__powerpc__)
+  /* The host runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static BLACKBOARD_ID_TYPE board, second_board;
 static PROCESS_ID_TYPE peer, second_peer;
 static volatile bool_t waiting, ran;
@@ -27,7 +37,7 @@ static volatile bool_t waiting, ran;
 static void check(bool_t valid, const char *why) {
   if (!valid) {
     printf("[apex-process] %s\n", why);
-    pok_shutdown();
+    finish();
   }
 }
 
@@ -87,7 +97,7 @@ static void controller(void) {
   check(rc == NO_ERROR && length == sizeof(value) && value == 42,
         "blackboard display was not retained");
   printf("[apex-process] Blackboard lifecycle verified\n");
-  pok_shutdown();
+  finish();
 }
 
 int main(void) {

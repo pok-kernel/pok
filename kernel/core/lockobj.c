@@ -171,7 +171,7 @@ pok_ret_t pok_lockobj_partition_create(pok_lockobj_id_t *id,
 }
 #endif
 
-pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
+static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex) {
   SPIN_LOCK(obj->eventspin);
 
   if (obj->initialized == FALSE) {
@@ -199,6 +199,15 @@ pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
 #endif
   uint64_t deadline = timeout ? timeout + POK_GETTICK() : 0;
 
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  if (apex) {
+    POK_CURRENT_THREAD.apex_event_wait = obj;
+    POK_CURRENT_THREAD.apex_event_deadline = deadline;
+    POK_CURRENT_THREAD.apex_event_signaled = FALSE;
+  }
+#else
+  (void)apex;
+#endif
   if (deadline > 0) {
     pok_sched_lock_current_thread_timed(deadline);
   } else {
@@ -210,7 +219,20 @@ pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
 
   pok_ret_t ret_wait;
   /* Here, we come back after we wait*/
-  if ((deadline != 0) && (POK_GETTICK() >= deadline)) {
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  if (apex) {
+    SPIN_LOCK(obj->eventspin);
+    if (POK_CURRENT_THREAD.apex_event_wait == obj)
+      pok_lockobj_remove_thread(&obj->event_fifo, POK_SCHED_CURRENT_THREAD);
+    ret_wait = POK_CURRENT_THREAD.apex_event_signaled ? POK_ERRNO_OK
+                                                      : POK_ERRNO_TIMEOUT;
+    POK_CURRENT_THREAD.apex_event_wait = NULL;
+    POK_CURRENT_THREAD.apex_event_deadline = 0;
+    POK_CURRENT_THREAD.apex_event_signaled = FALSE;
+    SPIN_UNLOCK(obj->eventspin);
+  } else
+#endif
+      if ((deadline != 0) && (POK_GETTICK() >= deadline)) {
     ret_wait = POK_ERRNO_TIMEOUT;
     SPIN_LOCK(obj->eventspin);
     pok_lockobj_remove_thread(&obj->event_fifo, POK_SCHED_CURRENT_THREAD);
@@ -225,6 +247,36 @@ pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
     return ret_lock;
   else
     return ret_wait;
+}
+
+pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
+  return event_wait(obj, timeout, FALSE);
+}
+
+typedef enum { EVENT_EXPIRED, EVENT_DEFERRED, EVENT_READY } event_wake_t;
+
+/* The caller holds eventspin and has removed the waiter from the FIFO. */
+static event_wake_t event_wake(pok_lockobj_t *obj, uint32_t id) {
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  pok_thread_t *thread = &pok_threads[id];
+  if (thread->apex_event_wait == obj) {
+    const bool_t expired = thread->apex_event_deadline &&
+                           thread->apex_event_deadline <= POK_GETTICK();
+    thread->apex_event_wait = NULL;
+    thread->apex_event_signaled = !expired;
+    const bool_t suspended = thread->state == POK_STATE_SUSPENDED_EVENT;
+    if (suspended)
+      thread->state = POK_STATE_SUSPENDED;
+    if (expired)
+      return EVENT_EXPIRED;
+    if (suspended)
+      return EVENT_DEFERRED;
+  }
+#else
+  (void)obj;
+#endif
+  pok_sched_unlock_thread(id);
+  return EVENT_READY;
 }
 
 uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj) {
@@ -243,19 +295,20 @@ uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj) {
 
 pok_ret_t pok_lockobj_eventsignal(pok_lockobj_t *obj) {
   SPIN_LOCK(obj->eventspin);
-  uint32_t tmp;
-
-  if (pok_lockobj_fifo_is_empty(&obj->event_fifo)) {
-    SPIN_UNLOCK(obj->eventspin);
-    return POK_ERRNO_NOTFOUND;
-  } else {
-    tmp = pok_lockobj_get_head(&obj->event_fifo);
-    pok_sched_unlock_thread(tmp);
+  while (!pok_lockobj_fifo_is_empty(&obj->event_fifo)) {
+    const uint32_t id = pok_lockobj_get_head(&obj->event_fifo);
     pok_lockobj_dequeue(&obj->event_fifo);
+    const event_wake_t wake = event_wake(obj, id);
+    if (wake == EVENT_EXPIRED)
+      continue;
+
     SPIN_UNLOCK(obj->eventspin);
-    pok_threads_schedule_one_proc(pok_threads[tmp].processor_affinity);
+    if (wake == EVENT_READY)
+      pok_threads_schedule_one_proc(pok_threads[id].processor_affinity);
     return POK_ERRNO_OK;
   }
+  SPIN_UNLOCK(obj->eventspin);
+  return POK_ERRNO_NOTFOUND;
 }
 
 pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj) {
@@ -265,9 +318,9 @@ pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj) {
 
   while (!pok_lockobj_fifo_is_empty(&obj->event_fifo)) {
     tmp = pok_lockobj_get_head(&obj->event_fifo);
-    pok_sched_unlock_thread(tmp);
     pok_lockobj_dequeue(&obj->event_fifo);
-    resched = TRUE;
+    if (event_wake(obj, tmp) == EVENT_READY)
+      resched = TRUE;
   }
 
   SPIN_UNLOCK(obj->eventspin);
@@ -534,6 +587,26 @@ pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id) {
 }
 #endif
 
+#if POK_CONFIG_NB_PROCESSORS == 1
+pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id) {
+  pok_thread_t *thread = &pok_threads[id];
+  pok_lockobj_t *obj = thread->apex_event_wait;
+  if (!obj)
+    return POK_ERRNO_MODE;
+
+  SPIN_LOCK(obj->eventspin);
+  const pok_ret_t ret = pok_lockobj_remove_thread(&obj->event_fifo, id);
+  if (ret == POK_ERRNO_OK) {
+    thread->apex_event_wait = NULL;
+    thread->apex_event_deadline = 0;
+    thread->apex_event_signaled = FALSE;
+    pok_sched_stop_thread(id);
+  }
+  SPIN_UNLOCK(obj->eventspin);
+  return ret;
+}
+#endif
+
 pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
                                         const pok_lockobj_lockattr_t *attr) {
   /* First, we check that the locked object belongs to the partition
@@ -576,6 +649,11 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
     ret = pok_lockobj_unlock(&pok_partitions_lockobjs[id], attr);
     return ret;
   }
+
+  case LOCKOBJ_OPERATION_EVENT_WAIT_APEX:
+    if (attr->obj_kind != POK_LOCKOBJ_KIND_EVENT)
+      return POK_ERRNO_EINVAL;
+    return event_wait(&pok_partitions_lockobjs[id], attr->timeout, TRUE);
 
   case LOCKOBJ_OPERATION_WAIT: {
     ret = pok_lockobj_eventwait(&pok_partitions_lockobjs[id], attr->timeout);

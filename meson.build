@@ -736,7 +736,7 @@ foreach scenario : scenarios + example_directories.keys()
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif
-      if scenario == 'standalone_events'
+      if scenario in ['standalone_events', 'arinc653_event_lifecycle']
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
       endif
       lib = static_library(target + '-pok', libpok_c, header,
@@ -827,7 +827,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_partition'
       receiver_filter = ['[apex-mode] ']
     endif
-    if scenario in ['arinc653_process', 'arinc653_resource_lifecycle']
+    if scenario in ['arinc653_process', 'arinc653_resource_lifecycle', 'arinc653_event_lifecycle']
       receiver_filter = ['[apex-process] ']
     endif
     if scenario in ['arinc653_time', 'arinc653_time_rr']

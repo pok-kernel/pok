@@ -1,0 +1,132 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2007-2026 POK team
+ */
+
+#include <arinc653/event.h>
+#include <arinc653/process.h>
+#include <core/partition.h>
+#include <core/shutdown.h>
+#include <core/thread.h>
+#include <libc/stdio.h>
+
+char *pok_arinc653_events_names[] = {"test"};
+static EVENT_ID_TYPE event;
+static PROCESS_ID_TYPE peers[4];
+static SYSTEM_TIME_TYPE timeout;
+static RETURN_CODE_TYPE expected_result;
+static volatile bool_t waiting, ran;
+
+static void check(bool_t valid, const char *why) {
+  if (!valid) {
+    printf("[apex-process] %s\n", why);
+    pok_shutdown();
+  }
+}
+
+static void waiter(void) {
+  RETURN_CODE_TYPE rc;
+  waiting = TRUE;
+  WAIT_EVENT(event, timeout, &rc);
+  check(rc == expected_result, "event waiter returned wrong result");
+  ran = TRUE;
+  STOP_SELF();
+}
+
+static void start_waiter(PROCESS_ID_TYPE peer, SYSTEM_TIME_TYPE delay,
+                         RETURN_CODE_TYPE result) {
+  PROCESS_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  timeout = delay;
+  expected_result = result;
+  waiting = FALSE;
+  ran = FALSE;
+  RESET_EVENT(event, &rc);
+  check(rc == NO_ERROR, "reset event");
+  START(peer, &rc);
+  check(rc == NO_ERROR, "start event waiter");
+  GET_PROCESS_STATUS(peer, &status, &rc);
+  check(rc == NO_ERROR && waiting && !ran && status.PROCESS_STATE == WAITING,
+        "peer has not blocked on the event");
+}
+
+static void controller(void) {
+  PROCESS_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  start_waiter(peers[0], INFINITE_TIME_VALUE, NO_ERROR);
+  SUSPEND(peers[0], &rc);
+  check(rc == NO_ERROR, "SUSPEND rejected an APEX event waiter");
+  RESUME(peers[0], &rc);
+  check(rc == NO_ERROR, "RESUME rejected a suspended event waiter");
+  GET_PROCESS_STATUS(peers[0], &status, &rc);
+  check(rc == NO_ERROR && !ran && status.PROCESS_STATE == WAITING,
+        "RESUME canceled a still-pending event wait");
+  SET_EVENT(event, &rc);
+  check(rc == NO_ERROR && ran, "resumed waiter did not observe event");
+
+  start_waiter(peers[1], 100000000, NO_ERROR);
+  SUSPEND(peers[1], &rc);
+  check(rc == NO_ERROR, "suspend second event waiter");
+  SET_EVENT(event, &rc);
+  check(rc == NO_ERROR && !ran, "setting event dispatched suspended waiter");
+  check(pok_thread_sleep(150000) == POK_ERRNO_OK, "wait past event deadline");
+  RESUME(peers[1], &rc);
+  check(rc == NO_ERROR && ran, "resumed waiter lost its event");
+
+  start_waiter(peers[2], INFINITE_TIME_VALUE, NO_ERROR);
+  STOP(peers[2], &rc);
+  check(rc == NO_ERROR, "STOP rejected an APEX event waiter");
+  GET_PROCESS_STATUS(peers[2], &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == DORMANT,
+        "stopped event waiter is not DORMANT");
+  SET_EVENT(event, &rc);
+  check(rc == NO_ERROR && !ran, "setting event dispatched a stopped waiter");
+
+  start_waiter(peers[3], 100000000, TIMED_OUT);
+  SUSPEND(peers[3], &rc);
+  check(rc == NO_ERROR, "suspend expiring event waiter");
+  check(pok_thread_sleep(150000) == POK_ERRNO_OK, "wait past event expiry");
+  SET_EVENT(event, &rc);
+  check(rc == NO_ERROR && !ran, "expired waiter ran before RESUME");
+  RESUME(peers[3], &rc);
+  check(rc == NO_ERROR && ran, "expired waiter did not return after RESUME");
+
+  printf("[apex-process] Event waiter lifecycle verified\n");
+  pok_shutdown();
+}
+
+int main(void) {
+  uint32_t native_id;
+  pok_thread_attr_t attr = {.entry = controller, .priority = 5};
+  check(pok_thread_create(&native_id, &attr) == POK_ERRNO_OK,
+        "controller create");
+  RETURN_CODE_TYPE rc;
+  EVENT_NAME_TYPE name = "test";
+  CREATE_EVENT(name, &event, &rc);
+  check(rc == NO_ERROR, "create event");
+  PROCESS_ATTRIBUTE_TYPE process = {
+      .ENTRY_POINT = waiter,
+      .BASE_PRIORITY = 10,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .STACK_SIZE = POK_DEFAULT_STACK_SIZE,
+      .DEADLINE = SOFT,
+      .NAME = "waiter",
+  };
+  for (unsigned i = 0; i < 4; ++i) {
+    process.NAME[0] = 'a' + i;
+    CREATE_PROCESS(&process, &peers[i], &rc);
+    check(rc == NO_ERROR, "create waiter");
+  }
+  pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+  return 0;
+}

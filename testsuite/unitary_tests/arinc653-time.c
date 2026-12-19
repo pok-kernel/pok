@@ -25,7 +25,7 @@ pok_ret_t pok_thread_sleep(pok_time_t us) {
   return POK_ERRNO_OK;
 }
 
-pok_ret_t pok_thread_period(void) { return POK_ERRNO_OK; }
+pok_ret_t pok_thread_period_apex(void) { return POK_ERRNO_OK; }
 
 pok_ret_t pok_time_get(pok_time_t *ns) {
   *ns = 0;

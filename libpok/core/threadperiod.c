@@ -21,3 +21,7 @@ pok_ret_t pok_thread_period() {
   return pok_syscall2(POK_SYSCALL_THREAD_PERIOD, (uint32_t)NULL,
                       (uint32_t)NULL);
 }
+
+pok_ret_t pok_thread_period_apex(void) {
+  return pok_syscall2(POK_SYSCALL_THREAD_PERIOD, 1, 0);
+}

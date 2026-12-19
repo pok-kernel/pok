@@ -49,6 +49,7 @@ pok_ret_t pok_thread_wait_infinite();
 void pok_thread_wrapper();
 pok_ret_t pok_thread_attr_init(pok_thread_attr_t *attr);
 pok_ret_t pok_thread_period();
+pok_ret_t pok_thread_period_apex(void);
 pok_ret_t pok_thread_id(uint32_t *thread_id);
 void pok_thread_init(void);
 pok_ret_t pok_thread_status(const uint32_t thread_id, pok_thread_attr_t *attr);

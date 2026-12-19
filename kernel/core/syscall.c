@@ -163,6 +163,10 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 #endif
 
   case POK_SYSCALL_THREAD_PERIOD:
+    /* The APEX caller requests the periodic-process mode check. */
+    if (args->arg1 != 0 && (POK_CURRENT_THREAD.period == 0 ||
+                            POK_CURRENT_THREAD.period == INFINITE_TIME_VALUE))
+      return POK_ERRNO_MODE;
     return pok_sched_end_period();
 
   case POK_SYSCALL_THREAD_SUSPEND:

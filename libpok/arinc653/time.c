@@ -37,7 +37,11 @@ void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
 
 void PERIODIC_WAIT(RETURN_CODE_TYPE *return_code) {
   pok_ret_t core_ret;
-  core_ret = pok_thread_period();
+  core_ret = pok_thread_period_apex();
+  if (core_ret == POK_ERRNO_MODE) {
+    *return_code = INVALID_MODE;
+    return;
+  }
   *return_code = (RETURN_CODE_TYPE)core_ret;
 }
 

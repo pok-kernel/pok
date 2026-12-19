@@ -566,7 +566,7 @@ endif
 if sparc
   scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
   if get_option('leon3_warm_recovery')
-    scenarios += ['arinc653_errors']
+    scenarios += ['arinc653_errors', 'arinc653_errors_numeric']
   endif
   if get_option('leon3_apex_time')
     scenarios += ['arinc653_time', 'arinc653_time_rr']
@@ -675,7 +675,7 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'testsuite/unitary_tests/arinc653_time'
   elif is_standalone_test
     directory = standalone_tests[scenario][0]
-  elif scenario == 'arinc653_errors'
+  elif scenario in ['arinc653_errors', 'arinc653_errors_numeric']
     directory = 'examples/arinc653-errors'
   elif scenario == 'stm32l475-fault-single'
     directory = 'examples/stm32l475-hello'
@@ -787,7 +787,7 @@ foreach scenario : scenarios + example_directories.keys()
     is_arm_lab = scenario in ['example-' + arm_lab, 'example-' + arm_ada_lab]
     generated_arm = scenario == 'stm32l475-aadl-schedule' or is_arm_lab
     config_name = scenario == 'arinc653_time_rr' ? 'config-rr.yaml' : 'config.yaml'
-    if sparc and scenario in ['arinc653_errors', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
+    if sparc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-leon3.yaml'
     endif
     if ppc and scenario in ['arinc653_errors', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
@@ -880,6 +880,9 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
       endif
+      if scenario == 'arinc653_errors_numeric'
+        source_args += ['-DPOK_LEON3_NUMERIC_RECOVERY']
+      endif
       if scenario == 'stm32l475-aadl-schedule'
         source_args += ['-DPOK_AADL_SCHEDULE_TEST']
       endif
@@ -913,11 +916,11 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['sched_fifo', 'arinc653_time', 'arinc653_time_rr', 'arinc653_process', 'standalone_events', 'local_middleware_buffer']
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
-    if scenario in ['arinc653_sampling', 'arinc653_errors']
+    if scenario in ['arinc653_sampling', 'arinc653_errors', 'arinc653_errors_numeric']
       extra_kernel = files(directory / 'ports.c')
       extra_kernel_args = ['-include', meson.project_source_root() / directory / 'ports.h']
     endif
-    if scenario == 'arinc653_errors'
+    if scenario in ['arinc653_errors', 'arinc653_errors_numeric']
       receiver_filter = ['[hm] ']
     endif
     if scenario == 'arinc653_partition'

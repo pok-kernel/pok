@@ -51,6 +51,23 @@ probe = r"""    if (ret == NO_ERROR && consumed_data_dvalue == 1) {
         printf("[prep-buffer] finite wait mismatch, return=%d, elapsed_ns_low=%u\n", timed_ret, (unsigned)(after-before));
         for (;;) {}
       }
+      for (unsigned i = 0; i < 3; ++i) {
+        SEND_BUFFER(consumed_data_id, probe, sizeof(probe), 0, &timed_ret);
+        if (timed_ret != NO_ERROR) {
+          printf("[prep-buffer] could not fill queue\n");
+          for (;;) {}
+        }
+      }
+      GET_TIME(&before, &clock_ret);
+      if (clock_ret != NO_ERROR) for (;;) {}
+      SEND_BUFFER(consumed_data_id, probe, sizeof(probe), 1000000, &timed_ret);
+      GET_TIME(&after, &clock_ret);
+      if (clock_ret != NO_ERROR || timed_ret != TIMED_OUT ||
+          after - before < 1000000 || after - before >= 100000000) {
+        printf("[prep-buffer] finite send mismatch, return=%d\n", timed_ret);
+        for (;;) {}
+      }
+      printf("[prep-buffer] finite send verified\n");
       printf("[prep-buffer] finite wait verified\n");
     }
 """

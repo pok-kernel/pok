@@ -21,13 +21,22 @@
 #include <libc/stdio.h>
 #include <middleware/port.h>
 
+static __attribute__((noreturn)) void finish(void) {
+#ifdef __powerpc__
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static pok_port_id_t port;
 static bool_t faulted;
 static bool_t application_raised;
 
 static void fail(const char *reason) {
   printf("[hm] %s\n", reason);
-  pok_shutdown();
+  finish();
 }
 
 static void handle_error(void) {
@@ -45,15 +54,23 @@ static void handle_error(void) {
         status.MESSAGE[2] != 'K' || status.FAILED_ADDRESS != 0)
       fail("unexpected application error status");
     printf("[hm] application error attributed to receiver\n");
-    pok_shutdown();
+    finish();
   }
 
+#ifdef __powerpc__
+  if (rc != NO_ERROR || status.ERROR_CODE != APPLICATION_ERROR ||
+      status.FAILED_PROCESS_ID != 1 || status.LENGTH != 1 ||
+      status.MESSAGE[0] != 'R' || !faulted)
+    fail("unexpected restart request");
+  printf("[hm] application error in receiver; requesting warm restart\n");
+#else
   // The receiver worker is the first thread after the partition's main thread.
   if (rc != NO_ERROR || status.ERROR_CODE != NUMERIC_ERROR ||
       status.FAILED_PROCESS_ID != 1 || status.LENGTH != 0 || !faulted)
     fail("unexpected error status");
 
   printf("[hm] numeric error in receiver; requesting warm restart\n");
+#endif
   SET_PARTITION_MODE(WARM_START, &rc);
   fail("warm restart returned");
 }
@@ -76,9 +93,21 @@ static void receive_values(void) {
       if (report_rc != NO_ERROR)
         fail("application report failed");
       faulted = TRUE;
+#ifdef __powerpc__
+      APEX_BYTE warm_request[] = {'R'};
+      RETURN_CODE_TYPE restart_rc;
+      printf("[hm] receiver got 2; raising application error\n");
+      RAISE_APPLICATION_ERROR(APPLICATION_ERROR, warm_request,
+                              sizeof(warm_request), &restart_rc);
+      if (restart_rc != NO_ERROR)
+        fail("restart request failed");
+      pok_thread_stop_self();
+      fail("restart request was not handled");
+#else
       printf("[hm] receiver got 2; raising divide error\n");
       pok_division_by_zero_error();
       fail("divide error returned");
+#endif
     }
     if (value != 3 || faulted)
       fail("expected value 3 in a reinitialized receiver");

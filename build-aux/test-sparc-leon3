@@ -16,6 +16,9 @@ if [[ $scenario == arinc653_time ]]; then
 elif [[ $scenario == arinc653_partition ]]; then
   diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_partition/expected.txt" \
     <(grep '^\[apex-mode\] ' "$build/$scenario.log")
+elif [[ $scenario == arinc653_process ]]; then
+  diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_process/expected.txt" \
+    <(grep '^\[apex-process\] ' "$build/$scenario.log")
 else
   grep -Fxq 'Hello, World!' "$build/$scenario.log"
 fi

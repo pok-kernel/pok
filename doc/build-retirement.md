@@ -25,7 +25,9 @@ historical bugs. The pre-removal tree is available at [d837c6b][legacy].
   single-core PowerPC/PReP and SPARC/LEON3 QEMU paths. Retire legacy ROM,
   TSIM, GRUB/floppy and hardware-install targets, not the architecture
   sources. They are outside the emulated ELF workflow; there is no
-  hardware-equivalence claim. ARM is not a supported target ([#13]).
+  hardware-equivalence claim. The legacy ARM build path ([#13]) remains
+  retired. The experimental Meson ports for [STM32 Cortex-M4](meson-arm.md)
+  and [Pico 2 Cortex-M33](meson-rp2350.md) are separate, maintained build paths.
 - **Guides and packaging:** retain the standalone PDF/HTML guide and Doxygen
   builds and reproducible Git source archive. Doxygen PDF may use its own
   generated Makefiles. Retire the POK Make wrappers and legacy release targets.

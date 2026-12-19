@@ -20,6 +20,16 @@
 #include <libc/stdio.h>
 
 char *pok_buffers_names[] = {"test"};
+static void finish(void) {
+#if defined(__sparc__) || defined(__powerpc__)
+  /* The host runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static BUFFER_ID_TYPE buffer;
 static PROCESS_ID_TYPE peer, send_stop_peer, send_suspend_peer;
 static volatile bool_t waiting, ran;
@@ -27,7 +37,7 @@ static volatile bool_t waiting, ran;
 static void check(bool_t valid, const char *why) {
   if (!valid) {
     printf("[apex-process] %s\n", why);
-    pok_shutdown();
+    finish();
   }
 }
 
@@ -149,7 +159,7 @@ static void controller(void) {
   check_sender_stop();
   check_sender_suspend();
   printf("[apex-process] Buffer sender and receiver lifecycle verified\n");
-  pok_shutdown();
+  finish();
 }
 
 int main(void) {

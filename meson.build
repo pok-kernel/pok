@@ -574,6 +574,9 @@ if sparc
   if get_option('leon3_apex_event')
     scenarios += ['arinc653_event_lifecycle']
   endif
+  if get_option('leon3_apex_buffer')
+    scenarios += ['arinc653_buffer_lifecycle']
+  endif
   if get_option('leon3_apex_blackboard')
     scenarios += ['arinc653_blackboard_lifecycle']
   endif

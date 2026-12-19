@@ -202,6 +202,9 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].apex_sem_wait = NULL;
   pok_threads[id].apex_sem_deadline = 0;
   pok_threads[id].apex_sem_granted = FALSE;
+#ifdef POK_ARCH_SPARC
+  pok_threads[id].apex_sem_pending = FALSE;
+#endif
 #endif
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1

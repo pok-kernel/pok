@@ -81,6 +81,12 @@ void trap_handler(unsigned int pc, unsigned int npc, unsigned int psr,
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1
   const uint32_t elected = POK_SCHED_CURRENT_THREAD;
+#ifdef POK_NEEDS_LOCKOBJECTS
+  if (pok_threads[elected].apex_sem_pending) {
+    const pok_ret_t result = pok_lockobj_complete_apex_sem_wait(elected);
+    *(uint32_t *)(pok_arch_sp - I0_OFFSET) = result;
+  }
+#endif
   if (pok_threads[elected].apex_event_pending) {
     const pok_ret_t result = pok_lockobj_complete_apex_event_wait(elected);
     *(uint32_t *)(pok_arch_sp - I0_OFFSET) = result;

@@ -150,7 +150,7 @@ void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
       *RETURN_CODE = up ? NO_ERROR : NOT_AVAILABLE;
     return;
   }
-  core_ret = pok_event_wait(core_id, timeout_us);
+  core_ret = pok_event_wait_apex(core_id, timeout_us);
   if (pok_event_unlock(core_id) != POK_ERRNO_OK)
     return;
 

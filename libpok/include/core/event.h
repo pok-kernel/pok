@@ -22,6 +22,7 @@
 
 pok_ret_t pok_event_create(pok_event_id_t *id);
 pok_ret_t pok_event_wait(pok_event_id_t id, uint64_t timeout_us);
+pok_ret_t pok_event_wait_apex(pok_event_id_t id, uint64_t timeout_us);
 pok_ret_t pok_event_broadcast(pok_event_id_t id);
 pok_ret_t pok_event_signal(pok_event_id_t id);
 pok_ret_t pok_event_lock(pok_event_id_t id);

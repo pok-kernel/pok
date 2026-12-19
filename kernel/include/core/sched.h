@@ -36,7 +36,8 @@ typedef enum {
   POK_STATE_DELAYED_START = 5,
   POK_STATE_SUSPENDED = 6,
   POK_STATE_SUSPENDED_SLEEP = 7,
-  POK_STATE_SUSPENDED_SEM = 8
+  POK_STATE_SUSPENDED_SEM = 8,
+  POK_STATE_SUSPENDED_EVENT = 9
 } pok_state_t;
 
 void pok_sched_init(void); /* Initialize scheduling stuff */

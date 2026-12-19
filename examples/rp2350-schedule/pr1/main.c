@@ -29,8 +29,8 @@ int main(void) {
   pok_time_t after;
   GET_TIME(&apex_now, &rc);
   if (rc != NO_ERROR || apex_now < 0 ||
-      pok_time_gettick(&after) != POK_ERRNO_OK ||
-      (pok_time_t)apex_now < now || (pok_time_t)apex_now > after) {
+      pok_time_gettick(&after) != POK_ERRNO_OK || (pok_time_t)apex_now < now ||
+      (pok_time_t)apex_now > after) {
     printf("[rp2350] APEX GET_TIME disagrees with the native clock\n");
     return 1;
   }

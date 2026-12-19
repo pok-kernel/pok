@@ -64,6 +64,9 @@ typedef struct {
   uint8_t partition;
   uint32_t sp;
   uint32_t init_stack_addr;
+#if defined(__i386__) || defined(__powerpc__)
+  uint32_t initial_context;
+#endif
 #ifdef POK_NEEDS_LOCKOBJECTS
 #if POK_CONFIG_NB_PROCESSORS == 1
   struct pok_lockobj *apex_sem_wait;
@@ -108,6 +111,9 @@ void pok_thread_start(void (*entry)(), unsigned int id);
 pok_ret_t pok_thread_suspend(void);
 pok_ret_t pok_thread_restart(const uint32_t tid);
 pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us);
+#if defined(__i386__) || defined(__powerpc__)
+pok_ret_t pok_thread_delayed_start_apex(uint32_t id, uint32_t us);
+#endif
 pok_ret_t pok_thread_get_status(const uint32_t id, pok_thread_attr_t *attr);
 pok_ret_t pok_thread_set_priority(const uint32_t id, const uint32_t priority);
 pok_ret_t pok_thread_resume(const uint32_t id);

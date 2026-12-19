@@ -62,21 +62,14 @@ uint32_t pok_space_base_vaddr(uint32_t addr) {
 
 extern void pok_arch_rfi(void);
 
-uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
-                                  uint8_t processor_affinity,
-                                  uint32_t stack_rel, uint32_t arg1,
-                                  uint32_t arg2) {
-  context_t *ctx;
-  volatile_context_t *vctx;
-  char *stack_addr;
+void pok_space_context_init(uint32_t frame, uint8_t partition_id,
+                            uint32_t entry_rel, uint8_t processor_affinity,
+                            uint32_t stack_rel, uint32_t arg1, uint32_t arg2) {
+  context_t *ctx = (context_t *)frame;
+  volatile_context_t *vctx =
+      (volatile_context_t *)((char *)ctx + sizeof(context_t) - 8);
   (void)partition_id;
   (void)processor_affinity;
-
-  stack_addr = pok_bsp_mem_alloc(KERNEL_STACK_SIZE);
-
-  vctx = (volatile_context_t *)(stack_addr + KERNEL_STACK_SIZE -
-                                sizeof(volatile_context_t));
-  ctx = (context_t *)((char *)vctx - sizeof(context_t) + 8);
 
   memset(ctx, 0, sizeof(*ctx));
   memset(vctx, 0, sizeof(*vctx));
@@ -94,8 +87,19 @@ uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
   printf("space_context_create %d: entry=%x stack=%x arg1=%x arg2=%x ksp=%x\n",
          partition_id, entry_rel, stack_rel, arg1, arg2, (uint32_t)&vctx->sp);
 #endif
+}
 
-  return (uint32_t)ctx;
+uint32_t pok_space_context_create(uint8_t partition_id, uint32_t entry_rel,
+                                  uint8_t processor_affinity,
+                                  uint32_t stack_rel, uint32_t arg1,
+                                  uint32_t arg2) {
+  char *stack_addr = pok_bsp_mem_alloc(KERNEL_STACK_SIZE);
+  const uint32_t frame =
+      (uint32_t)(stack_addr + KERNEL_STACK_SIZE - sizeof(volatile_context_t) -
+                 sizeof(context_t) + 8);
+  pok_space_context_init(frame, partition_id, entry_rel, processor_affinity,
+                         stack_rel, arg1, arg2);
+  return frame;
 }
 
 typedef struct {

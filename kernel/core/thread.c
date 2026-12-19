@@ -218,6 +218,9 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   */
   pok_threads[id].entry = attr->entry;
   pok_threads[id].init_stack_addr = stack_vaddr;
+#if defined(__i386__) || defined(__powerpc__)
+  pok_threads[id].initial_context = pok_threads[id].sp;
+#endif
   *thread_id = id;
 
 #ifdef POK_NEEDS_SCHED_RMS
@@ -305,7 +308,7 @@ pok_ret_t pok_thread_restart(const uint32_t tid) {
   return POK_ERRNO_OK;
 }
 
-pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us) {
+static pok_ret_t thread_delayed_start(uint32_t id, uint32_t us, bool_t apex) {
   uint64_t ns = 1000 * ((uint64_t)us);
   if (POK_CURRENT_PARTITION.thread_index_low > id ||
       POK_CURRENT_PARTITION.thread_index_high < id)
@@ -315,10 +318,25 @@ pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us) {
     return POK_ERRNO_MODE;
 #endif
 
+#if defined(__i386__) || defined(__powerpc__)
+  if (apex) {
+    pok_thread_t *thread = &pok_threads[id];
+    if (id >= POK_CURRENT_PARTITION.thread_index_high ||
+        thread->state != POK_STATE_STOPPED ||
+        current_threads[thread->processor_affinity] == id)
+      return POK_ERRNO_MODE;
+
+    pok_space_context_init(thread->initial_context, thread->partition,
+                           (uint32_t)thread->entry, thread->processor_affinity,
+                           thread->init_stack_addr, 0xdead, 0xbeaf);
+    thread->sp = thread->initial_context;
+  } else
+#else
+  (void)apex;
+#endif
+    pok_context_reset(POK_USER_STACK_SIZE, pok_threads[id].init_stack_addr);
   pok_threads[id].priority = pok_threads[id].base_priority;
   pok_threads[id].timer_sleep = FALSE;
-  // reset stack
-  pok_context_reset(POK_USER_STACK_SIZE, pok_threads[id].init_stack_addr);
   if ((long long)pok_threads[id].period == INFINITE_TIME_VALUE) {
     if (pok_partitions[pok_threads[id].partition].mode ==
         POK_PARTITION_MODE_NORMAL) {
@@ -352,6 +370,19 @@ pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us) {
   }
   return POK_ERRNO_OK;
 }
+
+pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us) {
+  return thread_delayed_start(id, us, FALSE);
+}
+
+#if defined(__i386__) || defined(__powerpc__)
+pok_ret_t pok_thread_delayed_start_apex(uint32_t id, uint32_t us) {
+  if (id < POK_CURRENT_PARTITION.thread_index_low ||
+      id >= POK_CURRENT_PARTITION.thread_index_high)
+    return POK_ERRNO_PARAM;
+  return thread_delayed_start(id, us, TRUE);
+}
+#endif
 
 pok_ret_t pok_thread_get_status(const uint32_t id, pok_thread_attr_t *attr) {
   if (POK_CURRENT_PARTITION.thread_index_low > id ||

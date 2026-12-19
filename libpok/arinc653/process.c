@@ -247,7 +247,12 @@ void DELAYED_START(PROCESS_ID_TYPE process_id, SYSTEM_TIME_TYPE delay_time,
   }
   /* APEX uses nanoseconds; the native syscall accepts microseconds. */
   const uint32_t delay_us = ((uint64_t)delay_time + 999) / 1000;
+#if defined(__i386__) || defined(__powerpc__)
+  core_ret =
+      pok_syscall2(POK_SYSCALL_APEX_DELAYED_START, core_process_id, delay_us);
+#else
   core_ret = pok_thread_delayed_start(core_process_id, delay_us);
+#endif
   if (core_ret == POK_ERRNO_OK) {
     *return_code = NO_ERROR;
   } else {

@@ -161,6 +161,11 @@ static void worker(void) {
   check(delayed_release - before >= 2000000 &&
             delayed_release - before < 20000000,
         "delayed start used incorrect time units");
+  START(peer_id, &rc);
+  check(rc == NO_ERROR, "restart dormant peer");
+  check(pok_thread_sleep(20000) == POK_ERRNO_OK,
+        "observer let restarted peer run");
+  check(peer_ran, "restarted peer did not enter its entry point");
   printf("[apex-process] Public process identity verified\n");
   pok_shutdown();
 }

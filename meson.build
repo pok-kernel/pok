@@ -507,6 +507,9 @@ scenarios = ppc ? ['ppc_hello'] : get_option('pok_tests')
 if ppc and get_option('prep_warm_recovery')
   scenarios += ['arinc653_errors']
 endif
+if ppc and get_option('prep_apex_time')
+  scenarios += ['arinc653_time']
+endif
 ramses_output = get_option('ramses_output')
 if ramses_output != ''
   scenarios += ['ramses_queueing']
@@ -643,7 +646,7 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
   elif sparc and scenario == 'sparc_hello'
     directory = 'testsuite/sparc/hello'
-  elif ppc
+  elif ppc and scenario == 'ppc_hello'
     directory = 'testsuite/powerpc/hello'
   if scenario == 'mutex_ceiling'
     receiver_filter = ['[ceiling] ']
@@ -748,7 +751,7 @@ foreach scenario : scenarios + example_directories.keys()
     if sparc and scenario in ['arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle']
       config_name = 'config-leon3.yaml'
     endif
-    if ppc and scenario == 'arinc653_errors'
+    if ppc and scenario in ['arinc653_errors', 'arinc653_time']
       config_name = 'config-prep.yaml'
     endif
     config = files((generated_arm ? spar_output : directory) / config_name)

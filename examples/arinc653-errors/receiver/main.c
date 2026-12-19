@@ -22,7 +22,7 @@
 #include <middleware/port.h>
 
 static __attribute__((noreturn)) void finish(void) {
-#ifdef __powerpc__
+#if defined(__powerpc__) || defined(__sparc__)
   for (;;)
     ;
 #else
@@ -57,7 +57,7 @@ static void handle_error(void) {
     finish();
   }
 
-#ifdef __powerpc__
+#if defined(__powerpc__) || defined(__sparc__)
   if (rc != NO_ERROR || status.ERROR_CODE != APPLICATION_ERROR ||
       status.FAILED_PROCESS_ID != 1 || status.LENGTH != 1 ||
       status.MESSAGE[0] != 'R' || !faulted)
@@ -93,7 +93,7 @@ static void receive_values(void) {
       if (report_rc != NO_ERROR)
         fail("application report failed");
       faulted = TRUE;
-#ifdef __powerpc__
+#if defined(__powerpc__) || defined(__sparc__)
       APEX_BYTE warm_request[] = {'R'};
       RETURN_CODE_TYPE restart_rc;
       printf("[hm] receiver got 2; raising application error\n");

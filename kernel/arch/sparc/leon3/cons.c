@@ -46,7 +46,7 @@ static void write_serial(char a) {
 pok_bool_t pok_cons_write(const char *s, size_t length) {
   for (; length > 0; length--)
     write_serial(*s++);
-  return 0;
+  return TRUE;
 }
 
 /**

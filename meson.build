@@ -565,6 +565,9 @@ if spar_output != '' and not arm_aadl
 endif
 if sparc
   scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
+  if get_option('leon3_warm_recovery')
+    scenarios += ['arinc653_errors']
+  endif
   if get_option('leon3_apex_time')
     scenarios += ['arinc653_time', 'arinc653_time_rr']
   endif
@@ -778,7 +781,7 @@ foreach scenario : scenarios + example_directories.keys()
     is_arm_lab = scenario in ['example-' + arm_lab, 'example-' + arm_ada_lab]
     generated_arm = scenario == 'stm32l475-aadl-schedule' or is_arm_lab
     config_name = scenario == 'arinc653_time_rr' ? 'config-rr.yaml' : 'config.yaml'
-    if sparc and scenario in ['arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
+    if sparc and scenario in ['arinc653_errors', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-leon3.yaml'
     endif
     if ppc and scenario in ['arinc653_errors', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']

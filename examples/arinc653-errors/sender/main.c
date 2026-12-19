@@ -19,7 +19,7 @@
 #include <middleware/port.h>
 
 static __attribute__((noreturn)) void finish(void) {
-#ifdef __powerpc__
+#if defined(__powerpc__) || defined(__sparc__)
   for (;;)
     ;
 #else

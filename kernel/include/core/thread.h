@@ -73,13 +73,14 @@ typedef struct {
   uint64_t apex_sem_deadline;
   bool_t apex_sem_granted;
 #endif
-#if POK_CONFIG_NB_PROCESSORS == 1
+  struct pok_lockobj *ceiling_top;
+  struct pok_lockobj *ceiling_wait;
+#endif
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
   struct pok_lockobj *apex_event_wait;
   uint64_t apex_event_deadline;
   bool_t apex_event_signaled;
-#endif
-  struct pok_lockobj *ceiling_top;
-  struct pok_lockobj *ceiling_wait;
 #endif
   uint8_t base_priority;
   uint8_t processor_affinity;

@@ -13,6 +13,7 @@
  */
 
 #include "../../../local-middleware-smoke.h"
+#include <arinc653/process.h>
 #include <arinc653/queueing.h>
 #include <core/partition.h>
 #include <core/thread.h>
@@ -21,6 +22,9 @@
 static QUEUING_PORT_ID_TYPE id;
 
 static bool_t waiter_seen;
+#ifdef POK_FRAMED_LIFECYCLE_TEST
+static PROCESS_ID_TYPE receiver;
+#endif
 
 static void check_status(MESSAGE_RANGE_TYPE count, WAITING_RANGE_TYPE waiters) {
   QUEUING_PORT_STATUS_TYPE status;
@@ -33,10 +37,36 @@ static void check_status(MESSAGE_RANGE_TYPE count, WAITING_RANGE_TYPE waiters) {
               "framed destination status");
 }
 
+static void receive(void);
+
 static void observe(void) {
+  check_status(0, 1);
+#if defined(POK_FRAMED_STOP_TEST)
+  RETURN_CODE_TYPE rc;
+  STOP(receiver, &rc);
+  smoke_check(rc == NO_ERROR, "STOP rejected a blocked framed APEX receiver");
+  check_status(0, 0);
+  PROCESS_STATUS_TYPE status;
+  GET_PROCESS_STATUS(receiver, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.PROCESS_STATE == DORMANT,
+              "stopped framed receiver is not DORMANT");
+  waiter_seen = TRUE;
+  receive();
+#elif defined(POK_FRAMED_SUSPEND_TEST)
+  RETURN_CODE_TYPE rc;
+  SUSPEND(receiver, &rc);
+  smoke_check(rc == NO_ERROR,
+              "SUSPEND rejected a blocked framed APEX receiver");
+  check_status(0, 1);
+  RESUME(receiver, &rc);
+  smoke_check(rc == NO_ERROR, "resume framed receiver");
   check_status(0, 1);
   waiter_seen = TRUE;
   pok_thread_wait_infinite();
+#else
+  waiter_seen = TRUE;
+  pok_thread_wait_infinite();
+#endif
 }
 
 static void receive(void) {
@@ -79,11 +109,29 @@ int main(void) {
   GET_QUEUING_PORT_ID(name, &lookup, &rc);
   smoke_check(rc == NO_ERROR && lookup == id,
               "lookup local framed destination");
+#ifdef POK_FRAMED_LIFECYCLE_TEST
+  PROCESS_ATTRIBUTE_TYPE process = {
+      .ENTRY_POINT = receive,
+      .BASE_PRIORITY = 42,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .STACK_SIZE = POK_DEFAULT_STACK_SIZE,
+      .DEADLINE = SOFT,
+      .NAME = "receiver",
+  };
+  CREATE_PROCESS(&process, &receiver, &rc);
+  smoke_check(rc == NO_ERROR, "create APEX receiver");
+  START(receiver, &rc);
+  smoke_check(rc == NO_ERROR, "start APEX receiver");
+  uint32_t tid;
+  pok_thread_attr_t attr = {.priority = 40, .entry = observe};
+#else
   uint32_t tid;
   pok_thread_attr_t attr = {.priority = 42, .entry = receive};
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
               "receiver thread");
   attr = (pok_thread_attr_t){.priority = 40, .entry = observe};
+#endif
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
               "observer thread");
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);

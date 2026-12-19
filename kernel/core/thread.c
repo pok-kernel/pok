@@ -203,7 +203,8 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].apex_sem_deadline = 0;
   pok_threads[id].apex_sem_granted = FALSE;
 #endif
-#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
   pok_threads[id].apex_event_wait = NULL;
   pok_threads[id].apex_event_deadline = 0;
   pok_threads[id].apex_event_signaled = FALSE;
@@ -447,7 +448,8 @@ pok_ret_t pok_thread_suspend_apex(uint32_t id) {
     return POK_ERRNO_OK;
   }
 #endif
-#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
   if ((thread->state == POK_STATE_LOCK || thread->state == POK_STATE_WAITING) &&
       thread->apex_event_wait) {
     thread->state = POK_STATE_SUSPENDED_EVENT;
@@ -484,7 +486,8 @@ pok_ret_t pok_thread_resume_apex(uint32_t id) {
     return POK_ERRNO_OK;
   }
 #endif
-#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
   if (pok_threads[id].state == POK_STATE_SUSPENDED_EVENT) {
     pok_threads[id].state = pok_threads[id].apex_event_deadline
                                 ? POK_STATE_WAITING
@@ -521,13 +524,16 @@ pok_ret_t pok_thread_stop_apex(uint32_t id) {
     return pok_lockobj_cancel_apex_sem_wait(id);
   }
 #endif
-#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
+    POK_CONFIG_NB_PROCESSORS == 1
   if (pok_threads[id].apex_event_wait &&
       (pok_threads[id].state == POK_STATE_LOCK ||
        pok_threads[id].state == POK_STATE_WAITING ||
        pok_threads[id].state == POK_STATE_SUSPENDED_EVENT)) {
+#ifdef POK_NEEDS_LOCKOBJECTS
     if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
       return POK_ERRNO_MODE;
+#endif
     return pok_lockobj_cancel_apex_event_wait(id);
   }
 #endif

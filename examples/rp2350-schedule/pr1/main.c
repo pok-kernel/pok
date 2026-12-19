@@ -12,8 +12,8 @@
  *                                      Copyright (c) 2026 POK team
  */
 
-#include "../../apex-partition-check.h"
 #include "../../apex-clock-check.h"
+#include "../../apex-partition-check.h"
 #include <libc/stdio.h>
 
 int main(void) {

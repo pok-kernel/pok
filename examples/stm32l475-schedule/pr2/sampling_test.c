@@ -30,6 +30,11 @@ int main(void) {
   GET_SAMPLING_PORT_ID(name, &found, &rc);
   if (rc != NO_ERROR || found != id)
     return 2;
+  SAMPLING_PORT_NAME_TYPE missing = "unknown";
+  found = -1;
+  GET_SAMPLING_PORT_ID(missing, &found, &rc);
+  if (rc != INVALID_CONFIG || found != -1)
+    return 9;
   WRITE_SAMPLING_MESSAGE(id, (MESSAGE_ADDR_TYPE)&value, sizeof(value), &rc);
   if (rc != INVALID_MODE)
     return 3;

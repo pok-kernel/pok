@@ -208,6 +208,9 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].apex_event_wait = NULL;
   pok_threads[id].apex_event_deadline = 0;
   pok_threads[id].apex_event_signaled = FALSE;
+#ifdef POK_ARCH_SPARC
+  pok_threads[id].apex_event_pending = FALSE;
+#endif
 #endif
   pok_threads[id].sp = pok_space_context_create(
       partition_id, (uint32_t)attr->entry, pok_threads[id].processor_affinity,
@@ -526,10 +529,14 @@ pok_ret_t pok_thread_stop_apex(uint32_t id) {
 #endif
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1
+#ifdef POK_ARCH_SPARC
+  if (pok_threads[id].apex_event_pending) {
+#else
   if (pok_threads[id].apex_event_wait &&
       (pok_threads[id].state == POK_STATE_LOCK ||
        pok_threads[id].state == POK_STATE_WAITING ||
        pok_threads[id].state == POK_STATE_SUSPENDED_EVENT)) {
+#endif
 #ifdef POK_NEEDS_LOCKOBJECTS
     if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
       return POK_ERRNO_MODE;

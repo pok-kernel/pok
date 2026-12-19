@@ -151,8 +151,12 @@ void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
     return;
   }
   core_ret = pok_event_wait_apex(core_id, timeout_us);
-  if (pok_event_unlock(core_id) != POK_ERRNO_OK)
-    return;
+#ifdef __sparc__
+  /* A queued wait releases this lock; trap exit returns its final result. */
+  if (core_ret != POK_ERRNO_OK && core_ret != POK_ERRNO_TIMEOUT)
+#endif
+    if (pok_event_unlock(core_id) != POK_ERRNO_OK)
+      return;
 
   switch (core_ret) {
   case POK_ERRNO_OK:

@@ -16,8 +16,8 @@ if [[ $scenario == arinc653_time ]]; then
 elif [[ $scenario == arinc653_partition ]]; then
   diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_partition/expected.txt" \
     <(grep '^\[apex-mode\] ' "$build/$scenario.log")
-elif [[ $scenario == arinc653_process ]]; then
-  diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_process/expected.txt" \
+elif [[ $scenario == arinc653_process || $scenario == arinc653_event_lifecycle ]]; then
+  diff -u "$(dirname "$0")/../testsuite/unitary_tests/$scenario/expected.txt" \
     <(grep '^\[apex-process\] ' "$build/$scenario.log")
 elif [[ $scenario == arinc653_sampling ]]; then
   grep -Fxq 'Sampling payload received!' "$build/$scenario.log"

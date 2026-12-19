@@ -81,6 +81,9 @@ typedef struct {
   struct pok_lockobj *apex_event_wait;
   uint64_t apex_event_deadline;
   bool_t apex_event_signaled;
+#ifdef POK_ARCH_SPARC
+  bool_t apex_event_pending;
+#endif
 #endif
   uint8_t base_priority;
   uint8_t processor_affinity;

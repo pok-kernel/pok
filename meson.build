@@ -513,6 +513,9 @@ endif
 if ppc and get_option('prep_apex_partition')
   scenarios += ['arinc653_partition']
 endif
+if ppc and get_option('prep_apex_process')
+  scenarios += ['arinc653_process']
+endif
 ramses_output = get_option('ramses_output')
 if ramses_output != ''
   scenarios += ['ramses_queueing']
@@ -754,7 +757,7 @@ foreach scenario : scenarios + example_directories.keys()
     if sparc and scenario in ['arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle']
       config_name = 'config-leon3.yaml'
     endif
-    if ppc and scenario in ['arinc653_errors', 'arinc653_time', 'arinc653_partition']
+    if ppc and scenario in ['arinc653_errors', 'arinc653_time', 'arinc653_partition', 'arinc653_process']
       config_name = 'config-prep.yaml'
     endif
     config = files((generated_arm ? spar_output : directory) / config_name)

@@ -52,6 +52,15 @@ void pok_testevents__spg_receive_event(void) {
     assert(rc == NOT_AVAILABLE);
   }
   if (ntimes == 3) {
+    extern volatile bool_t apex_wait_armed;
+    RETURN_CODE_TYPE rc;
+    pok_time_t before, after;
+    assert(pok_time_get(&before) == POK_ERRNO_OK);
+    apex_wait_armed = TRUE;
+    WAIT_EVENT(0, 4000000000LL, &rc);
+    assert(rc == NO_ERROR && !apex_wait_armed);
+    assert(pok_time_get(&after) == POK_ERRNO_OK);
+    assert(after - before >= 1000000 && after - before < 4000000000ULL);
     pok_shutdown();
   }
 #endif

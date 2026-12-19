@@ -178,8 +178,12 @@ void GET_SAMPLING_PORT_ID(
   pok_port_id_t id;
 
   core_ret = pok_port_sampling_id(SAMPLING_PORT_NAME, &id);
-  *SAMPLING_PORT_ID = id;
-  *RETURN_CODE = sampling_return_code(core_ret);
+  if (core_ret == POK_ERRNO_OK) {
+    *SAMPLING_PORT_ID = id;
+    *RETURN_CODE = NO_ERROR;
+  } else {
+    *RETURN_CODE = INVALID_CONFIG;
+  }
 }
 
 void GET_SAMPLING_PORT_STATUS(

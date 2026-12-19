@@ -32,8 +32,8 @@ static volatile bool_t delayed_ran;
 static SYSTEM_TIME_TYPE delayed_release;
 
 static void finish(void) {
-#ifdef __sparc__
-  /* The LEON3 runner stops QEMU after collecting the transcript. */
+#if defined(__sparc__) || defined(__powerpc__)
+  /* The host runner stops QEMU after collecting the transcript. */
   for (;;)
     ;
 #else

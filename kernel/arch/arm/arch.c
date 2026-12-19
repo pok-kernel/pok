@@ -315,7 +315,7 @@ static bool_t contains(uint32_t base, uint32_t size, uint32_t addr,
 void pok_arm_check_psp(uint32_t psp, uint32_t exc_return) {
   const pok_partition_t *part = running_partition();
   const uint32_t top =
-      part ? part->base_addr + SLOT_SIZE : (uint32_t)_idlestack;
+      part ? POK_CURRENT_THREAD.init_stack_addr : (uint32_t)_idlestack;
   const uint32_t size = part ? POK_USER_STACK_SIZE : IDLE_STACK_SIZE;
   const uint32_t software_size = sizeof(((struct exception_frame *)0)->saved);
   if (exc_return != 0xfffffffdu || (psp & 7u) ||

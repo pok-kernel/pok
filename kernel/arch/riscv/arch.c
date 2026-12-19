@@ -66,7 +66,7 @@ _Static_assert(__builtin_offsetof(struct context, pc) == 128 &&
 _Static_assert(POK_CONFIG_NB_PROCESSORS == 1, "Only hart 0 is supported");
 _Static_assert(POK_CONFIG_NB_PARTITIONS <= 3, "Only three partition slots");
 
-static struct context contexts[POK_CONFIG_NB_PARTITIONS], idle_context;
+static struct context contexts[POK_CONFIG_NB_THREADS], idle_context;
 static uint32_t current_context;
 static uint64_t restart_after[POK_CONFIG_NB_PARTITIONS], next_tick;
 
@@ -324,7 +324,10 @@ uint32_t pok_space_context_create(uint8_t id, uint32_t entry, uint8_t affinity,
                                   uint32_t stack, uint32_t arg1,
                                   uint32_t arg2) {
   (void)affinity;
-  return make_context(&contexts[id], stack, entry, arg1, arg2, FALSE);
+  /* The core advances thread_index before allocating the saved context. */
+  const uint32_t tid =
+      pok_partitions[id].thread_index_low + pok_partitions[id].thread_index - 1;
+  return make_context(&contexts[tid], stack, entry, arg1, arg2, FALSE);
 }
 
 void *pok_bsp_mem_alloc(size_t size) {

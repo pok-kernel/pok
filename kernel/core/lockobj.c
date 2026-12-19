@@ -377,6 +377,10 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
     SPIN_UNLOCK(obj->spin);
     return POK_ERRNO_OK;
   } else {
+    if (attr && attr->operation == LOCKOBJ_OPERATION_SEM_TRYWAIT) {
+      SPIN_UNLOCK(obj->spin);
+      return POK_ERRNO_UNAVAILABLE;
+    }
     uint64_t deadline =
         attr != NULL && attr->timeout > 0 ? attr->timeout + POK_GETTICK() : 0;
     pok_lockobj_enqueue(&obj->fifo, POK_SCHED_CURRENT_THREAD,
@@ -519,6 +523,11 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
   }
 
   switch (attr->operation) {
+  case LOCKOBJ_OPERATION_SEM_TRYWAIT:
+    if (attr->obj_kind != POK_LOCKOBJ_KIND_SEMAPHORE)
+      return POK_ERRNO_EINVAL;
+    return pok_lockobj_lock(&pok_partitions_lockobjs[id], attr);
+
   case LOCKOBJ_OPERATION_LOCK:
     ret = pok_lockobj_lock(&pok_partitions_lockobjs[id], attr);
     return ret;

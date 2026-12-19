@@ -72,7 +72,7 @@ void *pinger_job2() {
 #ifdef POK_SEMAPHORES_EXAMPLE_SMOKE_TEST
     /* The native phase ends at the second token delivery. */
     native_phase_done = TRUE;
-    WAIT_SEMAPHORE(0, 1, &rc);
+    WAIT_SEMAPHORE(0, 0, &rc);
     if (rc != NO_ERROR) {
       printf("P1T2: APEX semaphore token expected\n");
       pok_shutdown();
@@ -80,6 +80,9 @@ void *pinger_job2() {
     WAIT_SEMAPHORE(0, 1, &rc);
     if (rc != TIMED_OUT)
       printf("P1T2: APEX semaphore timeout expected\n");
+    WAIT_SEMAPHORE(0, 0, &rc);
+    if (rc != NOT_AVAILABLE)
+      printf("P1T2: empty semaphore poll should not wait\n");
     pok_shutdown();
 #endif
     pok_thread_sleep(2000000);

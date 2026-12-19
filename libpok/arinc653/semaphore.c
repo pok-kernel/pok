@@ -113,14 +113,18 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
     return;
   }
 
-  SYSTEM_TIME_TYPE pok_timeout;
-  if (TIME_OUT == -1)
-    pok_timeout = 0;
-  else
-    pok_timeout = ((uint64_t)TIME_OUT + 999) / 1000;
-
-  core_ret = pok_sem_wait(pok_arinc653_semaphores_layers[SEMAPHORE_ID].core_id,
-                          pok_timeout);
+  const pok_sem_id_t core_id =
+      pok_arinc653_semaphores_layers[SEMAPHORE_ID].core_id;
+  if (TIME_OUT == 0) {
+    core_ret = pok_sem_trywait(core_id);
+    *RETURN_CODE = core_ret == POK_ERRNO_OK            ? NO_ERROR
+                   : core_ret == POK_ERRNO_UNAVAILABLE ? NOT_AVAILABLE
+                                                       : INVALID_PARAM;
+    return;
+  }
+  const uint64_t timeout_us =
+      TIME_OUT == INFINITE_TIME_VALUE ? 0 : ((uint64_t)TIME_OUT + 999) / 1000;
+  core_ret = pok_sem_wait(core_id, timeout_us);
 
   *RETURN_CODE = INVALID_PARAM;
 

@@ -5,6 +5,7 @@ option('pok_tests', type: 'array', choices: [
     'arinc653_event_lifecycle',
     'arinc653_buffer_lifecycle',
     'local_middleware_blackboard',
+    'arinc653_blackboard_lifecycle',
     'local_middleware_buffer',
     'local_middleware_queueing',
     'apex_framed_queueing',

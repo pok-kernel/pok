@@ -43,6 +43,9 @@ pok_ret_t pok_blackboard_read(const pok_blackboard_id_t id,
                               const uint64_t timeout, void *data,
                               pok_port_size_t *len);
 
+pok_ret_t pok_blackboard_read_apex(pok_blackboard_id_t id, uint64_t timeout,
+                                   void *data, pok_port_size_t *len);
+
 pok_ret_t pok_blackboard_display(const pok_blackboard_id_t id,
                                  const void *message,
                                  const pok_port_size_t len);

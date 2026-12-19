@@ -733,6 +733,10 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario in ['standalone_semaphores', 'arinc653_resource_lifecycle'] and name == 'pr1'
         args += ['-DPOK_NEEDS_ARINC653_SEMAPHORE=1', '-DPOK_CONFIG_ARINC653_NB_SEMAPHORES=1']
       endif
+      if scenario == 'arinc653_blackboard_lifecycle' and name == 'pr1'
+        args += ['-DPOK_NEEDS_MIDDLEWARE=1', '-DPOK_NEEDS_BLACKBOARDS=1', '-DPOK_NEEDS_ARINC653_BLACKBOARD=1',
+          '-DPOK_CONFIG_NB_BLACKBOARDS=2', '-DPOK_CONFIG_BLACKBOARDS_SIZE=32', '-DPOK_CONFIG_NB_BUFFERS=1']
+      endif
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif
@@ -838,6 +842,10 @@ foreach scenario : scenarios + example_directories.keys()
       receiver_filter = ['[apex-time] ']
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
+    if scenario == 'arinc653_blackboard_lifecycle'
+      receiver_filter = ['[apex-process] ']
+      kernel_args += ['-DPOK_NEEDS_GETTICK=1']
+    endif
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
     if is_arm_lab
       board_dir = 'examples' / arm_lab

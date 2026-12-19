@@ -26,9 +26,9 @@
 extern pok_blackboard_t pok_blackboards[POK_CONFIG_NB_BLACKBOARDS];
 extern char pok_blackboards_data[1024];
 
-pok_ret_t pok_blackboard_read(const pok_blackboard_id_t id,
-                              const uint64_t timeout, void *data,
-                              pok_port_size_t *len) {
+static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
+                                 const uint64_t timeout, void *data,
+                                 pok_port_size_t *len, bool_t apex) {
   if (id > POK_CONFIG_NB_BLACKBOARDS) {
     return POK_ERRNO_EINVAL;
   }
@@ -74,7 +74,8 @@ pok_ret_t pok_blackboard_read(const pok_blackboard_id_t id,
       }
       remaining = timeout - elapsed;
     }
-    ret = pok_event_wait(event, remaining);
+    ret = apex ? pok_event_wait_apex(event, remaining)
+               : pok_event_wait(event, remaining);
     if (ret != POK_ERRNO_OK) {
       pok_event_unlock(event);
       return ret;
@@ -90,6 +91,16 @@ pok_ret_t pok_blackboard_read(const pok_blackboard_id_t id,
   *len = pok_blackboards[id].size;
 
   return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_blackboard_read(pok_blackboard_id_t id, uint64_t timeout,
+                              void *data, pok_port_size_t *len) {
+  return blackboard_read(id, timeout, data, len, FALSE);
+}
+
+pok_ret_t pok_blackboard_read_apex(pok_blackboard_id_t id, uint64_t timeout,
+                                   void *data, pok_port_size_t *len) {
+  return blackboard_read(id, timeout, data, len, TRUE);
 }
 
 #endif

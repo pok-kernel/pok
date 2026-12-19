@@ -89,7 +89,8 @@ void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
          arinc_process_attribute[process_id].NAME);
   process_status->ATTRIBUTES.BASE_PRIORITY =
       arinc_process_attribute[process_id].BASE_PRIORITY;
-  process_status->ATTRIBUTES.DEADLINE = HARD;
+  process_status->ATTRIBUTES.DEADLINE =
+      arinc_process_attribute[process_id].DEADLINE;
   process_status->CURRENT_PRIORITY = attr.priority;
   process_status->ATTRIBUTES.PERIOD = attr.period;
   process_status->ATTRIBUTES.TIME_CAPACITY = attr.time_capacity;
@@ -133,6 +134,8 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
     pok_arinc653_processes[pok_arinc653_processes_nb] = core_process_id;
     arinc_process_attribute[pok_arinc653_processes_nb].BASE_PRIORITY =
         attributes->BASE_PRIORITY;
+    arinc_process_attribute[pok_arinc653_processes_nb].DEADLINE =
+        attributes->DEADLINE;
     strcpy(arinc_process_attribute[pok_arinc653_processes_nb].NAME,
            attributes->NAME);
     *process_id = pok_arinc653_processes_nb;

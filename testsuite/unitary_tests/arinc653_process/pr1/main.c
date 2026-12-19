@@ -63,6 +63,7 @@ int main(void) {
   check(rc == NO_ERROR && status.ATTRIBUTES.BASE_PRIORITY == 10 &&
             status.ATTRIBUTES.NAME[0] == 'w',
         "APEX GET_PROCESS_STATUS attributes");
+  check(status.ATTRIBUTES.DEADLINE == SOFT, "APEX status changed SOFT to HARD");
   START(worker_id, &rc);
   check(rc == NO_ERROR, "APEX START");
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);

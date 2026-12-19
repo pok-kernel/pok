@@ -14,6 +14,7 @@
 
 #include <arch.h>
 #include <bsp.h>
+#include <core/partition-status-syscall.h>
 #include <core/partition.h>
 #include <core/sched.h>
 #include <core/syscall.h>
@@ -775,6 +776,15 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     }
     break;
 #endif
+  case POK_SYSCALL_PARTITION_GET_ID:
+  case POK_SYSCALL_PARTITION_GET_PERIOD:
+  case POK_SYSCALL_PARTITION_GET_DURATION:
+  case POK_SYSCALL_PARTITION_GET_LOCK_LEVEL:
+  case POK_SYSCALL_PARTITION_GET_OPERATING_MODE:
+  case POK_SYSCALL_PARTITION_GET_START_CONDITION:
+    result = pok_partition_status_syscall(frame->r0, frame->r12, addr,
+                                          base + REGION_SIZE, REGION_SIZE);
+    break;
   case POK_SYSCALL_GETTICK:
     if (frame->r12 != 2 || (addr & 7u) ||
         !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(uint64_t)))

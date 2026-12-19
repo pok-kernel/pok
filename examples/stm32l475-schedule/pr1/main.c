@@ -12,6 +12,9 @@
  *                                      Copyright (c) 2026 POK team
  */
 
+#ifdef POK_NEEDS_ARINC653_PARTITION
+#include "../../apex-partition-check.h"
+#endif
 #include <core/shutdown.h>
 #include <core/time.h>
 #include <libc/stdio.h>
@@ -44,6 +47,12 @@ int main(void) {
   } while (now < finish);
   if (initialized != 23 || zeroed != 42)
     return 1;
+#ifdef POK_NEEDS_ARINC653_PARTITION
+  if (!apex_first_partition_status(10000000)) {
+    printf("Unexpected APEX partition status\n");
+    return 1;
+  }
+#endif
   printf("[schedule] A resumed\n");
   pok_shutdown();
   return 0;

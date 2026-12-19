@@ -124,7 +124,9 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
   }
   const uint64_t timeout_us =
       TIME_OUT == INFINITE_TIME_VALUE ? 0 : ((uint64_t)TIME_OUT + 999) / 1000;
-  core_ret = pok_sem_wait(core_id, timeout_us);
+  core_ret = TIME_OUT == INFINITE_TIME_VALUE
+                 ? pok_sem_wait_apex_infinite(core_id)
+                 : pok_sem_wait(core_id, timeout_us);
 
   *RETURN_CODE = INVALID_PARAM;
 

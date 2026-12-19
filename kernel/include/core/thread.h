@@ -65,6 +65,9 @@ typedef struct {
   uint32_t sp;
   uint32_t init_stack_addr;
 #ifdef POK_NEEDS_LOCKOBJECTS
+#if POK_CONFIG_NB_PROCESSORS == 1
+  struct pok_lockobj *apex_sem_wait;
+#endif
   struct pok_lockobj *ceiling_top;
   struct pok_lockobj *ceiling_wait;
 #endif

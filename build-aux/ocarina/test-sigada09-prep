@@ -7,6 +7,8 @@ out=$(realpath -m "${1:?usage: test-sigada09-prep NEW_OUTPUT_DIRECTORY}")
 mkdir "$out"
 scenario=ocarina_case_study_sigada09
 "$src/build-aux/ocarina/generate-example" case-study-sigada09 "$out/gen" ppc
+python3 "$src/build-aux/ocarina/probe-sigada09-prep-timeout.py" \
+  "$out/gen/generated-code/module/part3/activity.c"
 meson setup "$out/build" "$src" --cross-file "$src/misc/powerpc-prep.cross" \
   -Dpok_tests= -Docarina_example=case-study-sigada09 -Docarina_output="$out/gen"
 meson compile -C "$out/build" "$scenario-pok.elf"
@@ -14,3 +16,4 @@ meson compile -C "$out/build" "$scenario-pok.elf"
   { tail -100 "$out/serial.log"; exit 1; }
 diff -u "$src/build-aux/ocarina/case-study-sigada09-expected.txt" \
   <(grep -F '[sigada09] ' "$out/serial.log")
+grep -Fxq '[prep-buffer] finite wait verified' "$out/serial.log"

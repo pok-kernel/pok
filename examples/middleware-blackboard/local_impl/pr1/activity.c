@@ -34,6 +34,13 @@ pok_ret_t init_channel(void) {
   blackboard_id = id;
   APEX_BYTE payload[sizeof(simple_type)];
   MESSAGE_SIZE_TYPE length;
+  CREATE_BLACKBOARD(name, sizeof(simple_type), &id, &rc);
+  smoke_check(rc == NO_ACTION && id == blackboard_id,
+              "APEX duplicate blackboard creation");
+  length = 99;
+  READ_BLACKBOARD(id, -2, payload, &length, &rc);
+  smoke_check(rc == INVALID_PARAM && length == 99,
+              "APEX invalid blackboard delay");
   READ_BLACKBOARD(id, 0, payload, &length, &rc);
   smoke_check(rc == NOT_AVAILABLE, "APEX empty blackboard without waiting");
   return POK_ERRNO_OK;
@@ -53,8 +60,17 @@ void pinger_job(void) {
 #endif
   while (1) {
     do_ping_spg(&data_source_request_var);
+#ifdef POK_LOCAL_MIDDLEWARE_SMOKE
+    RETURN_CODE_TYPE rc;
+    DISPLAY_BLACKBOARD(blackboard_id,
+                       (MESSAGE_ADDR_TYPE)&data_source_request_var,
+                       sizeof(data_source_request_var), &rc);
+    smoke_check(rc == NO_ERROR, "APEX display");
+    ret = POK_ERRNO_OK;
+#else
     ret = pok_blackboard_display(blackboard_id, &data_source_request_var,
                                  sizeof(data_source_request_var));
+#endif
     printf("Display blackboard value=%d, return=%d\n", data_source_request_var,
            ret);
 #ifdef POK_LOCAL_MIDDLEWARE_SMOKE

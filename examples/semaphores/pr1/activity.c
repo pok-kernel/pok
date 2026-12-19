@@ -66,6 +66,9 @@ void *pinger_job2() {
   GET_SEMAPHORE_ID(name, &id, &rc);
   if (rc != NO_ERROR || id != 0)
     pok_shutdown();
+  CREATE_SEMAPHORE(name, 1, 1, FIFO, &id, &rc);
+  if (rc != NO_ACTION || id != 0)
+    pok_shutdown();
   id = -1;
   GET_SEMAPHORE_ID(prefix, &id, &rc);
   if (rc != INVALID_CONFIG || id != -1)

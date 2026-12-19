@@ -54,3 +54,6 @@ option('prep_warm_recovery', type: 'boolean', value: false,
 
 option('leon3_apex_time', type: 'boolean', value: false,
   description: 'Build the shared APEX timing fixture on SPARC LEON3')
+
+option('leon3_apex_partition', type: 'boolean', value: false,
+  description: 'Build the shared APEX partition fixture on SPARC LEON3')

@@ -544,6 +544,9 @@ if sparc
   if get_option('leon3_apex_time')
     scenarios += ['arinc653_time']
   endif
+  if get_option('leon3_apex_partition')
+    scenarios += ['arinc653_partition']
+  endif
 endif
 # Fault tests reuse the schedule deployment, with a different probe in B.
 arm_fault_probes = {
@@ -733,7 +736,7 @@ foreach scenario : scenarios + example_directories.keys()
     is_arm_lab = scenario in ['example-' + arm_lab, 'example-' + arm_ada_lab]
     generated_arm = scenario == 'stm32l475-aadl-schedule' or is_arm_lab
     config_name = scenario == 'arinc653_time_rr' ? 'config-rr.yaml' : 'config.yaml'
-    if sparc and scenario == 'arinc653_time'
+    if sparc and scenario in ['arinc653_time', 'arinc653_partition']
       config_name = 'config-leon3.yaml'
     endif
     if ppc and scenario == 'arinc653_errors'

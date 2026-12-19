@@ -13,6 +13,9 @@ grep -Fxq 'POK kernel initialized' "$build/$scenario.log"
 if [[ $scenario == arinc653_time ]]; then
   diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_time/expected.txt" \
     <(grep '^\[apex-time\] ' "$build/$scenario.log")
+elif [[ $scenario == arinc653_partition ]]; then
+  diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_partition/expected.txt" \
+    <(grep '^\[apex-mode\] ' "$build/$scenario.log")
 else
   grep -Fxq 'Hello, World!' "$build/$scenario.log"
 fi

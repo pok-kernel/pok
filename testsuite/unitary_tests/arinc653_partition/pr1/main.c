@@ -17,13 +17,23 @@
 #include <core/thread.h>
 #include <libc/stdio.h>
 
+static void finish(void) {
+#ifdef __sparc__
+  /* The LEON3 runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static void check_mode(OPERATING_MODE_TYPE mode, RETURN_CODE_TYPE expected) {
   RETURN_CODE_TYPE rc;
   SET_PARTITION_MODE(mode, &rc);
   if (rc != expected) {
     printf("[apex-mode] SET_PARTITION_MODE(%d): expected %d, got %d\n", mode,
            expected, rc);
-    pok_shutdown();
+    finish();
   }
 }
 
@@ -37,7 +47,7 @@ static void check_partition_status(OPERATING_MODE_TYPE mode) {
       status.START_CONDITION != NORMAL_START) {
     printf("[apex-mode] Unexpected partition status: rc=%d id=%ld mode=%d\n",
            rc, status.IDENTIFIER, status.OPERATING_MODE);
-    pok_shutdown();
+    finish();
   }
 }
 
@@ -46,7 +56,7 @@ static void check_normal_mode(void) {
   check_mode(NORMAL, NO_ACTION);
   check_mode(WARM_START, INVALID_MODE);
   printf("[apex-mode] APEX partition mode transitions checked\n");
-  pok_shutdown();
+  finish();
 }
 
 int main(void) {
@@ -61,10 +71,10 @@ int main(void) {
   check_mode((OPERATING_MODE_TYPE)99, INVALID_PARAM);
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
     printf("[apex-mode] Thread creation failed\n");
-    pok_shutdown();
+    finish();
   }
   SET_PARTITION_MODE(NORMAL, &rc);
   printf("[apex-mode] Initial SET_PARTITION_MODE(NORMAL) returned %d\n", rc);
-  pok_shutdown();
+  finish();
   return 1;
 }

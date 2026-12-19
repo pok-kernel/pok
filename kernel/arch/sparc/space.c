@@ -124,12 +124,13 @@ uint32_t pok_space_base_vaddr(uint32_t addr) {
 /**
  * Initilize thread stack.
  */
-uint32_t pok_space_context_create(uint8_t id, uint32_t entry_rel,
-                                  uint8_t processor_affinity,
-                                  uint32_t stack_rel, uint32_t arg1,
-                                  uint32_t arg2) {
+void pok_space_context_init(uint32_t frame, uint8_t id, uint32_t entry_rel,
+                            uint8_t processor_affinity, uint32_t stack_rel,
+                            uint32_t arg1, uint32_t arg2) {
   (void)processor_affinity;
-  uint32_t ctx = spaces[id].phys_base + stack_rel - SPARC_STACK_FRAME;
+  (void)stack_rel;
+  const uint32_t ctx =
+      spaces[id].phys_base + (frame - SPARC_PARTITION_BASE_VADDR);
 
   outw(ctx - RESTORE_CNT_OFFSET, 1); /* Only 1 register window needed */
   outw(ctx - PSR_OFFSET, 0);
@@ -138,13 +139,23 @@ uint32_t pok_space_context_create(uint8_t id, uint32_t entry_rel,
   outw(ctx - NPC_OFFSET, entry_rel + 4);
   outw(ctx - I0_OFFSET, arg1);
   outw(ctx - I1_OFFSET, arg2);
+}
+
+uint32_t pok_space_context_create(uint8_t id, uint32_t entry_rel,
+                                  uint8_t processor_affinity,
+                                  uint32_t stack_rel, uint32_t arg1,
+                                  uint32_t arg2) {
+  const uint32_t frame =
+      SPARC_PARTITION_BASE_VADDR + stack_rel - SPARC_STACK_FRAME;
+  pok_space_context_init(frame, id, entry_rel, processor_affinity, stack_rel,
+                         arg1, arg2);
 
 #ifdef POK_NEEDS_DEBUG
   printf("space_context_create part_id=%d entry=%x stack=%x arg1=%x arg2=%x\n",
          id, entry_rel, stack_rel, arg1, arg2);
 #endif
 
-  return SPARC_PARTITION_BASE_VADDR + stack_rel - SPARC_STACK_FRAME;
+  return frame;
 }
 
 /**

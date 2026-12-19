@@ -2,12 +2,18 @@
 # The guest idles after printing; the runner stops QEMU.
 set -euo pipefail
 
-build=${1:?usage: test-sparc-leon3 BUILD_DIR}
+build=${1:?usage: test-sparc-leon3 BUILD_DIR [SCENARIO]}
+scenario=${2:-sparc_hello}
 status=0
-timeout 10 qemu-system-sparc -M leon3_generic -kernel "$build/sparc_hello-pok.elf" \
-  -display none -monitor none -serial stdio >"$build/sparc_hello.log" 2>&1 || status=$?
-cat "$build/sparc_hello.log"
+timeout 10 qemu-system-sparc -M leon3_generic -kernel "$build/$scenario-pok.elf" \
+  -display none -monitor none -serial stdio >"$build/$scenario.log" 2>&1 || status=$?
+cat "$build/$scenario.log"
 [[ $status == 124 ]]
-grep -Fxq 'POK kernel initialized' "$build/sparc_hello.log"
-grep -Fxq 'Hello, World!' "$build/sparc_hello.log"
-! grep -Eq 'FATAL ERROR|Assertion .* failed' "$build/sparc_hello.log"
+grep -Fxq 'POK kernel initialized' "$build/$scenario.log"
+if [[ $scenario == arinc653_time ]]; then
+  diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_time/expected.txt" \
+    <(grep '^\[apex-time\] ' "$build/$scenario.log")
+else
+  grep -Fxq 'Hello, World!' "$build/$scenario.log"
+fi
+! grep -Eq 'FATAL ERROR|Assertion .* failed' "$build/$scenario.log"

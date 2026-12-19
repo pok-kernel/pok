@@ -512,9 +512,10 @@ jobs:
           path: /github/home/.ccache
           key: ccache-v1-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-v1-${{ runner.arch }}-${{ github.job }}-
-      - run: meson setup build-sparc --cross-file misc/sparc-leon3.cross
+      - run: meson setup build-sparc --cross-file misc/sparc-leon3.cross -Dleon3_apex_time=true
       - run: meson compile -C build-sparc
       - run: build-aux/test-sparc-leon3 build-sparc
+      - run: build-aux/test-sparc-leon3 build-sparc arinc653_time
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

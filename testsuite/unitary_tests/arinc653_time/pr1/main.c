@@ -18,6 +18,16 @@
 #include <core/thread.h>
 #include <libc/stdio.h>
 
+static void finish(void) {
+#ifdef __sparc__
+  /* The LEON3 runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
 static void check_wait(void) {
   RETURN_CODE_TYPE rc;
   SYSTEM_TIME_TYPE before, after;
@@ -26,23 +36,23 @@ static void check_wait(void) {
   GET_TIME(&before, &rc);
   if (rc != NO_ERROR) {
     printf("[apex-time] Initial GET_TIME failed: %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   TIMED_WAIT(delay, &rc);
   if (rc != NO_ERROR) {
     printf("[apex-time] TIMED_WAIT failed: %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   GET_TIME(&after, &rc);
   if (rc != NO_ERROR || after - before < delay) {
     printf("[apex-time] TIMED_WAIT returned before the requested delay\n");
-    pok_shutdown();
+    finish();
   }
   printf("[apex-time] APEX timed wait completed\n");
   PERIODIC_WAIT(&rc);
   if (rc != INVALID_MODE) {
     printf("[apex-time] Aperiodic PERIODIC_WAIT returned %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   pok_thread_stop_self();
 }
@@ -53,25 +63,25 @@ static void check_period(void) {
   PERIODIC_WAIT(&rc);
   if (rc != NO_ERROR) {
     printf("[apex-time] First PERIODIC_WAIT failed: %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   GET_TIME(&before, &rc);
   if (rc != NO_ERROR) {
     printf("[apex-time] Periodic GET_TIME failed\n");
-    pok_shutdown();
+    finish();
   }
   PERIODIC_WAIT(&rc);
   if (rc != NO_ERROR) {
     printf("[apex-time] Second PERIODIC_WAIT failed: %d\n", rc);
-    pok_shutdown();
+    finish();
   }
   GET_TIME(&after, &rc);
   if (rc != NO_ERROR || after - before < 99000000) {
     printf("[apex-time] PERIODIC_WAIT returned before the next release\n");
-    pok_shutdown();
+    finish();
   }
   printf("[apex-time] APEX periodic and aperiodic waits checked\n");
-  pok_shutdown();
+  finish();
 }
 
 int main(void) {
@@ -80,13 +90,13 @@ int main(void) {
       .priority = 10, .entry = check_wait, .period = INFINITE_TIME_VALUE};
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
     printf("[apex-time] Thread creation failed\n");
-    pok_shutdown();
+    finish();
   }
   attr = (pok_thread_attr_t){
       .priority = 9, .entry = check_period, .period = 100000000};
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
     printf("[apex-time] Periodic thread creation failed\n");
-    pok_shutdown();
+    finish();
   }
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;

@@ -21,7 +21,7 @@ partitions:
       semaphores: 1
       scheduler: fifo
       threads:
-          count: 5
+          count: 6
           features: [sleep]
       size: 120kB
       objects: ["main.o"]

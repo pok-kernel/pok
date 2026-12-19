@@ -67,6 +67,8 @@ typedef struct {
 #ifdef POK_NEEDS_LOCKOBJECTS
 #if POK_CONFIG_NB_PROCESSORS == 1
   struct pok_lockobj *apex_sem_wait;
+  uint64_t apex_sem_deadline;
+  bool_t apex_sem_granted;
 #endif
   struct pok_lockobj *ceiling_top;
   struct pok_lockobj *ceiling_wait;

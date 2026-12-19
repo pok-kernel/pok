@@ -37,7 +37,12 @@ static void peer(void) {
 static void native_thread(void) {
   PROCESS_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
+  SET_PRIORITY(worker_id, 12, &rc);
+  check(rc == NO_ERROR, "SET_PRIORITY for sleeping peer");
   GET_PROCESS_STATUS(worker_id, &status, &rc);
+  check(rc == NO_ERROR && status.CURRENT_PRIORITY == 12 &&
+            status.ATTRIBUTES.BASE_PRIORITY == 10,
+        "SET_PRIORITY did not preserve base priority");
   check(rc == NO_ERROR && status.PROCESS_STATE == WAITING,
         "sleeping APEX process is not WAITING");
   SUSPEND(peer_id, &rc);

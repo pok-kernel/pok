@@ -16,6 +16,7 @@
 #include "subprograms.h"
 #include "types.h"
 #include <core/thread.h>
+#include <core/time.h>
 #ifdef POK_LOCAL_MIDDLEWARE_SMOKE
 #include <arinc653/buffer.h>
 #endif
@@ -93,6 +94,13 @@ void pingme_job(void) {
         RETURN_CODE_TYPE rc;
         RECEIVE_BUFFER(buffer_id, 0, payload, &apex_length, &rc);
         smoke_check(rc == NOT_AVAILABLE, "APEX empty buffer without waiting");
+        pok_time_t before, after;
+        smoke_check(pok_time_get(&before) == POK_ERRNO_OK, "buffer clock");
+        RECEIVE_BUFFER(buffer_id, 1000000, payload, &apex_length, &rc);
+        smoke_check(rc == TIMED_OUT, "APEX empty buffer timed wait");
+        smoke_check(pok_time_get(&after) == POK_ERRNO_OK, "buffer clock");
+        smoke_check(after - before >= 1000000 && after - before < 100000000,
+                    "APEX buffer wait did not use nanoseconds");
         printf("[local] buffer empty after drain\n");
         pok_shutdown();
       }

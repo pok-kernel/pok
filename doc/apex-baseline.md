@@ -31,8 +31,8 @@ truth for which deployments and fixtures run.
 | Target | Current coverage beyond boot | What this does not establish |
 | --- | --- | --- |
 | x86/QEMU | Reference single-core timing, lifecycle, IPC, and health-monitoring fixtures. | The same behavior on other ports. |
-| PowerPC/PReP | Shared APEX finite/periodic timing, partition status/mode, process lifecycle, and sampling; public warm recovery in the PReP error fixture; process and buffer behavior in generated SIGAda09. | SIGAda09 is not a substitute for running the remaining shared fixtures. |
-| SPARC/LEON3 | Shared timing, partition status/mode, process lifecycle, sampling, and blocking APEX event and semaphore fixtures. | Equivalent coverage of the remaining IPC and health-monitoring paths. |
+| PowerPC/PReP | Shared APEX timing under FIFO and round-robin, partition status/mode, process lifecycle, sampling, event lifecycle, and blackboard lifecycle; public warm recovery after an application error; process and buffer checks in generated SIGAda09. | Shared buffer and semaphore lifecycle and framed queuing parity are not established by these checks. |
+| SPARC/LEON3 | Shared APEX timing under FIFO and round-robin, partition status/mode, process lifecycle, sampling, and event, semaphore, blackboard and buffer lifecycle. | Framed queuing and equivalent health-monitoring coverage are not established by these checks. |
 | STM32L475 | Cortex-M scheduling and fault probes; public APEX clock and read-only partition status in the schedule fixture; generated sampling and FIFO examples. | The ARM sampling/FIFO implementation is distinct; these checks do not verify generic blocking IPC or the full public timing and lifecycle fixtures. |
 | Pico 2 Cortex-M33 | UF2 build and scheduling/MPU recovery checks in QEMU using the Cortex-M33 test platform, including public APEX clock and read-only partition status. | The shared APEX lifecycle and IPC fixtures or the behavior of the RP2350 MPU, timer, and restart on a board. |
 | Pico 2 Hazard3 | UF2 build and scheduling/PMP checks on QEMU RV32 virt, including public APEX clock and read-only partition status. | The shared APEX lifecycle and IPC fixtures or Hazard3-specific PMP, timer, and restart on a board. |
@@ -40,6 +40,9 @@ truth for which deployments and fixtures run.
 The six targets use the same public APEX clock assertion in their timing or
 schedule fixtures. On the three small ports, read-only partition status does
 not establish support for changing partition mode.
+
+The shared framed APEX queue probe has not established parity on PReP or
+LEON3; see [the recorded parity gap](https://github.com/pok-kernel/pok/issues/291#issuecomment-7870250457).
 
 Record unavailable or failing baseline behavior explicitly under
 [#291](https://github.com/pok-kernel/pok/issues/291),

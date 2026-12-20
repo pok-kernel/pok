@@ -91,10 +91,13 @@ static inline pok_ret_t pok_small_worker_control(uint8_t pid, uint32_t call,
                                                  uint32_t id, uint32_t arg,
                                                  uint32_t region_size) {
   const pok_partition_t *part = &pok_partitions[pid];
-  if (call != POK_SYSCALL_THREAD_STATUS &&
-      (POK_SCHED_CURRENT_THREAD != part->thread_main ||
-       (part->mode != POK_PARTITION_MODE_INIT_COLD &&
-        part->mode != POK_PARTITION_MODE_INIT_WARM)))
+  const bool_t init = POK_SCHED_CURRENT_THREAD == part->thread_main &&
+                      (part->mode == POK_PARTITION_MODE_INIT_COLD ||
+                       part->mode == POK_PARTITION_MODE_INIT_WARM);
+  const bool_t normal_start = call == POK_SYSCALL_THREAD_DELAYED_START &&
+                              part->mode == POK_PARTITION_MODE_NORMAL &&
+                              POK_SCHED_CURRENT_THREAD != part->thread_error;
+  if (call != POK_SYSCALL_THREAD_STATUS && !init && !normal_start)
     return POK_ERRNO_MODE;
   if (id < part->thread_index_low ||
       id - part->thread_index_low >= part->thread_index ||
@@ -120,9 +123,21 @@ static inline pok_ret_t pok_small_worker_control(uint8_t pid, uint32_t call,
                ? POK_ERRNO_OK
                : POK_ERRNO_MODE;
   case POK_SYSCALL_THREAD_DELAYED_START:
-    if (arg != 0 || pok_threads[id].state != POK_STATE_STOPPED)
+    if (pok_threads[id].state != POK_STATE_STOPPED || id == part->thread_error)
       return POK_ERRNO_MODE;
-    return pok_thread_delayed_start(id, 0);
+    if (arg != 0) {
+#ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
+      if (!(POK_CONFIG_SMALL_THREAD_SLEEP_MASK & (1u << pid)))
+        return POK_ERRNO_MODE;
+#else
+      return POK_ERRNO_MODE;
+#endif
+    }
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+    return pok_thread_delayed_start_apex(id, arg);
+#else
+    return POK_ERRNO_MODE;
+#endif
   default:
     return POK_ERRNO_EPERM;
   }

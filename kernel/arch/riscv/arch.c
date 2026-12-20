@@ -195,8 +195,20 @@ static void syscall(struct context *ctx, uint32_t pid) {
     if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       result = pok_small_worker_create(pid, addr, length, REGION_SIZE);
     break;
-  case POK_SYSCALL_THREAD_STATUS:
+  case POK_SYSCALL_THREAD_RESUME:
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    result = pok_small_event_suspend_resume(pid, arity, addr, length, TRUE);
+#endif
+    break;
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    if (length == 1) {
+      result = pok_small_event_suspend_resume(pid, arity, addr, length, FALSE);
+      break;
+    }
+#endif
+    __attribute__((fallthrough)); /* Keep the startup dormant check. */
+  case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:
     if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       result =

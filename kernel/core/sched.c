@@ -57,9 +57,20 @@ extern pok_lockobj_t pok_partitions_lockobjs[];
 extern pok_thread_t pok_threads[];
 
 #ifdef POK_SCHED_TRACE
-static const char *state_names[] = {
-    "stopped",      "runnable", "waiting", "lock", "waiting next activation",
-    "delayed start"};
+static const char *state_names[] = {"stopped",
+                                    "runnable",
+                                    "waiting",
+                                    "lock",
+                                    "waiting next activation",
+                                    "delayed start",
+                                    "suspended",
+                                    "suspended sleep",
+                                    "suspended semaphore",
+                                    "suspended event"};
+static const char *state_name(unsigned int state) {
+  return state < sizeof(state_names) / sizeof(*state_names) ? state_names[state]
+                                                            : "unknown";
+}
 #endif
 
 extern pok_partition_t pok_partitions[];
@@ -627,7 +638,7 @@ uint32_t pok_sched_part_rms(const uint32_t index_low, const uint32_t index_high,
     while (from <= index_high) {
       if (pok_threads[from].state != POK_STATE_RUNNABLE &&
           pok_threads[from].processor_affinity == current_proc) {
-        printf(" %d (%s)", from, state_names[pok_threads[from].state]);
+        printf(" %d (%s)", from, state_name(pok_threads[from].state));
       }
       from++;
     }
@@ -705,7 +716,7 @@ uint32_t pok_sched_part_static(const uint32_t index_low,
         if (pok_threads[i].state != POK_STATE_RUNNABLE &&
             pok_threads[i].processor_affinity == current_proc) {
           printf("%s %d (%d/%s)", first ? "" : ",", i, pok_threads[i].priority,
-                 state_names[pok_threads[i].state]);
+                 state_name(pok_threads[i].state));
           first = 0;
         }
       }
@@ -795,7 +806,7 @@ uint32_t pok_sched_part_rr(const uint32_t index_low, const uint32_t index_high,
         if (pok_threads[i].state != POK_STATE_RUNNABLE &&
             pok_threads[i].processor_affinity == current_proc) {
           printf("%s %d (%d/%s)", first ? "" : ",", i, pok_threads[i].priority,
-                 state_names[pok_threads[i].state]);
+                 state_name(pok_threads[i].state));
           first = 0;
         }
       }

@@ -23,6 +23,9 @@ char *pok_blackboards_names[] = {"test"};
 static BLACKBOARD_ID_TYPE id;
 static PROCESS_ID_TYPE reader_id;
 static volatile int ready_for_display;
+#ifdef POK_APEX_BLACKBOARD_SUSPEND_TEST
+static volatile int resume_requested;
+#endif
 
 static void waiter(void) {
   RETURN_CODE_TYPE rc;
@@ -55,6 +58,15 @@ static void waiter(void) {
 #ifdef POK_APEX_BLACKBOARD_STOP_TEST
   (void)apex_blackboard_read_matches(id, INFINITE_TIME_VALUE, 42);
   printf("[blackboard] stopped reader ran again\n");
+#elif defined(POK_APEX_BLACKBOARD_SUSPEND_TEST)
+  const bool_t matched =
+      apex_blackboard_read_matches(id, INFINITE_TIME_VALUE, 42);
+  if (!resume_requested)
+    printf("[blackboard] suspended reader ran before RESUME\n");
+  else if (!matched)
+    printf("[blackboard] resumed reader did not receive display\n");
+  else
+    printf("[blackboard] suspended reader resumed with displayed value\n");
 #else
   if (apex_blackboard_read_matches(id, INFINITE_TIME_VALUE, 42))
     printf("[blackboard] timeout and blocking wakeup verified\n");
@@ -96,6 +108,14 @@ static void signaler(void) {
         for (;;)
           ;
       }
+#elif defined(POK_APEX_BLACKBOARD_SUSPEND_TEST)
+      SUSPEND(reader_id, &rc);
+      if (rc != NO_ERROR) {
+        printf("[blackboard] SUSPEND rejected blocked reader\n");
+        pok_shutdown();
+        for (;;)
+          ;
+      }
 #endif
       uint32_t value = 42;
       DISPLAY_BLACKBOARD(id, (MESSAGE_ADDR_TYPE)&value, sizeof(value), &rc);
@@ -109,6 +129,21 @@ static void signaler(void) {
             printf("[blackboard] stopped reader cancellation verified\n");
         }
       }
+      pok_shutdown();
+#elif defined(POK_APEX_BLACKBOARD_SUSPEND_TEST)
+      if (rc == NO_ERROR) {
+        TIMED_WAIT(2000000, &rc);
+        if (rc == NO_ERROR) {
+          GET_PROCESS_STATUS(reader_id, &status, &rc);
+          if (rc == NO_ERROR && status.PROCESS_STATE == WAITING) {
+            resume_requested = 1;
+            RESUME(reader_id, &rc);
+            if (rc == NO_ERROR)
+              TIMED_WAIT(1000000000, &rc);
+          }
+        }
+      }
+      printf("[blackboard] failed to resume suspended reader\n");
       pok_shutdown();
 #else
       if (rc == NO_ERROR)

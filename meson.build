@@ -640,7 +640,7 @@ if scenarios.contains('small-apex-report')
 endif
 
 if 'small-apex-report' in scenarios
-  scenarios += ['small-apex-buffer', 'small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop']
+  scenarios += ['small-apex-buffer', 'small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend']
 endif
 
 standalone_tests = {
@@ -719,7 +719,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'small-apex-semaphore-stop'
       directory = 'examples/small-apex-semaphore-lifecycle'
     endif
-    if scenario == 'small-apex-blackboard-stop'
+    if scenario in ['small-apex-blackboard-stop', 'small-apex-blackboard-suspend']
       directory = 'examples/small-apex-blackboard-blocking'
     endif
     endif
@@ -852,7 +852,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'small-apex-buffer' and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
-    if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop'] and (rp2350 or riscv)
+    if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
     config = files((generated_arm ? spar_output : directory) / config_name)
@@ -876,7 +876,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'small-apex-buffer'
       partition_source_dir = directory
     endif
-    if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop']
+    if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend']
       partition_source_dir = directory
     endif
     foreach line : manifest.strip().split('\n')
@@ -891,6 +891,8 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       if scenario == 'small-apex-blackboard-stop'
         args += ['-DPOK_APEX_BLACKBOARD_STOP_TEST=1']
+      elif scenario == 'small-apex-blackboard-suspend'
+        args += ['-DPOK_APEX_BLACKBOARD_SUSPEND_TEST=1']
       endif
       if scenario.startswith('apex-event-stop-')
         args += ['-DPOK_APEX_EVENT_STOP_TEST=1']
@@ -1135,6 +1137,8 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['blackboard-blocking']
     elif scenario == 'small-apex-blackboard-stop'
       runner_mode += ['blackboard-stop']
+    elif scenario == 'small-apex-blackboard-suspend'
+      runner_mode += ['blackboard-suspend']
     endif
     if scenario.startswith('apex-event-suspend-expiry-')
       runner_mode += ['event-expiry']

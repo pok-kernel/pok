@@ -26,9 +26,13 @@ run = subprocess.run(
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
-if "sampling" in sys.argv[3:] or "report" in sys.argv[3:]:
-    expected = (["[hm] application report"] if "report" in sys.argv[3:] else
-                ["[sampling] latest value, expiry and endpoint checks passed"])
+if any(mode in sys.argv[3:] for mode in ("sampling", "report", "handler")):
+    if "handler" in sys.argv[3:]:
+        expected = ["[hm] application report", "[hm] application error attributed to worker"]
+    elif "report" in sys.argv[3:]:
+        expected = ["[hm] application report"]
+    else:
+        expected = ["[sampling] latest value, expiry and endpoint checks passed"]
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[sampling]", "[hm]", "POK fault:", "POK Cortex-M33 fault",
                                     "POK Hazard3 kernel fault"))]

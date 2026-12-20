@@ -26,7 +26,9 @@ print(run.stdout, end="")
 print(run.stderr, end="", file=sys.stderr)
 expected = ["[hello] Hello from POK"]
 expected_status = 0
-if scenario == "small-apex-report":
+if scenario == "small-apex-handler":
+    expected = ["[hm] application report", "[hm] application error attributed to worker"]
+elif scenario == "small-apex-report":
     expected = ["[hm] application report"]
 elif scenario.endswith("-schedule"):
     expected = ["[schedule] A", "[schedule] B", "[schedule] A resumed"]

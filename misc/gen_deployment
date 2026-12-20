@@ -374,6 +374,10 @@ def gen_kernel_deployment_h(fd, config):
         event_mask = sum(1 << i for i, count in enumerate(events) if count)
         if event_mask:
             configs["SMALL_EVENT_MASK"] = event_mask
+        handler_mask = sum(1 << i for i, enabled in enumerate(
+            has_feature(config, "partitions.arinc653_error")) if enabled)
+        if handler_mask:
+            configs["SMALL_APEX_HANDLER_MASK"] = handler_mask
         if sleep_mask:
             configs["SMALL_THREAD_SLEEP_MASK"] = sleep_mask
         if worker_mask:

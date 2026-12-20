@@ -338,10 +338,23 @@ static pok_ret_t thread_delayed_start(uint32_t id, uint32_t us, bool_t apex) {
                            thread->init_stack_addr, 0xdead, 0xbeaf);
     thread->sp = thread->initial_context;
   } else
+#endif
+#if defined(__sparc__)
+      if (id < POK_CURRENT_PARTITION.thread_index_high &&
+          pok_threads[id].state == POK_STATE_STOPPED) {
+    /* Native starts must not reset the shared idle frame. */
+    pok_thread_t *thread = &pok_threads[id];
+    pok_space_context_init(thread->initial_context, thread->partition,
+                           (uint32_t)thread->entry, thread->processor_affinity,
+                           thread->init_stack_addr, 0xdead, 0xbeaf);
+    thread->sp = thread->initial_context;
+  }
 #else
+#if !defined(__i386__) && !defined(__powerpc__)
   (void)apex;
 #endif
-    pok_context_reset(POK_USER_STACK_SIZE, pok_threads[id].init_stack_addr);
+  pok_context_reset(POK_USER_STACK_SIZE, pok_threads[id].init_stack_addr);
+#endif
   pok_threads[id].priority = pok_threads[id].base_priority;
   pok_threads[id].timer_sleep = FALSE;
   if ((long long)pok_threads[id].period == INFINITE_TIME_VALUE) {

@@ -593,7 +593,7 @@ if sparc
     scenarios += ['arinc653_resource_lifecycle']
   endif
 endif
-if ppc and get_option('prep_mutex_ceiling')
+if (ppc and get_option('prep_mutex_ceiling')) or (sparc and get_option('leon3_mutex_ceiling'))
   scenarios += ['mutex_ceiling']
 endif
 # Fault tests reuse the schedule deployment, with a different probe in B.

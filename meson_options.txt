@@ -105,3 +105,6 @@ option('leon3_apex_buffer', type: 'boolean', value: false,
 
 option('prep_apex_buffer', type: 'boolean', value: false,
   description: 'Build the shared APEX buffer lifecycle fixture on PowerPC PReP')
+
+option('leon3_mutex_ceiling', type: 'boolean', value: false,
+  description: 'Build the priority-ceiling mutex fixture on SPARC LEON3')

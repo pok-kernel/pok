@@ -23,6 +23,26 @@ run = subprocess.run(
     capture_output=True, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
+delayed_start_modes = {
+    "small-apex-delayed-start": [],
+    "small-apex-periodic-start": ["[apex-process] Periodic release after DELAYED_START verified"],
+    "small-apex-restart-delay": ["[apex-process] Delayed restart reentered the stopped worker"],
+}
+delayed_start_mode = next((mode for mode in [scenario] if mode in delayed_start_modes), None)
+if delayed_start_mode is not None:
+    expected = ["[apex-process] Startup DELAYED_START honored its release time"]
+    if delayed_start_mode == "small-apex-restart-delay":
+        expected.extend(delayed_start_modes[delayed_start_mode])
+    expected.append("[apex-process] Normal DELAYED_START honored its release time")
+    if delayed_start_mode == "small-apex-periodic-start":
+        expected.extend(delayed_start_modes[delayed_start_mode])
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-process]", "POK fault:", "POK Cortex-M",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if scenario == "small-apex-stop-self":
     expected = ["[apex-process] STOP_SELF became DORMANT without returning"]
     observed = [line for line in run.stdout.splitlines()

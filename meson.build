@@ -1189,7 +1189,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       runner_mode += ['sampling']
     endif
-    if scenario == 'small-apex-process-id'
+    if scenario in ['small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay']
+      runner_mode += [scenario]
+    elif scenario == 'small-apex-process-id'
       runner_mode += ['process-id']
     elif scenario == 'small-apex-stop-self'
       runner_mode += ['stop-self']

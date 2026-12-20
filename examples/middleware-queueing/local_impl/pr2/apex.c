@@ -93,7 +93,13 @@ static void receive(void) {
   smoke_check(rc == TIMED_OUT, "empty framed destination timed out");
   check_status(0, 0);
   printf("[local] APEX queue status, waiter and FIFO verified\n");
+#if defined(__powerpc__)
+  /* The host runner stops QEMU after collecting the transcript. */
+  for (;;)
+    ;
+#else
   pok_shutdown();
+#endif
 }
 
 int main(void) {

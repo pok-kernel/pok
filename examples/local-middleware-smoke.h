@@ -22,7 +22,12 @@
 static inline void smoke_check(int condition, const char *description) {
   if (!condition) {
     printf("[local] FAILED: %s\n", description);
+#if defined(__powerpc__)
+    for (;;)
+      ;
+#else
     pok_shutdown();
+#endif
   }
 }
 #endif

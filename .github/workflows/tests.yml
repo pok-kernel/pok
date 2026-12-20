@@ -502,6 +502,13 @@ jobs:
           build-aux/test-ppc-prep build-ppc mutex_ceiling "$(cat testsuite/unitary_tests/mutex_ceiling/expected.txt)"
           grep -F '[ceiling] ' build-ppc/mutex_ceiling.log |
             diff -u testsuite/unitary_tests/mutex_ceiling/expected.txt -
+      - name: Verify framed APEX queueing on PowerPC PReP
+        run: |
+          meson configure build-ppc -Dprep_apex_framed_queue=true
+          meson compile -C build-ppc
+          build-aux/test-ppc-prep build-ppc apex_framed_queueing '[local] APEX queue status, waiter and FIFO verified'
+          diff -u examples/middleware-queueing/local_impl/apex-expected.txt \
+            <(grep '^\[local\] ' build-ppc/apex_framed_queueing.log)
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

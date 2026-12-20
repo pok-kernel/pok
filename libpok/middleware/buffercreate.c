@@ -41,6 +41,13 @@ pok_ret_t pok_buffer_create(char *name, const pok_port_size_t size,
         return POK_ERRNO_READY;
       }
 
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+      if (!msg_size || !size || size % msg_size ||
+          pok_buffers_data_index > POK_BUFFER_STORAGE_CAPACITY ||
+          size > POK_BUFFER_STORAGE_CAPACITY - pok_buffers_data_index)
+        return POK_ERRNO_EINVAL;
+#endif
+
       ret = pok_event_create(&pok_buffers[n].lock);
 
       if (ret != POK_ERRNO_OK) {

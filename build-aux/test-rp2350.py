@@ -35,6 +35,15 @@ if "event-expiry" in sys.argv[3:]:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
+if "buffer" in sys.argv[3:]:
+    expected = ["[buffer] single-thread polling verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if any(mode in sys.argv[3:] for mode in ("sampling", "report", "handler")):
     if "handler" in sys.argv[3:]:
         expected = ["[hm] application report", "[hm] application error attributed to worker"]

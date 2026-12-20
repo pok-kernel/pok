@@ -18,7 +18,7 @@
 
 #ifdef POK_NEEDS_BUFFERS
 pok_buffer_t pok_buffers[POK_CONFIG_NB_BUFFERS];
-const char pok_buffers_data[1024]; /* FIXME : correct size of buffers ! */
+char pok_buffers_data[POK_BUFFER_STORAGE_CAPACITY];
 #endif
 
 #ifdef POK_NEEDS_BLACKBOARDS

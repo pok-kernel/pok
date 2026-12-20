@@ -456,7 +456,11 @@ void synchro_processors(const uint32_t elected_id, bool_t is_source_processor) {
   }
 #else
   (void)is_source_processor;
+#ifdef POK_ARCH_PPC
+  if (elected_id != IDLE_THREAD)
+#else
   if (new_partition)
+#endif
     pok_space_switch(POK_CURRENT_THREAD.partition,
                      pok_threads[elected_id].partition);
 #endif
@@ -519,6 +523,13 @@ void pok_sched_context_switch(const uint32_t elected_id,
     current_sp = &POK_CURRENT_THREAD.sp;
     new_sp = pok_threads[elected_id].sp;
 
+#ifdef POK_ARCH_PPC
+    /* Idle is not a partition context. Install the elected user's address
+     * space before a local wakeup dispatches it. */
+    if (elected_id != IDLE_THREAD)
+      pok_space_switch(POK_CURRENT_THREAD.partition,
+                       pok_threads[elected_id].partition);
+#endif
     POK_SCHED_CURRENT_THREAD = elected_id;
     if (!is_source_processor)
       pok_end_ipi();

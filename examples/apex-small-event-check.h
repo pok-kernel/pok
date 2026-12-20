@@ -30,8 +30,10 @@ static volatile bool_t suspend_completed;
 static volatile bool_t suspend_returned;
 #ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
 #include <core/shutdown.h>
+#ifndef POK_APEX_EVENT_RESUME_PENDING_TEST
 enum { EVENT_SUSPEND_TIMEOUT_NS = 3000000 };
 static volatile SYSTEM_TIME_TYPE suspend_deadline;
+#endif
 #endif
 static void helper(void) {
   RETURN_CODE_TYPE rc;
@@ -44,6 +46,24 @@ static void helper(void) {
     SUSPEND(suspended_waiter, &rc);
     if (rc != NO_ERROR)
       break;
+#if defined(POK_APEX_EVENT_RESUME_PENDING_TEST)
+    RESUME(suspended_waiter, &rc);
+    if (rc != NO_ERROR)
+      break;
+    TIMED_WAIT(1000000, &rc);
+    if (rc != NO_ERROR || suspend_returned)
+      break;
+    PROCESS_STATUS_TYPE status;
+    GET_PROCESS_STATUS(suspended_waiter, &status, &rc);
+    if (rc != NO_ERROR || status.PROCESS_STATE != WAITING)
+      break;
+    SET_EVENT(ready_event, &rc);
+    if (rc != NO_ERROR)
+      break;
+    RESET_EVENT(ready_event, &rc);
+    if (rc != NO_ERROR)
+      break;
+#else
 #if defined(POK_APEX_EVENT_SUSPEND_GRANT_TEST)
     SYSTEM_TIME_TYPE now;
     GET_TIME(&now, &rc);
@@ -78,10 +98,13 @@ static void helper(void) {
     RESUME(suspended_waiter, &rc);
     if (rc != NO_ERROR)
       break;
+#endif
     TIMED_WAIT(1000000, &rc);
     if (rc == NO_ERROR && suspend_completed) {
 #ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
-#ifdef POK_APEX_EVENT_SUSPEND_GRANT_TEST
+#if defined(POK_APEX_EVENT_RESUME_PENDING_TEST)
+      printf("[event] resumed waiter remained blocked until signal\n");
+#elif defined(POK_APEX_EVENT_SUSPEND_GRANT_TEST)
       printf("[event] pre-deadline suspended grant survived expiry\n");
 #else
       printf("[event] suspended wait deadline verified\n");
@@ -100,7 +123,8 @@ static void helper(void) {
 
 static void check_workers(void) {
   RETURN_CODE_TYPE rc;
-#ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+#if defined(POK_APEX_EVENT_SUSPEND_EXPIRY_TEST) &&                             \
+    !defined(POK_APEX_EVENT_RESUME_PENDING_TEST)
   SYSTEM_TIME_TYPE now;
   GET_TIME(&now, &rc);
   if (rc != NO_ERROR)
@@ -108,7 +132,8 @@ static void check_workers(void) {
   suspend_deadline = now + EVENT_SUSPEND_TIMEOUT_NS;
 #endif
   suspend_entered = TRUE;
-#ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+#if defined(POK_APEX_EVENT_SUSPEND_EXPIRY_TEST) &&                             \
+    !defined(POK_APEX_EVENT_RESUME_PENDING_TEST)
   WAIT_EVENT(ready_event, EVENT_SUSPEND_TIMEOUT_NS, &rc);
 #ifdef POK_APEX_EVENT_SUSPEND_GRANT_TEST
   suspend_completed = rc == NO_ERROR;

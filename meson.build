@@ -637,7 +637,7 @@ elif arm
 endif
 foreach schedule : arm_examples
   if scenarios.contains('apex-event-suspend-expiry-' + schedule)
-    scenarios += ['apex-event-suspend-grant-' + schedule]
+    scenarios += ['apex-event-suspend-grant-' + schedule, 'apex-event-resume-pending-' + schedule]
   endif
 endforeach
 if scenarios.contains('small-apex-report')
@@ -715,6 +715,8 @@ foreach scenario : scenarios + example_directories.keys()
   elif small_partitions and scenario.startswith('three-slot-')
     directory = 'examples' / scenario.substring(11)
   elif small_partitions and scenario.startswith('apex-event-suspend-expiry-')
+    directory = 'examples' / scenario.substring(26)
+  elif small_partitions and scenario.startswith('apex-event-resume-pending-')
     directory = 'examples' / scenario.substring(26)
   elif small_partitions and scenario.startswith('apex-event-suspend-grant-')
     directory = 'examples' / scenario.substring(25)
@@ -869,7 +871,7 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario.startswith('three-slot-')
       config_name = 'config-three-slot.yaml'
-    elif scenario.startswith('apex-event-suspend-expiry-') or scenario.startswith('apex-event-suspend-grant-')
+    elif scenario.startswith('apex-event-suspend-expiry-') or scenario.startswith('apex-event-suspend-grant-') or scenario.startswith('apex-event-resume-pending-')
       config_name = 'config-apex-event-expiry.yaml'
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
@@ -964,6 +966,8 @@ foreach scenario : scenarios + example_directories.keys()
         args += ['-DPOK_APEX_EVENT_STOP_TEST=1']
       elif scenario.startswith('apex-event-suspend-expiry-')
         args += ['-DPOK_APEX_EVENT_SUSPEND_TEST=1', '-DPOK_APEX_EVENT_SUSPEND_EXPIRY_TEST=1']
+      elif scenario.startswith('apex-event-resume-pending-')
+        args += ['-DPOK_APEX_EVENT_SUSPEND_TEST=1', '-DPOK_APEX_EVENT_SUSPEND_EXPIRY_TEST=1', '-DPOK_APEX_EVENT_RESUME_PENDING_TEST=1']
       elif scenario.startswith('apex-event-suspend-grant-')
         args += ['-DPOK_APEX_EVENT_SUSPEND_TEST=1', '-DPOK_APEX_EVENT_SUSPEND_EXPIRY_TEST=1', '-DPOK_APEX_EVENT_SUSPEND_GRANT_TEST=1']
       elif scenario.startswith('apex-event-suspend-')
@@ -1248,6 +1252,8 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['event-expiry']
     elif scenario.startswith('apex-event-suspend-grant-')
       runner_mode += ['event-grant']
+    elif scenario.startswith('apex-event-resume-pending-')
+      runner_mode += ['event-resume-pending']
     endif
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
       (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +

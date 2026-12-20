@@ -638,6 +638,11 @@ endif
 if scenarios.contains('small-apex-report')
   scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
 endif
+
+if 'small-apex-report' in scenarios
+  scenarios += ['small-apex-buffer']
+endif
+
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
   'standalone_mutexes': ['examples/mutexes', 'POK_MUTEX_EXAMPLE_SMOKE_TEST', '[mutex] '],
@@ -841,6 +846,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
+    if scenario == 'small-apex-buffer' and (rp2350 or riscv)
+      config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
+    endif
     config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
@@ -857,6 +865,9 @@ foreach scenario : scenarios + example_directories.keys()
       partition_source_dir = 'examples/stm32l475-schedule'
     endif
     if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
+      partition_source_dir = directory
+    endif
+    if scenario == 'small-apex-buffer'
       partition_source_dir = directory
     endif
     foreach line : manifest.strip().split('\n')
@@ -1095,6 +1106,8 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['handler']
     elif scenario == 'small-apex-warm-restart'
       runner_mode += ['handler', 'warm-restart']
+    elif scenario == 'small-apex-buffer'
+      runner_mode += ['buffer']
     elif scenario == 'small-apex-semaphore'
       runner_mode += ['semaphore']
     elif scenario == 'small-apex-semaphore-blocking'

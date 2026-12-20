@@ -64,8 +64,21 @@ void CREATE_BUFFER(
     return;
   }
 
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+  if (!MAX_MESSAGE_SIZE || !MAX_NB_MESSAGE ||
+      (uint64_t)MAX_MESSAGE_SIZE > POK_BUFFER_STORAGE_CAPACITY ||
+      (uint64_t)MAX_NB_MESSAGE >
+          POK_BUFFER_STORAGE_CAPACITY / MAX_MESSAGE_SIZE) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+  core_ret = pok_buffer_create(
+      BUFFER_NAME, (pok_port_size_t)MAX_MESSAGE_SIZE * MAX_NB_MESSAGE,
+      MAX_MESSAGE_SIZE, core_discipline, &core_id);
+#else
   core_ret = pok_buffer_create(BUFFER_NAME, MAX_MESSAGE_SIZE * MAX_NB_MESSAGE,
                                MAX_MESSAGE_SIZE, core_discipline, &core_id);
+#endif
 
   if (core_ret == POK_ERRNO_OK) {
     *BUFFER_ID = core_id;

@@ -25,14 +25,14 @@
 #include <types.h>
 
 extern pok_buffer_t pok_buffers[POK_CONFIG_NB_BUFFERS];
-extern char pok_buffers_data[1024];
+extern char pok_buffers_data[POK_BUFFER_STORAGE_CAPACITY];
 
 static pok_ret_t buffer_receive(const pok_buffer_id_t id,
                                 const uint64_t timeout, void *data,
                                 pok_port_size_t *len, bool_t apex) {
   pok_ret_t ret;
 
-  if (id > POK_CONFIG_NB_BUFFERS) {
+  if (id >= POK_CONFIG_NB_BUFFERS) {
     return POK_ERRNO_EINVAL;
   }
 
@@ -44,6 +44,14 @@ static pok_ret_t buffer_receive(const pok_buffer_id_t id,
     return POK_ERRNO_EINVAL;
   }
 
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+  (void)apex;
+  (void)ret;
+  if (timeout != 0 || len == NULL)
+    return POK_ERRNO_EINVAL;
+  if (pok_buffers[id].empty)
+    return POK_ERRNO_EMPTY;
+#else
   pok_event_lock(pok_buffers[id].lock);
 
   while (pok_buffers[id].empty == TRUE) {
@@ -60,6 +68,8 @@ static pok_ret_t buffer_receive(const pok_buffer_id_t id,
     }
   }
 
+#endif
+
   memcpy(data, &pok_buffers_data[pok_buffers[id].index + pok_buffers[id].off_b],
          pok_buffers[id].msgsize);
   pok_buffers[id].off_b =
@@ -72,9 +82,11 @@ static pok_ret_t buffer_receive(const pok_buffer_id_t id,
 
   *len = pok_buffers[id].msgsize;
 
+#ifndef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
   pok_event_unlock(pok_buffers[id].lock);
 
   pok_event_broadcast(pok_buffers[id].lock);
+#endif
 
   return POK_ERRNO_OK;
 }

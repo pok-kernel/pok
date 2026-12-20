@@ -91,7 +91,12 @@ static void worker(void) {
     asm volatile("nop");
 }
 
+#ifdef POK_SMALL_THREE_SLOT_TEST
+#include "../../apex-three-slot-check.h"
+int main(void) { return apex_run_three_slots(worker); }
+#else
 int main(void) { return apex_run_worker(worker); }
+#endif
 #else
 int main(void) { return run_schedule(); }
 #endif

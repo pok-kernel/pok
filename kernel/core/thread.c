@@ -213,6 +213,7 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].apex_event_signaled = FALSE;
 #ifdef POK_ARCH_SPARC
   pok_threads[id].apex_event_pending = FALSE;
+  pok_threads[id].apex_framed_queue_pending = FALSE;
 #endif
 #endif
   pok_threads[id].sp = pok_space_context_create(

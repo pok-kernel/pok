@@ -152,6 +152,34 @@ void CREATE_QUEUING_PORT(
                                                      : INVALID_CONFIG;
 }
 
+#ifdef __sparc__
+#include <core/time.h>
+
+static pok_ret_t sparc_framed_transfer(pok_syscall_id_t call, uint32_t port,
+                                       uint32_t data, uint32_t length,
+                                       uint64_t timeout) {
+  const bool_t finite = timeout != 0 && timeout != ~(uint64_t)0;
+  pok_time_t started = 0;
+  if (finite && pok_time_gettick(&started) != POK_ERRNO_OK)
+    return POK_ERRNO_EINVAL;
+  uint64_t remaining = timeout;
+  for (;;) {
+    const pok_ret_t result = pok_syscall5(call, port, data, length,
+                                          (uint32_t)remaining, remaining >> 32);
+    if (result != POK_ERRNO_QUEUE_RETRY)
+      return result;
+    if (finite) {
+      pok_time_t now;
+      if (pok_time_gettick(&now) != POK_ERRNO_OK)
+        return POK_ERRNO_EINVAL;
+      if (now - started >= timeout)
+        return POK_ERRNO_TIMEOUT;
+      remaining = timeout - (now - started);
+    }
+  }
+}
+#endif
+
 void SEND_QUEUING_MESSAGE(
     /*in */ QUEUING_PORT_ID_TYPE QUEUING_PORT_ID,
     /*in */ MESSAGE_ADDR_TYPE MESSAGE_ADDR, /* by reference */
@@ -163,9 +191,15 @@ void SEND_QUEUING_MESSAGE(
     return;
   }
   const uint64_t timeout = TIME_OUT;
+#ifdef __sparc__
+  const pok_ret_t result = sparc_framed_transfer(
+      POK_SYSCALL_MIDDLEWARE_QUEUEING_SEND_FRAMED, QUEUING_PORT_ID,
+      (uint32_t)MESSAGE_ADDR, LENGTH, timeout);
+#else
   const pok_ret_t result = pok_syscall5(
       POK_SYSCALL_MIDDLEWARE_QUEUEING_SEND_FRAMED, QUEUING_PORT_ID,
       (uint32_t)MESSAGE_ADDR, LENGTH, (uint32_t)timeout, timeout >> 32);
+#endif
   *return_code = transfer_result(result);
 }
 
@@ -181,10 +215,16 @@ void RECEIVE_QUEUING_MESSAGE(
   }
   const uint64_t timeout = TIME_OUT;
   pok_port_size_t length;
+#ifdef __sparc__
+  const pok_ret_t result = sparc_framed_transfer(
+      POK_SYSCALL_MIDDLEWARE_QUEUEING_RECEIVE_FRAMED, QUEUING_PORT_ID,
+      (uint32_t)MESSAGE_ADDR, (uint32_t)&length, timeout);
+#else
   const pok_ret_t result =
       pok_syscall5(POK_SYSCALL_MIDDLEWARE_QUEUEING_RECEIVE_FRAMED,
                    QUEUING_PORT_ID, (uint32_t)MESSAGE_ADDR, (uint32_t)&length,
                    (uint32_t)timeout, timeout >> 32);
+#endif
   *return_code = transfer_result(result);
   if (result == POK_ERRNO_OK)
     *LENGTH = length;

@@ -112,5 +112,8 @@ option('prep_apex_buffer', type: 'boolean', value: false,
 option('leon3_mutex_ceiling', type: 'boolean', value: false,
   description: 'Build the priority-ceiling mutex fixture on SPARC LEON3')
 
+option('leon3_apex_framed_queue', type: 'boolean', value: false,
+  description: 'Build the shared framed APEX queue fixture on SPARC LEON3')
+
 option('prep_apex_framed_queue', type: 'boolean', value: false,
   description: 'Build the shared framed APEX queue fixture on PowerPC PReP')

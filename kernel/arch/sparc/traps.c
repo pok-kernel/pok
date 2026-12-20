@@ -100,8 +100,10 @@ void trap_handler(unsigned int pc, unsigned int npc, unsigned int psr,
   }
 #endif
   if (pok_threads[elected].apex_event_pending) {
+    const bool_t retry = pok_threads[elected].apex_framed_queue_pending;
     const pok_ret_t result = pok_lockobj_complete_apex_event_wait(elected);
-    *(uint32_t *)(pok_arch_sp - I0_OFFSET) = result;
+    *(uint32_t *)(pok_arch_sp - I0_OFFSET) =
+        retry && result == POK_ERRNO_OK ? POK_ERRNO_QUEUE_RETRY : result;
   }
 #endif
 }

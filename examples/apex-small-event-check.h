@@ -28,6 +28,38 @@ static volatile bool_t pulse_complete;
 static volatile bool_t indefinite_entered;
 static volatile bool_t indefinite_pulse_complete;
 static EVENT_ID_TYPE ready_event;
+#ifdef POK_APEX_EVENT_STOP_TEST
+static PROCESS_ID_TYPE stopped_waiter;
+static volatile bool_t stop_entered;
+static volatile bool_t stopped_waiter_ran;
+
+static bool_t stop_blocked_peer(void) {
+  RETURN_CODE_TYPE rc;
+  for (unsigned attempt = 0; attempt < 20; ++attempt) {
+    TIMED_WAIT(1000000, &rc);
+    if (rc != NO_ERROR)
+      return FALSE;
+    if (stop_entered) {
+      STOP(stopped_waiter, &rc);
+      if (rc != NO_ERROR)
+        return FALSE;
+      STOP(stopped_waiter, &rc);
+      if (rc != NO_ACTION)
+        return FALSE;
+      SET_EVENT(ready_event, &rc);
+      if (rc != NO_ERROR)
+        return FALSE;
+      TIMED_WAIT(1000000, &rc);
+      if (rc != NO_ERROR || stopped_waiter_ran)
+        return FALSE;
+      apex_three_slot_entry();
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+#endif
 static bool_t pulse_after(const volatile bool_t *entered) {
   RETURN_CODE_TYPE rc;
   for (unsigned attempt = 0; attempt < 20; ++attempt) {
@@ -50,6 +82,10 @@ static void helper(void) {
   pulse_complete = pulse_after(&waiter_entered);
   if (pulse_complete)
     indefinite_pulse_complete = pulse_after(&indefinite_entered);
+#ifdef POK_APEX_EVENT_STOP_TEST
+  if (indefinite_pulse_complete)
+    stop_blocked_peer();
+#endif
   RETURN_CODE_TYPE rc;
   TIMED_WAIT(1000000000, &rc);
   for (;;)
@@ -77,8 +113,18 @@ static void check_workers(void) {
           if (rc == NO_ERROR && after - before >= 1000000) {
             indefinite_entered = TRUE;
             WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
-            if (rc == NO_ERROR && indefinite_pulse_complete)
+            if (rc == NO_ERROR && indefinite_pulse_complete) {
+#ifdef POK_APEX_EVENT_STOP_TEST
+              stop_entered = TRUE;
+              WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
+              stopped_waiter_ran = TRUE;
+              printf("Stopped event waiter ran unexpectedly\n");
+              for (;;)
+                asm volatile("nop");
+#else
               apex_three_slot_entry();
+#endif
+            }
           }
         }
       }
@@ -141,6 +187,9 @@ static inline int apex_run_three_slots(void (*entry)(void)) {
   CREATE_PROCESS(&first, &ids[1], &rc);
   if (rc != NO_ERROR || ids[0] == ids[1])
     return 1;
+#ifdef POK_APEX_EVENT_STOP_TEST
+  stopped_waiter = ids[1];
+#endif
   START(ids[1], &rc);
   if (rc != NO_ERROR)
     return 1;

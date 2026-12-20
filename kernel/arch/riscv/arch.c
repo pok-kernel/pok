@@ -160,6 +160,9 @@ static void syscall(struct context *ctx, uint32_t pid) {
   case POK_SMALL_EVENT_WAIT_SVC:
     result = pok_small_event_wait(pid, arity, addr, length);
     break;
+  case POK_SYSCALL_THREAD_STOP:
+    result = pok_small_event_stop_peer(pid, arity, addr, length);
+    break;
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(pid, arity, addr, length);
     break;

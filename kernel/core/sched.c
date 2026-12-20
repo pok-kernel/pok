@@ -46,9 +46,16 @@
 extern pok_lockobj_t pok_partitions_lockobjs[];
 #endif
 
+/* Synchronous UART output from the scheduler can overrun a partition slot
+ * on the physical Pico 2. Keep assertions and fault diagnostics enabled. */
+#if defined(POK_NEEDS_DEBUG) &&                                                \
+    (!defined(__riscv) || defined(POK_RP2350_RISCV_QEMU))
+#define POK_SCHED_TRACE 1
+#endif
+
 extern pok_thread_t pok_threads[];
 
-#if defined(POK_NEEDS_DEBUG)
+#ifdef POK_SCHED_TRACE
 static const char *state_names[] = {
     "stopped",      "runnable", "waiting", "lock", "waiting next activation",
     "delayed start"};
@@ -115,7 +122,7 @@ void pok_sched_init(void) {
   }
 
   if (total_time != POK_CONFIG_SCHEDULING_MAJOR_FRAME) {
-#ifdef POK_NEEDS_DEBUG
+#ifdef POK_SCHED_TRACE
     printf("Major frame is not compliant with all time slots\n");
 #endif
     pok_kernel_error(POK_ERROR_KIND_KERNEL_CONFIG);
@@ -563,7 +570,7 @@ uint32_t pok_sched_part_rms(const uint32_t index_low, const uint32_t index_high,
                             __attribute__((unused)) current_thread) {
   uint32_t res;
   uint8_t current_proc = pok_get_proc_id();
-#ifdef POK_NEEDS_DEBUG
+#ifdef POK_SCHED_TRACE
   uint32_t from;
   from = prev_thread;
 #endif
@@ -585,7 +592,7 @@ uint32_t pok_sched_part_rms(const uint32_t index_low, const uint32_t index_high,
     res = IDLE_THREAD;
   }
 
-#ifdef POK_NEEDS_DEBUG
+#ifdef POK_SCHED_TRACE
   if (res != IDLE_THREAD || current_thread != IDLE_THREAD) {
     if (res == IDLE_THREAD) {
       printf("--- Scheduling processor: %hhd\n    scheduling idle thread\n\t\t",
@@ -649,7 +656,7 @@ uint32_t pok_sched_part_static(const uint32_t index_low,
 
   uint32_t elected = max_prio >= 0 ? max_thread : IDLE_THREAD;
 
-#ifdef POK_NEEDS_DEBUG
+#ifdef POK_SCHED_TRACE
   if (elected != current_thread &&
       (elected != IDLE_THREAD || current_thread != IDLE_THREAD)) {
     uint32_t non_ready = 0;
@@ -736,7 +743,7 @@ uint32_t pok_sched_part_rr(const uint32_t index_low, const uint32_t index_high,
     elected = IDLE_THREAD;
   }
 
-#ifdef POK_NEEDS_DEBUG
+#ifdef POK_SCHED_TRACE
   if (elected != current_thread &&
       (elected != IDLE_THREAD || current_thread != IDLE_THREAD)) {
     printf("--- scheduling partition: %d, low:%d, high:%d\n",

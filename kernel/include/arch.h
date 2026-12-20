@@ -120,7 +120,25 @@ __attribute__((noreturn)) void pok_division_by_zero_error(void);
 #endif
 
 #if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
+#include <assert.h>
+
 typedef unsigned int pok_spinlock_t;
+
+/* The small ports serialize kernel entry on one CPU. Track ownership
+ * for nested lock-object operations without spinning in a trap handler. */
+static inline void pok_small_spin_lock(pok_spinlock_t *lock) {
+  assert(*lock == 0);
+  *lock = 1;
+}
+
+static inline void pok_small_spin_unlock(pok_spinlock_t *lock) {
+  assert(*lock == 1);
+  *lock = 0;
+}
+
+#define SPIN_LOCK(lock) pok_small_spin_lock(&(lock))
+#define SPIN_UNLOCK(lock) pok_small_spin_unlock(&(lock))
+#define IS_LOCK(lock) ((lock) != 0)
 #endif
 
 #ifdef POK_ARCH_SPARC

@@ -17,6 +17,7 @@
 #include <core/partition-status-syscall.h>
 #include <core/partition.h>
 #include <core/sched.h>
+#include <core/small-partition-event.h>
 #include <core/small-partition-stack.h>
 #include <core/small-partition-worker.h>
 #include <core/syscall.h>
@@ -151,6 +152,17 @@ static void syscall(struct context *ctx, uint32_t pid) {
       result = pok_cons_write((const char *)addr, length) ? POK_ERRNO_OK
                                                           : POK_ERRNO_EINVAL;
     break;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  case POK_SMALL_EVENT_WAIT_SVC:
+    result = pok_small_event_wait(pid, arity, addr, length);
+    break;
+  case POK_SMALL_EVENT_STATE_SVC:
+    result = pok_small_event_state(pid, arity, addr, length);
+    break;
+  case POK_SYSCALL_LOCKOBJ_CREATE:
+    result = pok_small_event_create(pid, arity, addr, length, REGION_SIZE);
+    break;
+#endif
   case POK_SYSCALL_PARTITION_GET_ID:
   case POK_SYSCALL_PARTITION_GET_PERIOD:
   case POK_SYSCALL_PARTITION_GET_DURATION:
@@ -236,6 +248,9 @@ static void tick(void) {
     memset((void *)(part->base_addr + REGION_SIZE), 0, REGION_SIZE);
     part->mode = POK_PARTITION_MODE_INIT_COLD;
     part->start_condition = HM_PARTITION_RESTART;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    pok_small_event_restart(pid);
+#endif
     pok_partition_reinit(pid);
     asm volatile("fence.i" ::: "memory");
     restart_after[pid] = 0;
@@ -362,6 +377,10 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_context;
   current_context = new_sp;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  if (pok_small_event_take_grant(POK_SCHED_CURRENT_THREAD))
+    ((struct context *)new_sp)->x[10] = POK_ERRNO_OK;
+#endif
 }
 
 void pok_context_reset(uint32_t size, uint32_t addr) {
@@ -376,6 +395,9 @@ uint32_t pok_space_context_create(uint8_t id, uint32_t entry, uint8_t affinity,
   /* The core advances thread_index before allocating the saved context. */
   const uint32_t tid =
       pok_partitions[id].thread_index_low + pok_partitions[id].thread_index - 1;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  pok_small_event_clear_wait(tid);
+#endif
   return make_context(&contexts[tid], stack, entry, arg1, arg2, FALSE);
 }
 

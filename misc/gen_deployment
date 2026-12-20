@@ -371,6 +371,9 @@ def gen_kernel_deployment_h(fd, config):
             has_feature(config, "partitions.arinc653_process")) if enabled)
         sleep_mask = sum(1 << i for i, enabled in enumerate(
             has_feature(config, "partitions.threads.sleep")) if enabled)
+        event_mask = sum(1 << i for i, count in enumerate(events) if count)
+        if event_mask:
+            configs["SMALL_EVENT_MASK"] = event_mask
         if sleep_mask:
             configs["SMALL_THREAD_SLEEP_MASK"] = sleep_mask
         if worker_mask:

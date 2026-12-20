@@ -52,6 +52,9 @@ option('rp2350_qemu', type: 'boolean', value: false,
 option('prep_mutex_ceiling', type: 'boolean', value: false,
   description: 'Build the priority-ceiling mutex fixture on PowerPC PReP')
 
+option('rp2350_event_bench', type: 'boolean', value: false,
+  description: 'Also build the APEX event test UF2 for a Pico 2 bench run')
+
 option('rp2350_periodic_bench', type: 'boolean', value: false,
   description: 'Also build the periodic APEX worker UF2 for a Pico 2 bench run')
 

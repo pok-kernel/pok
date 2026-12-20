@@ -61,7 +61,10 @@ static void worker(void) {
     asm volatile("nop");
 }
 
-#ifdef POK_SMALL_THREE_SLOT_TEST
+#if defined(POK_SMALL_EVENT_TEST)
+#include "../../apex-small-event-check.h"
+int main(void) { return apex_run_three_slots(worker); }
+#elif defined(POK_SMALL_THREE_SLOT_TEST)
 #include "../../apex-three-slot-check.h"
 int main(void) { return apex_run_three_slots(worker); }
 #else

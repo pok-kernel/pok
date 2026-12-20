@@ -233,6 +233,25 @@ static void syscall(struct context *ctx, uint32_t pid) {
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+#ifdef POK_CONFIG_RISCV_NUMERIC_FAULT_MASK
+  case POK_SYSCALL_ERROR_SOFTWARE_DIVIDE:
+    if (arity != 2 || addr != 0 || length != 0) {
+      result = POK_ERRNO_EINVAL;
+      break;
+    }
+    if ((POK_CONFIG_RISCV_NUMERIC_FAULT_MASK & (1u << pid)) &&
+        POK_CURRENT_PARTITION.mode == POK_PARTITION_MODE_NORMAL &&
+        POK_CURRENT_PARTITION.thread_error &&
+        POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_main &&
+        POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error) {
+      pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
+      POK_CURRENT_PARTITION.error_status.failed_addr = 0;
+      pok_sched_stop_thread(POK_SCHED_CURRENT_THREAD);
+      pok_sched_activate_error_thread();
+      return;
+    }
+    break;
+#endif
   case POK_SYSCALL_ERROR_RAISE_APPLICATION_ERROR:
     result = pok_small_handler_raise(pid, arity, addr, length, REGION_SIZE);
     break;

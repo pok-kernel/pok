@@ -643,7 +643,7 @@ endforeach
 if scenarios.contains('small-apex-report') or ((rp2350 or riscv) and get_option('rp2350_event_bench'))
   scenarios += ['small-apex-event-broadcast', 'small-apex-event-reference']
 endif
-if arm and not riscv and scenarios.contains('small-apex-report')
+if (arm or riscv) and scenarios.contains('small-apex-report')
   scenarios += ['small-apex-numeric']
 endif
 if scenarios.contains('small-apex-report')
@@ -893,8 +893,8 @@ foreach scenario : scenarios + example_directories.keys()
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
     endif
-    if scenario == 'small-apex-numeric' and rp2350
-      config_name = 'config-pico.yaml'
+    if scenario == 'small-apex-numeric' and (rp2350 or riscv)
+      config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
     if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-process-priority', 'small-apex-stop-self', 'small-apex-ready-peer', 'small-apex-timed-sleeper', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
@@ -934,7 +934,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario.startswith('yaml-framed-queue-')
       partition_source_dir = directory
     endif
-    if scenario in ['small-apex-event-broadcast', 'small-apex-event-reference']
+    if scenario in ['small-apex-event-broadcast', 'small-apex-event-reference', 'small-apex-numeric']
       partition_source_dir = directory
     endif
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']

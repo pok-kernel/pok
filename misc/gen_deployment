@@ -432,9 +432,10 @@ def gen_kernel_deployment_h(fd, config):
         numeric_mask = sum(1 << i for i, enabled in enumerate(
             has_feature(config, "partitions.arinc653_numeric_fault")) if enabled)
         if numeric_mask:
-            if option_value(config, "target.arch") != "arm" or numeric_mask & ~handler_mask:
-                raise ValueError("arinc653_numeric_fault requires a Cortex-M APEX error handler")
-            configs["ARM_NUMERIC_FAULT_MASK"] = numeric_mask
+            if numeric_mask & ~handler_mask:
+                raise ValueError("arinc653_numeric_fault requires an APEX error handler")
+            prefix = "ARM" if option_value(config, "target.arch") == "arm" else "RISCV"
+            configs[prefix + "_NUMERIC_FAULT_MASK"] = numeric_mask
         if sleep_mask:
             configs["SMALL_THREAD_SLEEP_MASK"] = sleep_mask
         if worker_mask:
@@ -485,6 +486,8 @@ def gen_partition_deployment_h(fd, config):
              "#define {}".format(guard), ""])
 
     needs = set()
+    if has_feature(config, "arinc653_numeric_fault"):
+        needs.add("ARINC653_NUMERIC_FAULT")
     for (opt, need) in [("assert", "ASSERT"), ("debug", "DEBUG"), ("console", "CONSOLE"), ("timer", "TIMER"),
                         ("libc", "LIBC_STDLIB"), ("shutdown", "SHUTDOWN")]:
         if has_feature(config, opt):

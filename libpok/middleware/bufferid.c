@@ -28,6 +28,10 @@ pok_ret_t pok_buffer_id(char *name, pok_buffer_id_t *id) {
 
   for (n = 0; n < POK_CONFIG_NB_BUFFERS; n++) {
     if (streq(name, pok_buffers_names[n])) {
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+      if (!pok_buffers[n].ready)
+        return POK_ERRNO_EINVAL;
+#endif
       *id = n;
 
       return POK_ERRNO_OK;

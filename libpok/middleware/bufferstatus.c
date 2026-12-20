@@ -24,12 +24,24 @@ extern pok_buffer_t pok_buffers[POK_CONFIG_NB_BUFFERS];
 
 pok_ret_t pok_buffer_status(const pok_buffer_id_t id,
                             pok_buffer_status_t *status) {
-  if (id > POK_CONFIG_NB_BUFFERS) {
+  if (id >= POK_CONFIG_NB_BUFFERS) {
     return POK_ERRNO_EINVAL;
   }
 
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+  const pok_buffer_t *buffer = &pok_buffers[id];
+  if (!buffer->ready)
+    return POK_ERRNO_EINVAL;
+  const pok_port_size_t used =
+      buffer->full ? buffer->size
+      : buffer->off_e >= buffer->off_b
+          ? buffer->off_e - buffer->off_b
+          : buffer->size - buffer->off_b + buffer->off_e;
+  status->nb_messages = used / buffer->msgsize;
+#else
   /* FIXME : should fix this later */
   status->nb_messages = 0;
+#endif
   status->max_messages = pok_buffers[id].size / pok_buffers[id].msgsize;
   status->message_size = pok_buffers[id].msgsize;
   status->waiting_processes = 0;

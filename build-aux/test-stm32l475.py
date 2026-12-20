@@ -41,6 +41,14 @@ if semaphore_mode is not None:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
+if scenario == "small-apex-blackboard-stop":
+    expected = ["[blackboard] stopped reader cancellation verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[blackboard]", "POK fault:"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if scenario == "small-apex-blackboard-blocking":
     expected = ["[blackboard] timeout and blocking wakeup verified"]
     observed = [line for line in run.stdout.splitlines()

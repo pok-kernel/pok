@@ -52,10 +52,15 @@ static void waiter(void) {
       ;
   }
   ready_for_display = 1;
+#ifdef POK_APEX_BLACKBOARD_STOP_TEST
+  (void)apex_blackboard_read_matches(id, INFINITE_TIME_VALUE, 42);
+  printf("[blackboard] stopped reader ran again\n");
+#else
   if (apex_blackboard_read_matches(id, INFINITE_TIME_VALUE, 42))
     printf("[blackboard] timeout and blocking wakeup verified\n");
   else
     printf("[blackboard] blocking read did not return the displayed value\n");
+#endif
   pok_shutdown();
   for (;;)
     ;
@@ -83,10 +88,32 @@ static void signaler(void) {
         for (;;)
           ;
       }
+#ifdef POK_APEX_BLACKBOARD_STOP_TEST
+      STOP(reader_id, &rc);
+      if (rc != NO_ERROR) {
+        printf("[blackboard] STOP rejected blocked reader\n");
+        pok_shutdown();
+        for (;;)
+          ;
+      }
+#endif
       uint32_t value = 42;
       DISPLAY_BLACKBOARD(id, (MESSAGE_ADDR_TYPE)&value, sizeof(value), &rc);
+#ifdef POK_APEX_BLACKBOARD_STOP_TEST
+      if (rc == NO_ERROR) {
+        TIMED_WAIT(2000000, &rc);
+        if (rc == NO_ERROR) {
+          GET_PROCESS_STATUS(reader_id, &status, &rc);
+          if (rc == NO_ERROR && status.PROCESS_STATE == DORMANT &&
+              apex_blackboard_read_matches(id, 0, 42))
+            printf("[blackboard] stopped reader cancellation verified\n");
+        }
+      }
+      pok_shutdown();
+#else
       if (rc == NO_ERROR)
         TIMED_WAIT(1000000000, &rc);
+#endif
       break;
     }
   }

@@ -20,6 +20,11 @@
 #include <core/small-partition-worker.h>
 #include <errno.h>
 
+enum { POK_SMALL_EVENT_STATE_SVC = 713 };
+enum { POK_SMALL_EVENT_POLL, POK_SMALL_EVENT_SET, POK_SMALL_EVENT_RESET };
+static bool_t small_event_up[POK_CONFIG_NB_LOCKOBJECTS];
+static bool_t small_event_created[POK_CONFIG_NB_LOCKOBJECTS];
+
 static inline pok_ret_t pok_small_event_create(uint8_t pid, uint32_t arity,
                                                uint32_t out, uint32_t in,
                                                uint32_t region_size) {
@@ -46,9 +51,37 @@ static inline pok_ret_t pok_small_event_create(uint8_t pid, uint32_t arity,
   };
   pok_lockobj_id_t id;
   const pok_ret_t result = pok_lockobj_partition_create(&id, &attr);
-  if (result == POK_ERRNO_OK)
+  if (result == POK_ERRNO_OK) {
+    small_event_up[id] = FALSE;
+    small_event_created[id] = TRUE;
     *(pok_lockobj_id_t *)out = id;
+  }
   return result;
+}
+static inline pok_ret_t pok_small_event_state(uint8_t pid, uint32_t arity,
+                                              uint32_t id, uint32_t op) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  if (!(POK_CONFIG_SMALL_EVENT_MASK & (1u << pid)))
+    return POK_ERRNO_EPERM;
+  if (arity != 2 || id >= POK_CONFIG_NB_LOCKOBJECTS ||
+      id < part->lockobj_index_low || id >= part->lockobj_index_high)
+    return POK_ERRNO_EINVAL;
+
+  if (!small_event_created[id])
+    return POK_ERRNO_EINVAL;
+
+  switch (op) {
+  case POK_SMALL_EVENT_POLL:
+    return small_event_up[id] ? POK_ERRNO_OK : POK_ERRNO_UNAVAILABLE;
+  case POK_SMALL_EVENT_SET:
+    small_event_up[id] = TRUE;
+    return POK_ERRNO_OK;
+  case POK_SMALL_EVENT_RESET:
+    small_event_up[id] = FALSE;
+    return POK_ERRNO_OK;
+  default:
+    return POK_ERRNO_EINVAL;
+  }
 }
 #endif
 #endif

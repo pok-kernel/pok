@@ -635,6 +635,10 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
+  case POK_SMALL_EVENT_STATE_SVC:
+    result = pok_small_event_state(POK_CURRENT_THREAD.partition, frame->r12,
+                                   addr, frame->r2);
+    break;
   case POK_SYSCALL_LOCKOBJ_CREATE:
     result = pok_small_event_create(POK_CURRENT_THREAD.partition, frame->r12,
                                     addr, frame->r2, REGION_SIZE);

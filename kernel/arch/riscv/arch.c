@@ -153,6 +153,9 @@ static void syscall(struct context *ctx, uint32_t pid) {
                                                           : POK_ERRNO_EINVAL;
     break;
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
+  case POK_SMALL_EVENT_STATE_SVC:
+    result = pok_small_event_state(pid, arity, addr, length);
+    break;
   case POK_SYSCALL_LOCKOBJ_CREATE:
     result = pok_small_event_create(pid, arity, addr, length, REGION_SIZE);
     break;

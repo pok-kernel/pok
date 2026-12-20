@@ -87,6 +87,16 @@ void CREATE_EVENT(EVENT_NAME_TYPE EVENT_NAME, EVENT_ID_TYPE *EVENT_ID,
   *RETURN_CODE = NO_ERROR;
 }
 
+#if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
+#include <core/syscall.h>
+
+enum { POK_SMALL_EVENT_STATE_SVC = 713 };
+enum { POK_SMALL_EVENT_POLL, POK_SMALL_EVENT_SET, POK_SMALL_EVENT_RESET };
+static pok_ret_t small_event_operation(pok_event_id_t id, uint32_t op) {
+  return pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_STATE_SVC, id, op);
+}
+#endif
+
 static void set_event_state(EVENT_ID_TYPE id, pok_bool_t up,
                             RETURN_CODE_TYPE *rc) {
   CHECK_EVENTS_INIT
@@ -100,6 +110,13 @@ static void set_event_state(EVENT_ID_TYPE id, pok_bool_t up,
     return;
 
   *rc = INVALID_PARAM;
+#if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
+  if (small_event_operation(event->core_id,
+                            up ? POK_SMALL_EVENT_SET : POK_SMALL_EVENT_RESET) ==
+      POK_ERRNO_OK)
+    *rc = NO_ERROR;
+  return;
+#endif
   if (pok_event_lock(event->core_id) != POK_ERRNO_OK)
     return;
 
@@ -140,6 +157,17 @@ void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
     return;
 
   const pok_event_id_t core_id = pok_arinc653_events_layers[EVENT_ID].core_id;
+#if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
+  if (TIME_OUT == 0) {
+    core_ret = small_event_operation(core_id, POK_SMALL_EVENT_POLL);
+    if (core_ret == POK_ERRNO_OK)
+      *RETURN_CODE = NO_ERROR;
+    else if (core_ret == POK_ERRNO_UNAVAILABLE)
+      *RETURN_CODE = NOT_AVAILABLE;
+  }
+  return;
+#endif
+
   const uint64_t timeout_us =
       TIME_OUT == INFINITE_TIME_VALUE ? 0 : ((uint64_t)TIME_OUT + 999) / 1000;
   if (pok_event_lock(core_id) != POK_ERRNO_OK)

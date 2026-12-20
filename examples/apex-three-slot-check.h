@@ -53,6 +53,24 @@ static inline int apex_run_three_slots(void (*entry)(void)) {
   CREATE_EVENT(name, &event, &event_rc);
   if (event_rc != NO_ACTION)
     return 1;
+  WAIT_EVENT(event, 0, &event_rc);
+  if (event_rc != NOT_AVAILABLE)
+    return 1;
+  SET_EVENT(event, &event_rc);
+  if (event_rc != NO_ERROR)
+    return 1;
+  WAIT_EVENT(event, 0, &event_rc);
+  if (event_rc != NO_ERROR)
+    return 1;
+  WAIT_EVENT(event, 0, &event_rc);
+  if (event_rc != NO_ERROR)
+    return 1;
+  RESET_EVENT(event, &event_rc);
+  if (event_rc != NO_ERROR)
+    return 1;
+  WAIT_EVENT(event, 0, &event_rc);
+  if (event_rc != NOT_AVAILABLE)
+    return 1;
 
   PROCESS_ATTRIBUTE_TYPE attr = {
       .PERIOD = INFINITE_TIME_VALUE,

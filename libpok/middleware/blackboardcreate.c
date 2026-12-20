@@ -18,6 +18,9 @@
 #ifdef POK_NEEDS_BLACKBOARDS
 
 #include <core/event.h>
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+#include <core/semaphore.h>
+#endif
 #include <errno.h>
 #include <libc/string.h>
 #include <middleware/blackboard.h>
@@ -38,7 +41,8 @@ pok_ret_t pok_blackboard_create(char *name, const pok_port_size_t msg_size,
         return POK_ERRNO_READY;
       }
 
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
       if (!msg_size || pok_blackboards_data_index > 1024 ||
           msg_size > 1024 - pok_blackboards_data_index)
         return POK_ERRNO_EINVAL;
@@ -49,6 +53,12 @@ pok_ret_t pok_blackboard_create(char *name, const pok_port_size_t msg_size,
         return ret;
       }
 
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+      ret = pok_sem_create(&pok_blackboards[n].copy_lock, 1, 1,
+                           POK_QUEUEING_DISCIPLINE_FIFO);
+      if (ret != POK_ERRNO_OK)
+        return ret;
+#endif
       pok_blackboards[n].ready = TRUE;
       pok_blackboards[n].empty = TRUE;
       pok_blackboards[n].index = pok_blackboards_data_index;

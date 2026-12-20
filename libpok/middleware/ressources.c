@@ -23,7 +23,8 @@ char pok_buffers_data[POK_BUFFER_STORAGE_CAPACITY];
 
 #ifdef POK_NEEDS_BLACKBOARDS
 pok_blackboard_t pok_blackboards[POK_CONFIG_NB_BLACKBOARDS];
-#ifndef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if !defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) &&                       \
+    !defined(POK_NEEDS_BLACKBOARD_BLOCKING)
 const
 #endif
     char pok_blackboards_data[1024];

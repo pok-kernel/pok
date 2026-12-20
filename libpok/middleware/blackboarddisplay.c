@@ -18,6 +18,11 @@
 #ifdef POK_NEEDS_BLACKBOARDS
 #include <core/event.h>
 #include <errno.h>
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+#include <core/semaphore.h>
+#include <core/syscall.h>
+#include <pok-small-event-abi.h>
+#endif
 #include <libc/string.h>
 #include <middleware/blackboard.h>
 #include <types.h>
@@ -45,21 +50,35 @@ pok_ret_t pok_blackboard_display(const pok_blackboard_id_t id,
     return POK_ERRNO_EINVAL;
   }
 
-#ifndef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if !defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) &&                       \
+    !defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   pok_event_lock(pok_blackboards[id].lock);
 #endif
 
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+  pok_ret_t rc = pok_sem_wait_apex(pok_blackboards[id].copy_lock, 0);
+  if (rc != POK_ERRNO_OK)
+    return rc;
+#endif
   memcpy(&pok_blackboards_data[pok_blackboards[id].index], message, len);
   pok_blackboards[id].empty = FALSE;
 
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   pok_blackboards[id].length = len;
 #else
   pok_event_unlock(pok_blackboards[id].lock);
   pok_event_broadcast(pok_blackboards[id].lock);
 #endif
 
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+  rc = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_STATE_SVC,
+                    pok_blackboards[id].lock, POK_SMALL_EVENT_SET);
+  const pok_ret_t unlock = pok_sem_signal_apex(pok_blackboards[id].copy_lock);
+  return rc == POK_ERRNO_OK ? unlock : rc;
+#else
   return POK_ERRNO_OK;
+#endif
 }
 
 #endif

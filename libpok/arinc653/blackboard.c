@@ -18,7 +18,8 @@
 #include <arinc653/types.h>
 #include <middleware/blackboard.h>
 
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
 static bool_t blackboard_id_valid(BLACKBOARD_ID_TYPE id) {
   return id >= 0 && id < POK_CONFIG_NB_BLACKBOARDS;
 }
@@ -59,7 +60,8 @@ void DISPLAY_BLACKBOARD(
     /*in */ MESSAGE_ADDR_TYPE MESSAGE_ADDR, /* by reference */
     /*in */ MESSAGE_SIZE_TYPE LENGTH,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   if (!blackboard_id_valid(BLACKBOARD_ID)) {
     *RETURN_CODE = INVALID_PARAM;
     return;
@@ -76,7 +78,8 @@ void READ_BLACKBOARD(
     /*out*/ MESSAGE_ADDR_TYPE MESSAGE_ADDR,
     /*out*/ MESSAGE_SIZE_TYPE *LENGTH,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   if (!blackboard_id_valid(BLACKBOARD_ID)) {
     *RETURN_CODE = INVALID_PARAM;
     return;
@@ -101,7 +104,8 @@ void READ_BLACKBOARD(
 void CLEAR_BLACKBOARD(
     /*in */ BLACKBOARD_ID_TYPE BLACKBOARD_ID,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   if (!blackboard_id_valid(BLACKBOARD_ID)) {
     *RETURN_CODE = INVALID_PARAM;
     return;
@@ -117,7 +121,8 @@ void GET_BLACKBOARD_ID(
     /*in */ BLACKBOARD_NAME_TYPE BLACKBOARD_NAME,
     /*out*/ BLACKBOARD_ID_TYPE *BLACKBOARD_ID,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   pok_blackboard_id_t id;
   const pok_ret_t rc = pok_blackboard_id(BLACKBOARD_NAME, &id);
   if (rc == POK_ERRNO_OK)
@@ -134,7 +139,8 @@ void GET_BLACKBOARD_STATUS(
     /*in */ BLACKBOARD_ID_TYPE BLACKBOARD_ID,
     /*out*/ BLACKBOARD_STATUS_TYPE *BLACKBOARD_STATUS,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   if (!blackboard_id_valid(BLACKBOARD_ID)) {
     *RETURN_CODE = INVALID_PARAM;
     return;

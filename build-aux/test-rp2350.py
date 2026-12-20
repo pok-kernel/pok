@@ -35,6 +35,15 @@ if "process-priority" in sys.argv[3:]:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
+if "small-apex-ready-peer" in sys.argv[3:]:
+    expected = ["[apex-process] Ready-peer suspend, resume and stop verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-process]", "POK fault:", "POK Cortex-M",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 delayed_start_modes = {
     "small-apex-delayed-start": [],
     "small-apex-periodic-start": ["[apex-process] Periodic release after DELAYED_START verified"],

@@ -468,7 +468,8 @@ uint32_t pok_arm_syscall(uint32_t sp) {
 #endif
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
     defined(POK_CONFIG_SMALL_SEMAPHORE_MASK) ||                                \
-    defined(POK_CONFIG_ARM_FIFO_BLOCKING)
+    defined(POK_CONFIG_ARM_FIFO_BLOCKING) ||                                   \
+    defined(POK_NEEDS_SMALL_APEX_WORKER)
   case POK_SYSCALL_THREAD_STOP:
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
     if (fifo_pending_peer(POK_CURRENT_THREAD.partition, frame->r12, addr,
@@ -489,6 +490,15 @@ uint32_t pok_arm_syscall(uint32_t sp) {
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     result = pok_small_event_stop_peer(POK_CURRENT_THREAD.partition, frame->r12,
                                        addr, frame->r2);
+#endif
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
+        !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
+#endif
+      result = pok_small_worker_ready_peer(POK_CURRENT_THREAD.partition,
+                                           POK_SYSCALL_THREAD_STOP, frame->r12,
+                                           addr, frame->r2);
 #endif
     break;
 #endif
@@ -602,6 +612,13 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     result = pok_small_event_suspend_resume(POK_CURRENT_THREAD.partition,
                                             frame->r12, addr, frame->r2, TRUE);
 #endif
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
+        !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
+#endif
+      result = pok_small_worker_ready_peer(POK_CURRENT_THREAD.partition,
+                                           POK_SYSCALL_THREAD_RESUME,
+                                           frame->r12, addr, frame->r2);
     break;
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
@@ -618,13 +635,20 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       break;
     }
 #endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
     if (frame->r2 == 1) {
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
       result = pok_small_event_suspend_resume(
           POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, FALSE);
+#endif
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+      if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
+          !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
+#endif
+        result = pok_small_worker_ready_peer(POK_CURRENT_THREAD.partition,
+                                             POK_SYSCALL_THREAD_SUSPEND_TARGET,
+                                             frame->r12, addr, frame->r2);
       break;
     }
-#endif
     __attribute__((fallthrough)); /* Keep the startup dormant check. */
   case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:

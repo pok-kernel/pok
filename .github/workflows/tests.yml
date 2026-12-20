@@ -202,6 +202,9 @@ jobs:
       - name: Test APEX worker self-stop
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-stop-self-qemu
 
+      - name: Test APEX ready-peer process control
+        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-ready-peer-qemu
+
       - name: Test APEX delayed worker starts
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-delayed-start-qemu small-apex-periodic-start-qemu small-apex-restart-delay-qemu
 
@@ -265,6 +268,9 @@ jobs:
 
       - name: Test APEX worker self-stop
         run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-stop-self-qemu
+
+      - name: Test APEX ready-peer process control
+        run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-ready-peer-qemu
 
       - name: Test APEX delayed worker starts
         run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-delayed-start-qemu small-apex-periodic-start-qemu small-apex-restart-delay-qemu

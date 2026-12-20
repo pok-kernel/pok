@@ -13,9 +13,22 @@
  */
 
 #include "../../../testsuite/unitary_tests/apex-application-report-check.h"
+#include <arinc653/error.h>
 #include <core/shutdown.h>
 
+static void handler(void) {
+  for (;;)
+    asm volatile("nop");
+}
+
 int main(void) {
+  RETURN_CODE_TYPE rc;
+  CREATE_ERROR_HANDLER((SYSTEM_ADDRESS_TYPE)handler, 2048, &rc);
+  if (rc != NO_ERROR)
+    return 1;
+  CREATE_ERROR_HANDLER((SYSTEM_ADDRESS_TYPE)handler, 2048, &rc);
+  if (rc != NO_ACTION)
+    return 1;
   if (!apex_application_report_checks())
     return 1;
   pok_shutdown();

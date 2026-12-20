@@ -18,6 +18,7 @@
 #include <core/partition.h>
 #include <core/sched.h>
 #include <core/small-partition-event.h>
+#include <core/small-partition-handler.h>
 #include <core/small-partition-stack.h>
 #include <core/small-partition-worker.h>
 #include <core/syscall.h>
@@ -161,6 +162,11 @@ static void syscall(struct context *ctx, uint32_t pid) {
     break;
   case POK_SYSCALL_LOCKOBJ_CREATE:
     result = pok_small_event_create(pid, arity, addr, length, REGION_SIZE);
+    break;
+#endif
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+  case POK_SYSCALL_ERROR_HANDLER_CREATE:
+    result = pok_small_handler_create(pid, arity, addr, length, REGION_SIZE);
     break;
 #endif
   case POK_SYSCALL_PARTITION_GET_ID:

@@ -18,6 +18,7 @@
 #include <core/partition.h>
 #include <core/sched.h>
 #include <core/small-partition-event.h>
+#include <core/small-partition-handler.h>
 #include <core/small-partition-stack.h>
 #include <core/small-partition-worker.h>
 #include <core/syscall.h>
@@ -650,6 +651,12 @@ uint32_t pok_arm_syscall(uint32_t sp) {
   case POK_SYSCALL_LOCKOBJ_CREATE:
     result = pok_small_event_create(POK_CURRENT_THREAD.partition, frame->r12,
                                     addr, frame->r2, REGION_SIZE);
+    break;
+#endif
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+  case POK_SYSCALL_ERROR_HANDLER_CREATE:
+    result = pok_small_handler_create(POK_CURRENT_THREAD.partition, frame->r12,
+                                      addr, frame->r2, REGION_SIZE);
     break;
 #endif
   case POK_SYSCALL_PARTITION_GET_ID:

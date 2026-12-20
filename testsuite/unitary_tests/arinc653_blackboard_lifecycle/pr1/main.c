@@ -19,6 +19,8 @@
 #include <core/thread.h>
 #include <libc/stdio.h>
 
+#include "../../apex-blackboard-read-check.h"
+
 char *pok_blackboards_names[] = {"test", "second"};
 static void finish(void) {
 #if defined(__sparc__) || defined(__powerpc__)
@@ -42,12 +44,8 @@ static void check(bool_t valid, const char *why) {
 }
 
 static void waiter(void) {
-  RETURN_CODE_TYPE rc;
-  MESSAGE_SIZE_TYPE length;
-  uint32_t value;
   waiting = TRUE;
-  READ_BLACKBOARD(board, 100000000, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
-  check(rc == NO_ERROR && length == sizeof(value) && value == 42,
+  check(apex_blackboard_read_matches(board, 100000000, 42),
         "blackboard reader did not get expected value");
   ran = TRUE;
   STOP_SELF();
@@ -67,10 +65,7 @@ static void controller(void) {
   GET_PROCESS_STATUS(peer, &status, &rc);
   check(rc == NO_ERROR && status.PROCESS_STATE == DORMANT,
         "stopped blackboard reader did not stay dormant");
-  MESSAGE_SIZE_TYPE length = 0;
-  value = 0;
-  READ_BLACKBOARD(board, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
-  check(rc == NO_ERROR && length == sizeof(value) && value == 42,
+  check(apex_blackboard_read_matches(board, 0, 42),
         "blackboard display was not retained");
   peer = second_peer;
   board = second_board;
@@ -91,10 +86,7 @@ static void controller(void) {
   check(rc == NO_ERROR, "resume blackboard reader");
   check(pok_thread_sleep(10000) == POK_ERRNO_OK, "allow resumed reader to run");
   check(ran, "resumed blackboard reader did not complete");
-  length = 0;
-  value = 0;
-  READ_BLACKBOARD(board, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
-  check(rc == NO_ERROR && length == sizeof(value) && value == 42,
+  check(apex_blackboard_read_matches(board, 0, 42),
         "blackboard display was not retained");
   printf("[apex-process] Blackboard lifecycle verified\n");
   finish();

@@ -71,9 +71,10 @@ static inline pok_ret_t pok_small_worker_control(uint8_t pid, uint32_t call,
                                                  uint32_t id, uint32_t arg,
                                                  uint32_t region_size) {
   const pok_partition_t *part = &pok_partitions[pid];
-  if (POK_SCHED_CURRENT_THREAD != part->thread_main ||
-      (part->mode != POK_PARTITION_MODE_INIT_COLD &&
-       part->mode != POK_PARTITION_MODE_INIT_WARM))
+  if (call != POK_SYSCALL_THREAD_STATUS &&
+      (POK_SCHED_CURRENT_THREAD != part->thread_main ||
+       (part->mode != POK_PARTITION_MODE_INIT_COLD &&
+        part->mode != POK_PARTITION_MODE_INIT_WARM)))
     return POK_ERRNO_MODE;
   if (id < part->thread_index_low ||
       id - part->thread_index_low >= part->thread_index ||

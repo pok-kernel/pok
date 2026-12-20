@@ -21,9 +21,8 @@
 #include <core/small-partition-worker.h>
 #include <core/time.h>
 #include <errno.h>
+#include <pok-small-event-abi.h>
 
-enum { POK_SMALL_EVENT_STATE_SVC = 713, POK_SMALL_EVENT_WAIT_SVC = 714 };
-enum { POK_SMALL_EVENT_POLL, POK_SMALL_EVENT_SET, POK_SMALL_EVENT_RESET };
 static bool_t small_event_up[POK_CONFIG_NB_LOCKOBJECTS];
 static bool_t small_event_created[POK_CONFIG_NB_LOCKOBJECTS];
 static uint32_t small_event_waiting[POK_CONFIG_NB_THREADS];

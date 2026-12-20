@@ -77,10 +77,14 @@ void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
   pok_thread_attr_t attr;
   pok_ret_t core_ret;
 
+  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
+    *return_code = INVALID_PARAM;
+    return;
+  }
   uint32_t core_process_id = pok_arinc653_processes[process_id];
 
   core_ret = pok_thread_status(core_process_id, &attr);
-  if (core_ret == POK_ERRNO_PARAM) {
+  if (core_ret != POK_ERRNO_OK) {
     *return_code = INVALID_PARAM;
     return;
   }

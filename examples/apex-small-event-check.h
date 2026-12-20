@@ -27,6 +27,12 @@ static EVENT_ID_TYPE ready_event;
 static PROCESS_ID_TYPE suspended_waiter;
 static volatile bool_t suspend_entered;
 static volatile bool_t suspend_completed;
+static volatile bool_t suspend_returned;
+#ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+#include <core/shutdown.h>
+enum { EVENT_SUSPEND_TIMEOUT_NS = 3000000 };
+static volatile SYSTEM_TIME_TYPE suspend_deadline;
+#endif
 static void helper(void) {
   RETURN_CODE_TYPE rc;
   for (unsigned attempt = 0; attempt < 20; ++attempt) {
@@ -38,6 +44,16 @@ static void helper(void) {
     SUSPEND(suspended_waiter, &rc);
     if (rc != NO_ERROR)
       break;
+#ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+    SYSTEM_TIME_TYPE now;
+    do {
+      GET_TIME(&now, &rc);
+      if (rc != NO_ERROR || suspend_returned)
+        break;
+    } while (now <= suspend_deadline);
+    if (rc != NO_ERROR || suspend_returned)
+      break;
+#endif
     SET_EVENT(ready_event, &rc);
     if (rc != NO_ERROR)
       break;
@@ -45,14 +61,20 @@ static void helper(void) {
     if (rc != NO_ERROR)
       break;
     TIMED_WAIT(1000000, &rc);
-    if (rc != NO_ERROR || suspend_completed)
+    if (rc != NO_ERROR || suspend_returned)
       break;
     RESUME(suspended_waiter, &rc);
     if (rc != NO_ERROR)
       break;
     TIMED_WAIT(1000000, &rc);
-    if (rc == NO_ERROR && suspend_completed)
+    if (rc == NO_ERROR && suspend_completed) {
+#ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+      printf("[event] suspended wait deadline verified\n");
+      pok_shutdown();
+#else
       apex_three_slot_entry();
+#endif
+    }
     break;
   }
   printf("Unexpected APEX event suspension result\n");
@@ -62,9 +84,22 @@ static void helper(void) {
 
 static void check_workers(void) {
   RETURN_CODE_TYPE rc;
+#ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+  SYSTEM_TIME_TYPE now;
+  GET_TIME(&now, &rc);
+  if (rc != NO_ERROR)
+    return;
+  suspend_deadline = now + EVENT_SUSPEND_TIMEOUT_NS;
+#endif
   suspend_entered = TRUE;
+#ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+  WAIT_EVENT(ready_event, EVENT_SUSPEND_TIMEOUT_NS, &rc);
+  suspend_completed = rc == TIMED_OUT;
+#else
   WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
   suspend_completed = rc == NO_ERROR;
+#endif
+  suspend_returned = TRUE;
   WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
   for (;;)
     asm volatile("nop");

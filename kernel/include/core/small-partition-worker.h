@@ -27,6 +27,17 @@ static inline bool_t pok_small_worker_output(uint32_t base, uint32_t size,
   return addr >= base && len <= size && addr - base <= size - len;
 }
 
+static inline pok_ret_t pok_small_worker_id(uint8_t pid, uint32_t arity,
+                                            uint32_t out, uint32_t arg,
+                                            uint32_t region_size) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  if (arity != 2 || arg != 0 || out % _Alignof(uint32_t) ||
+      !pok_small_worker_output(part->base_addr + region_size, region_size, out,
+                               sizeof(uint32_t)))
+    return POK_ERRNO_EINVAL;
+  return pok_sched_get_current((uint32_t *)out);
+}
+
 static inline pok_ret_t pok_small_worker_create(uint8_t pid, uint32_t out,
                                                 uint32_t in,
                                                 uint32_t region_size) {

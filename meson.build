@@ -613,7 +613,7 @@ if rp2350 or riscv
   arm_examples = [riscv ? 'rp2350-riscv-schedule' : 'rp2350-schedule']
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
   if rp2350_qemu and scenarios.length() != 0
-    scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling']
+    scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling', 'small-apex-report']
   endif
   if (rp2350_qemu or get_option('rp2350_periodic_bench')) and scenarios.length() != 0
     scenarios += ['periodic-' + arm_examples[0]]
@@ -626,7 +626,7 @@ elif arm
   if arm_aadl and spar_example == 'stm32l475-schedule'
     scenarios = ['stm32l475-aadl-schedule']
   elif not arm_rtt and qemu_arm.found() and get_option('pok_examples').length() == 0
-    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule']
+    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report']
   endif
 endif
 standalone_tests = {
@@ -801,6 +801,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_time_rr' and (ppc or sparc)
       config_name = ppc ? 'config-rr-prep.yaml' : 'config-rr-leon3.yaml'
     endif
+    if scenario == 'small-apex-report' and (rp2350 or riscv)
+      config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
+    endif
     config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
@@ -815,6 +818,9 @@ foreach scenario : scenarios + example_directories.keys()
     partition_source_dir = riscv ? 'examples/rp2350-schedule' : directory
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       partition_source_dir = 'examples/stm32l475-schedule'
+    endif
+    if scenario == 'small-apex-report'
+      partition_source_dir = directory
     endif
     foreach line : manifest.strip().split('\n')
       fields = line.split()
@@ -1027,6 +1033,9 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       runner_mode += ['sampling']
+    endif
+    if scenario == 'small-apex-report'
+      runner_mode += ['report']
     endif
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
       (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +

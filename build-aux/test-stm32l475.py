@@ -26,7 +26,9 @@ print(run.stdout, end="")
 print(run.stderr, end="", file=sys.stderr)
 expected = ["[hello] Hello from POK"]
 expected_status = 0
-if scenario.endswith("-schedule"):
+if scenario == "small-apex-report":
+    expected = ["[hm] application report"]
+elif scenario.endswith("-schedule"):
     expected = ["[schedule] A", "[schedule] B", "[schedule] A resumed"]
 elif scenario.endswith("-fault-single"):
     expected = ["[hello] Before fault", "POK fault: partition usage",
@@ -41,7 +43,7 @@ elif "-mpu-" in scenario or scenario.endswith("-fault-usage"):
                 "[schedule] A resumed"]
 
 observed = [line for line in run.stdout.splitlines()
-            if line.startswith(("[hello]", "[schedule]", "POK fault:", "POK Cortex-M4 fault"))]
+            if line.startswith(("[hello]", "[schedule]", "[hm]", "POK fault:", "POK Cortex-M4 fault"))]
 if run.returncode != expected_status or observed != expected:
     sys.exit(f"QEMU exit {run.returncode} (expected {expected_status}): "
              f"expected {expected}, got {observed}")

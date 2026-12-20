@@ -635,6 +635,9 @@ elif arm
     scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'three-slot-stm32l475-schedule', 'apex-event-stm32l475-schedule', 'apex-event-stop-stm32l475-schedule']
   endif
 endif
+if scenarios.contains('small-apex-report')
+  scenarios += ['small-apex-semaphore']
+endif
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
   'standalone_mutexes': ['examples/mutexes', 'POK_MUTEX_EXAMPLE_SMOKE_TEST', '[mutex] '],
@@ -826,7 +829,7 @@ foreach scenario : scenarios + example_directories.keys()
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
     endif
-    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart'] and (rp2350 or riscv)
+    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
     config = files((generated_arm ? spar_output : directory) / config_name)
@@ -844,7 +847,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       partition_source_dir = 'examples/stm32l475-schedule'
     endif
-    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart']
+    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore']
       partition_source_dir = directory
     endif
     foreach line : manifest.strip().split('\n')
@@ -1076,6 +1079,8 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['handler']
     elif scenario == 'small-apex-warm-restart'
       runner_mode += ['handler', 'warm-restart']
+    elif scenario == 'small-apex-semaphore'
+      runner_mode += ['semaphore']
     endif
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
       (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +

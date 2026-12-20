@@ -19,6 +19,7 @@
 #include <core/sched.h>
 #include <core/small-partition-event.h>
 #include <core/small-partition-handler.h>
+#include <core/small-partition-semaphore.h>
 #include <core/small-partition-stack.h>
 #include <core/small-partition-worker.h>
 #include <core/syscall.h>
@@ -661,9 +662,26 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     result = pok_small_event_state(POK_CURRENT_THREAD.partition, frame->r12,
                                    addr, frame->r2);
     break;
+#endif
+#if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
+    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+  case POK_SYSCALL_LOCKOBJ_OPERATION:
+    result = pok_small_semaphore_operation(
+        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
+    break;
+#endif
   case POK_SYSCALL_LOCKOBJ_CREATE:
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
     result = pok_small_event_create(POK_CURRENT_THREAD.partition, frame->r12,
                                     addr, frame->r2, REGION_SIZE);
+    if (result != POK_ERRNO_EINVAL && result != POK_ERRNO_EPERM)
+      break;
+#endif
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+    result = pok_small_semaphore_create(
+        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
+#endif
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK

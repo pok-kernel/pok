@@ -30,6 +30,8 @@ if scenario in ("small-apex-handler", "small-apex-warm-restart"):
     expected = ["[hm] application report", "[hm] application error attributed to worker"]
     if scenario == "small-apex-warm-restart":
         expected.append("[hm] public warm restart verified")
+elif scenario == "small-apex-semaphore":
+    expected = ["[semaphore] nonblocking checks passed"]
 elif scenario == "small-apex-report":
     expected = ["[hm] application report"]
 elif scenario.endswith("-schedule"):
@@ -47,7 +49,7 @@ elif "-mpu-" in scenario or scenario.endswith("-fault-usage"):
                 "[schedule] A resumed"]
 
 observed = [line for line in run.stdout.splitlines()
-            if line.startswith(("[hello]", "[schedule]", "[hm]", "POK fault:", "POK Cortex-M4 fault"))]
+            if line.startswith(("[hello]", "[schedule]", "[hm]", "[semaphore]", "POK fault:", "POK Cortex-M4 fault"))]
 if run.returncode != expected_status or observed != expected:
     sys.exit(f"QEMU exit {run.returncode} (expected {expected_status}): "
              f"expected {expected}, got {observed}")

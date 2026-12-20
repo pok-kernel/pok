@@ -219,6 +219,11 @@ static void syscall(struct context *ctx, uint32_t pid) {
                                           base + REGION_SIZE, REGION_SIZE);
     break;
 #ifdef POK_NEEDS_SMALL_APEX_WORKER
+  case POK_SYSCALL_THREAD_ID:
+    if (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid))
+      result = pok_small_worker_id(pid, arity, addr, length,
+                                   REGION_SIZE);
+    break;
   case POK_SYSCALL_THREAD_CREATE:
     if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       result = pok_small_worker_create(pid, addr, length, REGION_SIZE);

@@ -238,7 +238,33 @@ def add_lists(lists):
     return [sum(l[i] for l in lists) for i in range(len(lists[0]))]
 
 def gen_kernel_deployment_h(fd, config):
-    """Generate the kernel deployment header."""
+    """Generate the kernel deployment header.
+
+    Each partition's event, semaphore, buffer and blackboard counts
+    contribute to its own lock-object range.
+
+    >>> from io import StringIO
+    >>> config = {"target": {"arch": "riscv", "bsp": "pico2"},
+    ...           "partitions": [
+    ...               {"name": "a", "threads": {"count": 1}, "size": "32kB",
+    ...                "buffers": 1, "blackboards": 1, "events": 1},
+    ...               {"name": "b", "threads": {"count": 1}, "size": "32kB",
+    ...                "semaphores": 1}],
+    ...           "kernel": {"scheduler": {"slots": [
+    ...               {"partition": "a", "duration": "10ms"},
+    ...               {"partition": "b", "duration": "10ms"}]}}}
+    >>> output = StringIO()
+    >>> gen_kernel_deployment_h(output, config)
+    >>> config_lines = output.getvalue().splitlines()
+    >>> "#define POK_CONFIG_NB_LOCKOBJECTS 4" in config_lines
+    True
+    >>> "#define POK_CONFIG_PARTITIONS_NLOCKOBJECTS {3, 1}" in config_lines
+    True
+    >>> "#define POK_CONFIG_SMALL_EVENT_MASK 1" in config_lines
+    True
+    >>> "#define POK_CONFIG_SMALL_SEMAPHORE_MASK 2" in config_lines
+    True
+    """
     add(fd, GENERATED_MSG, "//")
 
     guard = "__POK_KERNEL_GENERATED_DEPLOYMENT_H_"
@@ -411,7 +437,26 @@ def gen_kernel_deployment_h(fd, config):
     add(fd, ["", "#endif // {}".format(guard)])
 
 def gen_partition_deployment_h(fd, config):
-    """Generate the partition deployment header."""
+    """Generate the partition deployment header.
+
+    The polling-only paths must never be enabled with multiple threads.
+
+    >>> from io import StringIO
+    >>> for kind in ("buffer", "blackboard"):
+    ...     config = {kind + "s": 1, "features": [kind + "_single_thread_poll"],
+    ...               "threads": {"count": 1}}
+    ...     output = StringIO()
+    ...     gen_partition_deployment_h(output, config)
+    ...     assert "#define POK_NEEDS_" + kind.upper() + "_SINGLE_THREAD_POLL 1" in output.getvalue()
+    ...     for count in (2, 3):
+    ...         config["threads"]["count"] = count
+    ...         try:
+    ...             gen_partition_deployment_h(StringIO(), config)
+    ...         except ValueError as exc:
+    ...             assert str(exc) == kind + " polling without a kernel lock requires exactly one thread"
+    ...         else:
+    ...             raise AssertionError("multi-thread lock-free polling was accepted")
+    """
     add(fd, GENERATED_MSG, "//")
 
     guard = "__POK_USER_GENERATED_DEPLOYMENT_H_"

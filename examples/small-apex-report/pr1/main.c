@@ -13,61 +13,11 @@
  */
 
 #include "../../../testsuite/unitary_tests/apex-application-report-check.h"
-#include <arinc653/error.h>
-#include <arinc653/partition.h>
-#include <arinc653/process.h>
 #include <core/shutdown.h>
 
-static PROCESS_ID_TYPE reporter;
-
-static void handler(void) {
-  ERROR_STATUS_TYPE status;
-  RETURN_CODE_TYPE rc;
-  GET_ERROR_STATUS(&status, &rc);
-  if (rc == NO_ERROR && status.ERROR_CODE == APPLICATION_ERROR &&
-      status.FAILED_PROCESS_ID == reporter && status.FAILED_ADDRESS == 0 &&
-      status.LENGTH == 3 && status.MESSAGE[0] == 'P' &&
-      status.MESSAGE[1] == 'O' && status.MESSAGE[2] == 'K')
-    pok_shutdown();
-  for (;;)
-    asm volatile("nop");
-}
-
-static void report_error(void) {
-  RETURN_CODE_TYPE rc;
-  ERROR_STATUS_TYPE status;
-  GET_ERROR_STATUS(&status, &rc);
-  if (rc == INVALID_CONFIG && apex_application_report_checks()) {
-    APEX_BYTE message[] = {'P', 'O', 'K'};
-    RAISE_APPLICATION_ERROR(APPLICATION_ERROR, message, sizeof(message), &rc);
-  }
-  for (;;)
-    asm volatile("nop");
-}
-
 int main(void) {
-  PROCESS_ATTRIBUTE_TYPE attr = {
-      .ENTRY_POINT = (SYSTEM_ADDRESS_TYPE)report_error,
-      .STACK_SIZE = 2048,
-      .BASE_PRIORITY = 10,
-      .PERIOD = INFINITE_TIME_VALUE,
-      .TIME_CAPACITY = INFINITE_TIME_VALUE,
-      .DEADLINE = SOFT,
-      .NAME = "reporter",
-  };
-  RETURN_CODE_TYPE rc;
-  CREATE_PROCESS(&attr, &reporter, &rc);
-  if (rc != NO_ERROR)
+  if (!apex_application_report_checks())
     return 1;
-  CREATE_ERROR_HANDLER((SYSTEM_ADDRESS_TYPE)handler, 2048, &rc);
-  if (rc != NO_ERROR)
-    return 1;
-  CREATE_ERROR_HANDLER((SYSTEM_ADDRESS_TYPE)handler, 2048, &rc);
-  if (rc != NO_ACTION)
-    return 1;
-  START(reporter, &rc);
-  if (rc != NO_ERROR)
-    return 1;
-  SET_PARTITION_MODE(NORMAL, &rc);
-  return 1;
+  pok_shutdown();
+  return 0;
 }

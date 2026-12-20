@@ -13,10 +13,16 @@
  */
 
 #include <arch.h>
+#include <core/syscall.h>
 
 void pok_arch_idle(void) {
   for (;;)
     asm volatile("wfi");
 }
 
-void pok_division_by_zero_error(void) { __builtin_trap(); }
+void pok_division_by_zero_error(void) {
+#ifdef POK_NEEDS_ARINC653_NUMERIC_FAULT
+  pok_syscall2(POK_SYSCALL_ERROR_SOFTWARE_DIVIDE, 0, 0);
+#endif
+  __builtin_trap();
+}

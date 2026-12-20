@@ -13,6 +13,7 @@
  */
 
 #include "../../../testsuite/unitary_tests/apex-application-report-check.h"
+#include <arch.h>
 #include <arinc653/error.h>
 #include <arinc653/partition.h>
 #include <arinc653/process.h>
@@ -35,19 +36,17 @@ static void handler(void) {
 }
 
 static void report_error(void) {
-  int result;
-  int numerator = 7, denominator = 0;
   printf("[numeric] before divide\n");
 #ifdef __riscv
-  asm volatile("div %0, %1, %2"
-               : "=r"(result)
-               : "r"(numerator), "r"(denominator));
+  pok_division_by_zero_error();
 #else
+  int result;
+  int numerator = 7, denominator = 0;
   asm volatile("sdiv %0, %1, %2"
                : "=r"(result)
                : "r"(numerator), "r"(denominator));
-#endif
   printf("[numeric] divide returned %d\n", result);
+#endif
   pok_shutdown();
 }
 

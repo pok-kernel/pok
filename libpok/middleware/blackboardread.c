@@ -29,7 +29,7 @@ extern char pok_blackboards_data[1024];
 static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
                                  const uint64_t timeout, void *data,
                                  pok_port_size_t *len, bool_t apex) {
-  if (id > POK_CONFIG_NB_BLACKBOARDS) {
+  if (id >= POK_CONFIG_NB_BLACKBOARDS) {
     return POK_ERRNO_EINVAL;
   }
 
@@ -41,6 +41,16 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
     return POK_ERRNO_EINVAL;
   }
 
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  (void)apex;
+  if (timeout != 0 || !len)
+    return POK_ERRNO_EINVAL;
+  if (pok_blackboards[id].empty)
+    return POK_ERRNO_EMPTY;
+  *len = pok_blackboards[id].length;
+  memcpy(data, &pok_blackboards_data[pok_blackboards[id].index], *len);
+  return POK_ERRNO_OK;
+#else
   const pok_event_id_t event = pok_blackboards[id].lock;
   const bool_t infinite = timeout == ~(uint64_t)0;
   pok_time_t started = 0;
@@ -91,6 +101,7 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
   *len = pok_blackboards[id].size;
 
   return POK_ERRNO_OK;
+#endif
 }
 
 pok_ret_t pok_blackboard_read(pok_blackboard_id_t id, uint64_t timeout,

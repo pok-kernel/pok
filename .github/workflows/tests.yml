@@ -205,6 +205,9 @@ jobs:
       - name: Test nonblocking APEX semaphores in QEMU
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-semaphore-qemu small-apex-semaphore-blocking-qemu small-apex-semaphore-lifecycle-qemu small-apex-semaphore-stop-qemu
 
+      - name: Test APEX blackboard polling
+        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-blackboard-qemu
+
   pico2-hazard3:
     name: Pico 2 Hazard3
     runs-on: ubuntu-26.04
@@ -236,6 +239,9 @@ jobs:
 
       - name: Test nonblocking APEX semaphores in QEMU
         run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-semaphore-qemu small-apex-semaphore-blocking-qemu small-apex-semaphore-lifecycle-qemu small-apex-semaphore-stop-qemu
+
+      - name: Test APEX blackboard polling
+        run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-blackboard-qemu
 
   ramses-queueing:
     name: RAMSES queuing smoke test

@@ -640,7 +640,7 @@ if scenarios.contains('small-apex-report')
 endif
 
 if 'small-apex-report' in scenarios
-  scenarios += ['small-apex-buffer']
+  scenarios += ['small-apex-buffer', 'small-apex-blackboard']
 endif
 
 standalone_tests = {
@@ -849,6 +849,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'small-apex-buffer' and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
+    if scenario == 'small-apex-blackboard' and (rp2350 or riscv)
+      config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
+    endif
     config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
@@ -868,6 +871,9 @@ foreach scenario : scenarios + example_directories.keys()
       partition_source_dir = directory
     endif
     if scenario == 'small-apex-buffer'
+      partition_source_dir = directory
+    endif
+    if scenario == 'small-apex-blackboard'
       partition_source_dir = directory
     endif
     foreach line : manifest.strip().split('\n')
@@ -1116,6 +1122,9 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['semaphore-lifecycle']
     elif scenario == 'small-apex-semaphore-stop'
       runner_mode += ['semaphore-stop']
+    endif
+    if scenario == 'small-apex-blackboard'
+      runner_mode += ['blackboard']
     endif
     if scenario.startswith('apex-event-suspend-expiry-')
       runner_mode += ['event-expiry']

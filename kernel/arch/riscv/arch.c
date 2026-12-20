@@ -148,8 +148,8 @@ static void syscall(struct context *ctx, uint32_t pid) {
   switch (ctx->x[10]) {
 #ifdef POK_CONFIG_ARM_FIFO_DEPTH
   case ARM_FIFO_SVC:
-    ctx->x[10] = arity == 2 ? fifo_call(base, pid, addr, length)
-                              : FIFO_INVALID_PARAM;
+    ctx->x[10] =
+        arity == 2 ? fifo_call(base, pid, addr, length) : FIFO_INVALID_PARAM;
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
     if (fifo_wait[POK_SCHED_CURRENT_THREAD].pending)
       pok_sched_thread(TRUE);
@@ -169,7 +169,8 @@ static void syscall(struct context *ctx, uint32_t pid) {
                                                           : POK_ERRNO_EINVAL;
     break;
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
-    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK) || defined(POK_CONFIG_ARM_FIFO_BLOCKING)
+    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK) ||                                \
+    defined(POK_CONFIG_ARM_FIFO_BLOCKING)
   case POK_SYSCALL_THREAD_STOP:
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
     if (fifo_pending_peer(pid, arity, addr, length)) {

@@ -1,8 +1,23 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2026 POK team
+ */
+
 #include <arinc653/partition.h>
 #include <arinc653/process.h>
 
-static PROCESS_ID_TYPE start_framed_worker(void (*entry)(void), const char *name,
-                                PRIORITY_TYPE priority) {
+static PROCESS_ID_TYPE start_framed_worker(void (*entry)(void),
+                                           const char *name,
+                                           PRIORITY_TYPE priority) {
   PROCESS_ATTRIBUTE_TYPE attr = {
       .ENTRY_POINT = entry,
       .BASE_PRIORITY = priority,

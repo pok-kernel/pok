@@ -467,7 +467,8 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     break;
 #endif
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
-    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK) || defined(POK_CONFIG_ARM_FIFO_BLOCKING)
+    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK) ||                                \
+    defined(POK_CONFIG_ARM_FIFO_BLOCKING)
   case POK_SYSCALL_THREAD_STOP:
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
     if (fifo_pending_peer(POK_CURRENT_THREAD.partition, frame->r12, addr,

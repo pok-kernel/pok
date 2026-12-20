@@ -109,8 +109,8 @@ static void receive(void) {
 #endif
 #ifdef POK_FRAMED_DEADLINE_TEST
   pok_time_t before, after;
-  smoke_check(pok_time_gettick(&before) == POK_ERRNO_OK &&
-                  before >= 30000000 && before < 40000000,
+  smoke_check(pok_time_gettick(&before) == POK_ERRNO_OK && before >= 30000000 &&
+                  before < 40000000,
               "park in first destination window");
   RECEIVE_QUEUING_MESSAGE(id, 25000000, payload, &length, &rc);
   smoke_check(pok_time_gettick(&after) == POK_ERRNO_OK &&
@@ -150,10 +150,12 @@ int main(void) {
   PARTITION_STATUS_TYPE partition;
   GET_PARTITION_STATUS(&partition, &rc);
   if (rc == NO_ERROR && partition.START_CONDITION == HM_PARTITION_RESTART) {
-    smoke_check(partition.OPERATING_MODE == COLD_START, "expected cold restart");
+    smoke_check(partition.OPERATING_MODE == COLD_START,
+                "expected cold restart");
     QUEUING_PORT_ID_TYPE unopened = -1;
     GET_QUEUING_PORT_ID(name, &unopened, &rc);
-    smoke_check(rc == INVALID_MODE && unopened == -1, "old endpoint survived restart");
+    smoke_check(rc == INVALID_MODE && unopened == -1,
+                "old endpoint survived restart");
     CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &id, &rc);
     smoke_check(rc == NO_ERROR, "recreate framed destination after restart");
     check_status(0, 0);

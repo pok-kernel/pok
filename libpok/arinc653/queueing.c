@@ -43,8 +43,9 @@ void SEND_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, MESSAGE_ADDR_TYPE data,
   uint64_t ticks = timeout;
   *rc = timeout < INFINITE_TIME_VALUE
             ? INVALID_PARAM
-            : call(FIFO_SEND, (struct arm_fifo_request){id, (uint32_t)data, size,
-                                                       (uint32_t)ticks, ticks >> 32, 0});
+            : call(FIFO_SEND,
+                   (struct arm_fifo_request){id, (uint32_t)data, size,
+                                             (uint32_t)ticks, ticks >> 32, 0});
 }
 
 void RECEIVE_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, SYSTEM_TIME_TYPE timeout,
@@ -53,9 +54,9 @@ void RECEIVE_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, SYSTEM_TIME_TYPE timeout,
   uint64_t ticks = timeout;
   *rc = timeout < INFINITE_TIME_VALUE
             ? INVALID_PARAM
-            : call(FIFO_RECV, (struct arm_fifo_request){
-                                  id, (uint32_t)data, (uint32_t)size,
-                                  (uint32_t)ticks, ticks >> 32, 0});
+            : call(FIFO_RECV,
+                   (struct arm_fifo_request){id, (uint32_t)data, (uint32_t)size,
+                                             (uint32_t)ticks, ticks >> 32, 0});
 }
 
 void GET_QUEUING_PORT_ID(QUEUING_PORT_NAME_TYPE name, QUEUING_PORT_ID_TYPE *id,

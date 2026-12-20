@@ -1162,7 +1162,18 @@ foreach scenario : scenarios + example_directories.keys()
     'arinc653_errors', 'arinc653_time', 'arinc653_time_rr', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
-  if rp2350_qemu
+  framed_queue_test = scenario.startswith('yaml-framed-queue-')
+  if framed_queue_test and (rp2350_qemu or (arm and not rp2350 and not arm_rtt and qemu_arm.found()))
+    framed_target = 'stm32'
+    if rp2350_qemu
+      framed_target = riscv ? 'hazard3' : 'pico-arm'
+    endif
+    framed_suffix = rp2350_qemu ? '-qemu' : ''
+    test(scenario + framed_suffix, python, args: [files('build-aux/test-framed-queue.py'),
+      (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image, framed_target, scenario],
+      timeout: 20)
+  endif
+  if rp2350_qemu and not framed_queue_test
     runner_mode = []
     if riscv
       runner_mode = ['riscv']
@@ -1214,14 +1225,14 @@ foreach scenario : scenarios + example_directories.keys()
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
       (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +
       runner_mode, timeout: 20)
-  elif rp2350 or riscv
+  elif (rp2350 or riscv) and not rp2350_qemu
     bin = custom_target(scenario + '-bin', input: image,
       output: scenario + '-pok.bin', command: [objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@'])
     custom_target(scenario + '-uf2', input: bin, output: scenario + '-pok.uf2',
       command: [python, files('build-aux/rp2350-uf2.py'), '@INPUT@', '@OUTPUT@'] + (riscv ? ['riscv'] : []),
       build_by_default: true)
   endif
-  if arm and not rp2350 and not arm_rtt and qemu_arm.found()
+  if arm and not rp2350 and not arm_rtt and qemu_arm.found() and not framed_queue_test
     test(scenario, python, args: [files('build-aux/test-stm32l475.py'),
       qemu_arm.full_path(), image, scenario], timeout: 20)
   endif

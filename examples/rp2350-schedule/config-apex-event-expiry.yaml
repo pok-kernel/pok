@@ -1,0 +1,29 @@
+#                               POK header
+#
+# The following file is a part of the POK project. Any modification should
+# be made according to the POK licence. You CANNOT use this file or a part
+# of a file for your own project.
+#
+# For more information on the POK licence, please see our LICENCE FILE
+#
+# Please follow the coding guidelines described in doc/CODING_GUIDELINES
+#
+#                                      Copyright (c) 2026 POK team
+
+target:
+    arch: arm
+    bsp: pico2
+
+partitions:
+    - name: pr1
+      events: 1
+      features: [console, libc, timer, shutdown, arinc653_partition, arinc653_time, arinc653_process]
+      threads: {count: 3, features: [sleep]}
+      size: 32kB
+      objects: [main.o]
+
+kernel:
+    features: [assert]
+    scheduler:
+        slots:
+            - {partition: pr1, duration: 10ms}

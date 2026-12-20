@@ -20,5 +20,6 @@ void pok_arch_idle(void) {
 }
 
 __attribute__((noreturn)) void pok_division_by_zero_error(void) {
-  __builtin_trap();
+  asm volatile("twi 31,0,0x504b");
+  __builtin_unreachable();
 }

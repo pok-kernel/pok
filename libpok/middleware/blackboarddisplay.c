@@ -29,7 +29,7 @@ pok_ret_t pok_blackboard_display(const pok_blackboard_id_t id,
                                  const void *message,
                                  const pok_port_size_t len) {
 
-  if (id > POK_CONFIG_NB_BLACKBOARDS) {
+  if (id >= POK_CONFIG_NB_BLACKBOARDS) {
     return POK_ERRNO_EINVAL;
   }
 
@@ -45,13 +45,19 @@ pok_ret_t pok_blackboard_display(const pok_blackboard_id_t id,
     return POK_ERRNO_EINVAL;
   }
 
+#ifndef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
   pok_event_lock(pok_blackboards[id].lock);
+#endif
 
   memcpy(&pok_blackboards_data[pok_blackboards[id].index], message, len);
   pok_blackboards[id].empty = FALSE;
 
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  pok_blackboards[id].length = len;
+#else
   pok_event_unlock(pok_blackboards[id].lock);
   pok_event_broadcast(pok_blackboards[id].lock);
+#endif
 
   return POK_ERRNO_OK;
 }

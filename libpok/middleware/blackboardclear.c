@@ -23,10 +23,14 @@
 extern pok_blackboard_t pok_blackboards[POK_CONFIG_NB_BLACKBOARDS];
 
 pok_ret_t pok_blackboard_clear(const pok_blackboard_id_t id) {
-  if (id > POK_CONFIG_NB_BLACKBOARDS) {
+  if (id >= POK_CONFIG_NB_BLACKBOARDS) {
     return POK_ERRNO_EINVAL;
   }
 
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  if (!pok_blackboards[id].ready)
+    return POK_ERRNO_EINVAL;
+#endif
   pok_blackboards[id].empty = TRUE;
   return POK_ERRNO_OK;
 }

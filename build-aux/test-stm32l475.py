@@ -41,6 +41,15 @@ if semaphore_mode is not None:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
+if scenario == "small-apex-blackboard":
+    expected = ["[blackboard] single-thread polling verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[blackboard]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if scenario == "small-apex-buffer":
     expected = ["[buffer] single-thread polling verified"]
     observed = [line for line in run.stdout.splitlines()

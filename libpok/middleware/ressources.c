@@ -23,8 +23,10 @@ char pok_buffers_data[POK_BUFFER_STORAGE_CAPACITY];
 
 #ifdef POK_NEEDS_BLACKBOARDS
 pok_blackboard_t pok_blackboards[POK_CONFIG_NB_BLACKBOARDS];
-const char pok_blackboards_data[1024]; /* FIXME : correct size of blackboard
-                                          buffers ! */
+#ifndef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+const
+#endif
+    char pok_blackboards_data[1024];
 #endif
 
 #endif

@@ -256,7 +256,10 @@ def gen_kernel_deployment_h(fd, config):
     buffers = get_option_or(config, "partitions.buffers", 0)
     if any(type(count) is not int or count < 0 or count > 255 for count in buffers):
         raise ValueError("invalid partition buffer count")
-    lockobjects = add_lists([semaphores, mutexes, events, buffers])
+    blackboards = get_option_or(config, "partitions.blackboards", 0)
+    if any(type(count) is not int or count < 0 or count > 255 for count in blackboards):
+        raise ValueError("invalid partition blackboard count")
+    lockobjects = add_lists([semaphores, mutexes, events, buffers, blackboards])
     if sum(lockobjects):
         needs.add("LOCKOBJECTS")
         configs["NB_LOCKOBJECTS"] =  sum(lockobjects)
@@ -374,9 +377,8 @@ def gen_kernel_deployment_h(fd, config):
             has_feature(config, "partitions.arinc653_process")) if enabled)
         sleep_mask = sum(1 << i for i, enabled in enumerate(
             has_feature(config, "partitions.threads.sleep")) if enabled)
-        event_mask = sum(1 << i for i, (events_count, buffer_count)
-                         in enumerate(zip(events, buffers))
-                         if events_count or buffer_count)
+        event_mask = sum(1 << i for i, count in
+                         enumerate(add_lists([events, buffers, blackboards])) if count)
         if event_mask:
             configs["SMALL_EVENT_MASK"] = event_mask
         sem_mask = sum(1 << i for i, count in enumerate(semaphores) if count)
@@ -459,6 +461,16 @@ def gen_partition_deployment_h(fd, config):
             needs.add("ARINC653_BUFFER")
         add(fd, "#define POK_CONFIG_NB_BUFFERS {}".format(buffers))
     if get_option(config, "mutexes"): needs.add("MUTEXES")
+    blackboards = config.get("blackboards", 0)
+    if blackboards:
+        if type(blackboards) is not int or not 1 <= blackboards <= 255:
+            raise ValueError("invalid partition blackboard count")
+        if has_feature(config, "blackboard_single_thread_poll"):
+            if option_value(config, "threads.count") != 1:
+                raise ValueError("blackboard polling without a kernel lock requires exactly one thread")
+            needs.add("BLACKBOARD_SINGLE_THREAD_POLL")
+        needs.update(("MIDDLEWARE", "BLACKBOARDS", "ARINC653_BLACKBOARD"))
+        add(fd, "#define POK_CONFIG_NB_BLACKBOARDS {}".format(blackboards))
     if get_option(config, "events"): needs.add("EVENTS")
     for need in sorted(needs):
         add(fd, "#define POK_NEEDS_{} 1".format(need))

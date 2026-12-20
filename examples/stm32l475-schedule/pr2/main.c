@@ -33,6 +33,10 @@ static volatile unsigned int zeroed;
 #endif
 
 int main(void) {
+  /* B is not configured for thread sleep, even when A is. */
+  if (pok_syscall2(POK_SYSCALL_THREAD_SLEEP, 1, 0) != POK_ERRNO_EPERM)
+    return 1;
+
   /* These go through SVC, and must be rejected without a CPU fault.
    * In particular, B does not inherit A's shutdown permission. */
   if (pok_syscall2(POK_SYSCALL_CONSWRITE, A_DATA, 1) != POK_ERRNO_EINVAL ||

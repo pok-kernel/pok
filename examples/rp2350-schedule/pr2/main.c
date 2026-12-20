@@ -13,6 +13,7 @@
  */
 
 #include <core/shutdown.h>
+#include <core/syscall.h>
 #include <core/time.h>
 #include <libc/stdio.h>
 
@@ -24,6 +25,10 @@ static volatile unsigned int zeroed;
 #endif
 
 int main(void) {
+  /* B is not configured for thread sleep, even when A is. */
+  if (pok_syscall2(POK_SYSCALL_THREAD_SLEEP, 1, 0) != POK_ERRNO_EPERM)
+    return 1;
+
   pok_time_t now;
   if (pok_time_gettick(&now) != POK_ERRNO_OK || initialized != 23 ||
       zeroed != 0)

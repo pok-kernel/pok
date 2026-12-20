@@ -17,6 +17,26 @@
 #include <core/time.h>
 #include <libc/stdio.h>
 
+#ifdef POK_SMALL_THREE_SLOT_TEST
+#include <arinc653/event.h>
+
+char *pok_arinc653_events_names[] = {"restart-event"};
+
+static bool_t check_restart_event(void) {
+  EVENT_NAME_TYPE name = "restart-event";
+  EVENT_ID_TYPE id;
+  RETURN_CODE_TYPE rc;
+  CREATE_EVENT(name, &id, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  WAIT_EVENT(id, 0, &rc);
+  if (rc != NOT_AVAILABLE)
+    return FALSE;
+  SET_EVENT(id, &rc);
+  return rc == NO_ERROR;
+}
+#endif
+
 static volatile unsigned int initialized = 23;
 static volatile unsigned int zeroed;
 
@@ -33,6 +53,13 @@ int main(void) {
   if (pok_time_gettick(&now) != POK_ERRNO_OK || initialized != 23 ||
       zeroed != 0)
     return 1;
+
+#ifdef POK_SMALL_THREE_SLOT_TEST
+  if (!check_restart_event()) {
+    printf("Unexpected event state across cold restart\n");
+    return 1;
+  }
+#endif
 
   if (now >= 10000000 && now < 20000000) {
     printf("[rp2350] B\n");

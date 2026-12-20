@@ -17,6 +17,7 @@
 #include <core/partition-status-syscall.h>
 #include <core/partition.h>
 #include <core/sched.h>
+#include <core/small-partition-event.h>
 #include <core/small-partition-stack.h>
 #include <core/small-partition-worker.h>
 #include <core/syscall.h>
@@ -288,6 +289,9 @@ uint32_t pok_arm_tick(uint32_t sp) {
       ram[i] = 0;
     part->mode = POK_PARTITION_MODE_INIT_COLD;
     part->start_condition = HM_PARTITION_RESTART;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    pok_small_event_restart(pid);
+#endif
     pok_partition_reinit(pid);
     restart_after[pid] = 0;
     pok_global_sched_thread(TRUE);
@@ -545,7 +549,6 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
 }
 #endif
 
-#include <core/small-partition-event.h>
 #include <core/small-partition-sampling.h>
 
 uint32_t pok_arm_syscall(uint32_t sp) {

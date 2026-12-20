@@ -22,6 +22,7 @@ partitions:
       size: 32kB
       objects: [main.o]
     - name: pr2
+      events: 1
       features: [console, libc, timer, shutdown]
       threads: {count: 1, features: []}
       size: 32kB

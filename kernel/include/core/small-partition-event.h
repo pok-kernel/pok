@@ -34,6 +34,25 @@ static inline void pok_small_event_clear_wait(uint32_t tid) {
   small_event_granted[tid] = FALSE;
 }
 
+extern pok_lockobj_t pok_partitions_lockobjs[POK_CONFIG_NB_LOCKOBJECTS + 1];
+
+static inline void pok_small_event_restart(uint8_t pid) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  if (!(POK_CONFIG_SMALL_EVENT_MASK & (1u << pid)))
+    return;
+  for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t)
+    pok_small_event_clear_wait(t);
+  for (uint32_t id = part->lockobj_index_low; id < part->lockobj_index_high;
+       ++id) {
+    if (small_event_created[id]) {
+      memset(&pok_partitions_lockobjs[id], 0,
+             sizeof(pok_partitions_lockobjs[id]));
+      small_event_created[id] = FALSE;
+      small_event_up[id] = FALSE;
+    }
+  }
+}
+
 static inline bool_t pok_small_event_take_grant(uint32_t tid) {
   const bool_t granted = small_event_granted[tid];
   pok_small_event_clear_wait(tid);

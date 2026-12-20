@@ -17,6 +17,7 @@
 #include <core/partition-status-syscall.h>
 #include <core/partition.h>
 #include <core/sched.h>
+#include <core/small-partition-event.h>
 #include <core/small-partition-stack.h>
 #include <core/small-partition-worker.h>
 #include <core/syscall.h>
@@ -131,7 +132,6 @@ static bool_t contains(uint32_t base, uint32_t size, uint32_t addr,
   return addr >= base && length <= size && addr - base <= size - length;
 }
 
-#include <core/small-partition-event.h>
 #include <core/small-partition-sampling.h>
 
 static void syscall(struct context *ctx, uint32_t pid) {
@@ -248,6 +248,9 @@ static void tick(void) {
     memset((void *)(part->base_addr + REGION_SIZE), 0, REGION_SIZE);
     part->mode = POK_PARTITION_MODE_INIT_COLD;
     part->start_condition = HM_PARTITION_RESTART;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    pok_small_event_restart(pid);
+#endif
     pok_partition_reinit(pid);
     asm volatile("fence.i" ::: "memory");
     restart_after[pid] = 0;

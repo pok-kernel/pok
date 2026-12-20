@@ -851,7 +851,7 @@ foreach scenario : scenarios + example_directories.keys()
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif
-      if scenario in ['standalone_events', 'arinc653_event_lifecycle'] or (scenario.startswith('three-slot-') and name == 'pr1')
+      if scenario in ['standalone_events', 'arinc653_event_lifecycle'] or (scenario.startswith('three-slot-') and (name == 'pr1' or rp2350 or riscv))
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
       endif
       if scenario == 'arinc653_buffer_lifecycle' and name == 'pr1'
@@ -909,7 +909,7 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario.startswith('periodic-')
         source_args += ['-DPOK_SMALL_PERIODIC_TEST=1']
       endif
-      if scenario.startswith('three-slot-') and name == 'pr1'
+      if scenario.startswith('three-slot-') and (name == 'pr1' or rp2350 or riscv)
         source_args += ['-DPOK_SMALL_THREE_SLOT_TEST=1']
       endif
       if scenario == 'stm32l475-aadl-schedule'

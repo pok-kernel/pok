@@ -77,7 +77,6 @@ static uint64_t restart_after[POK_CONFIG_NB_PARTITIONS], next_tick;
 static bool_t restart_warm[POK_CONFIG_NB_PARTITIONS];
 #endif
 
-
 static __attribute__((noreturn)) void fatal(void) {
   static const char message[] = "POK Hazard3 kernel fault\n";
   pok_cons_write(message, sizeof(message) - 1);
@@ -280,7 +279,7 @@ static void tick(void) {
     memset((void *)(part->base_addr + REGION_SIZE), 0, REGION_SIZE);
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
     part->mode = restart_warm[pid] ? POK_PARTITION_MODE_INIT_WARM
-                                  : POK_PARTITION_MODE_INIT_COLD;
+                                   : POK_PARTITION_MODE_INIT_COLD;
     restart_warm[pid] = FALSE;
 #else
     part->mode = POK_PARTITION_MODE_INIT_COLD;

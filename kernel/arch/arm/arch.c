@@ -80,7 +80,6 @@ static uint64_t restart_after[POK_CONFIG_NB_PARTITIONS];
 static bool_t restart_warm[POK_CONFIG_NB_PARTITIONS];
 #endif
 
-
 struct exception_frame {
   uint32_t saved[8]; /* r4-r11 */
   uint32_t r0, r1, r2, r3, r12, lr, pc, xpsr;
@@ -294,7 +293,7 @@ uint32_t pok_arm_tick(uint32_t sp) {
       ram[i] = 0;
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
     part->mode = restart_warm[pid] ? POK_PARTITION_MODE_INIT_WARM
-                                  : POK_PARTITION_MODE_INIT_COLD;
+                                   : POK_PARTITION_MODE_INIT_COLD;
     restart_warm[pid] = FALSE;
 #else
     part->mode = POK_PARTITION_MODE_INIT_COLD;

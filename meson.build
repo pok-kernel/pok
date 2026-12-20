@@ -619,7 +619,7 @@ if rp2350 or riscv
     scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'three-slot-' + arm_examples[0]]
   endif
   if (rp2350_qemu or get_option('rp2350_event_bench')) and scenarios.length() != 0
-    scenarios += ['apex-event-' + arm_examples[0], 'apex-event-stop-' + arm_examples[0], 'apex-event-suspend-' + arm_examples[0], 'apex-event-suspend-expiry-' + arm_examples[0], 'apex-event-suspend-grant-' + arm_examples[0]]
+    scenarios += ['apex-event-' + arm_examples[0], 'apex-event-stop-' + arm_examples[0], 'apex-event-suspend-' + arm_examples[0], 'apex-event-suspend-expiry-' + arm_examples[0]]
   endif
   if (rp2350_qemu or get_option('rp2350_periodic_bench')) and scenarios.length() != 0
     scenarios += ['periodic-' + arm_examples[0]]
@@ -632,9 +632,14 @@ elif arm
   if arm_aadl and spar_example == 'stm32l475-schedule'
     scenarios = ['stm32l475-aadl-schedule']
   elif not arm_rtt and qemu_arm.found() and get_option('pok_examples').length() == 0
-    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'three-slot-stm32l475-schedule', 'apex-event-stm32l475-schedule', 'apex-event-stop-stm32l475-schedule', 'apex-event-suspend-stm32l475-schedule', 'apex-event-suspend-expiry-stm32l475-schedule', 'apex-event-suspend-grant-stm32l475-schedule']
+    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'three-slot-stm32l475-schedule', 'apex-event-stm32l475-schedule', 'apex-event-stop-stm32l475-schedule', 'apex-event-suspend-stm32l475-schedule', 'apex-event-suspend-expiry-stm32l475-schedule']
   endif
 endif
+foreach schedule : arm_examples
+  if scenarios.contains('apex-event-suspend-expiry-' + schedule)
+    scenarios += ['apex-event-suspend-grant-' + schedule]
+  endif
+endforeach
 if scenarios.contains('small-apex-report')
   scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
 endif

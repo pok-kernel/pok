@@ -178,6 +178,19 @@ uint32_t pok_arm_partition_fault(uint32_t exc_return, uint32_t exception) {
   ++lab_faults[pid][0];
 #endif
   SCB_CFSR = status; /* Write one to clear. */
+#ifdef POK_CONFIG_ARM_NUMERIC_FAULT_MASK
+  if (exception == 6 && status == (1u << 25) &&
+      (POK_CONFIG_ARM_NUMERIC_FAULT_MASK & (1u << pid)) &&
+      pok_partitions[pid].mode == POK_PARTITION_MODE_NORMAL &&
+      pok_partitions[pid].thread_error &&
+      tid != pok_partitions[pid].thread_error) {
+    pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
+    pok_partitions[pid].error_status.failed_addr = 0;
+    pok_threads[tid].state = POK_STATE_STOPPED;
+    pok_sched_activate_error_thread();
+    return pok_threads[POK_SCHED_CURRENT_THREAD].sp;
+  }
+#endif
   pok_partitions[pid].mode = POK_PARTITION_MODE_RESTART;
   pok_threads[tid].state = POK_STATE_STOPPED;
   restart_after[pid] = pok_sched_next_deadline;
@@ -355,6 +368,13 @@ void pok_arm_check_psp(uint32_t psp, uint32_t exc_return) {
  */
 uint32_t pok_arm_prepare_return(uint32_t sp) {
   const pok_partition_t *part = running_partition();
+#ifdef POK_CONFIG_ARM_NUMERIC_FAULT_MASK
+  const uint32_t trap = part && (POK_CONFIG_ARM_NUMERIC_FAULT_MASK &
+                                 (1u << (part - pok_partitions)))
+                            ? 1u << 4
+                            : 0;
+  REG32(0xe000ed14) = (REG32(0xe000ed14) & ~(1u << 4)) | trap;
+#endif
   pok_arm_check_psp(sp + sizeof(((struct exception_frame *)0)->saved),
                     0xfffffffdu);
   asm volatile("dsb" ::: "memory");

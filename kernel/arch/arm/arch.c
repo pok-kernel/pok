@@ -568,6 +568,14 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     current_sp = sp;
     pok_sched_stop_self();
     return current_sp;
+  case POK_SYSCALL_THREAD_SET_PRIORITY:
+    if (frame->r12 != 2 || !(POK_CONFIG_SMALL_APEX_WORKER_MASK &
+                             (1u << POK_CURRENT_THREAD.partition)))
+      break;
+    current_sp = sp;
+    frame->r0 = pok_small_worker_set_priority(POK_CURRENT_THREAD.partition,
+                                              addr, frame->r2);
+    return current_sp;
   case POK_SYSCALL_THREAD_CREATE:
     if (frame->r12 == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK &
                             (1u << POK_CURRENT_THREAD.partition)))

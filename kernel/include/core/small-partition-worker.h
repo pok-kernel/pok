@@ -47,6 +47,20 @@ static inline bool_t pok_small_worker_can_stop_self(uint8_t pid) {
          tid != part->thread_main && tid != part->thread_error;
 }
 
+static inline pok_ret_t pok_small_worker_set_priority(uint8_t pid, uint32_t tid,
+                                                      uint32_t priority) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  /* Public APEX priorities are in the range 1 through 63. */
+  if (priority < 1 || priority > 63 || tid < part->thread_index_low ||
+      tid - part->thread_index_low >= part->thread_index ||
+      tid == part->thread_main || tid == part->thread_error)
+    return POK_ERRNO_EINVAL;
+  if (part->mode != POK_PARTITION_MODE_NORMAL ||
+      pok_threads[tid].state == POK_STATE_STOPPED)
+    return POK_ERRNO_MODE;
+  return pok_thread_set_priority(tid, priority);
+}
+
 static inline pok_ret_t pok_small_worker_create(uint8_t pid, uint32_t out,
                                                 uint32_t in,
                                                 uint32_t region_size) {

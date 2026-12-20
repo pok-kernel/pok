@@ -168,6 +168,10 @@ void SET_PRIORITY(PROCESS_ID_TYPE process_id, PRIORITY_TYPE priority,
   pok_thread_attr_t core_attr;
   pok_ret_t core_ret;
 
+  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
+    *return_code = INVALID_PARAM;
+    return;
+  }
   uint32_t core_process_id = pok_arinc653_processes[process_id];
 
   core_ret = pok_thread_status(core_process_id, &core_attr);

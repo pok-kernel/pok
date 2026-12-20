@@ -253,6 +253,11 @@ static void syscall(struct context *ctx, uint32_t pid) {
       break;
     pok_sched_stop_self();
     return;
+  case POK_SYSCALL_THREAD_SET_PRIORITY:
+    if (arity != 2 || !(POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
+      break;
+    result = pok_small_worker_set_priority(pid, addr, length);
+    break;
   case POK_SYSCALL_THREAD_CREATE:
     if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       result = pok_small_worker_create(pid, addr, length, REGION_SIZE);

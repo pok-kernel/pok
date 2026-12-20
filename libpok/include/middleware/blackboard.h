@@ -23,7 +23,8 @@
 
 typedef struct {
   pok_size_t size;
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   pok_port_size_t length;
 #endif
   pok_bool_t empty;
@@ -31,6 +32,9 @@ typedef struct {
   pok_size_t index;
   pok_bool_t ready;
   pok_event_id_t lock;
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+  pok_sem_id_t copy_lock;
+#endif
 } pok_blackboard_t;
 
 typedef struct {

@@ -18,6 +18,11 @@
 #ifdef POK_NEEDS_BLACKBOARDS
 #include <core/event.h>
 #include <core/time.h>
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+#include <core/semaphore.h>
+#include <core/syscall.h>
+#include <pok-small-event-abi.h>
+#endif
 #include <errno.h>
 #include <libc/string.h>
 #include <middleware/blackboard.h>
@@ -41,7 +46,56 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
     return POK_ERRNO_EINVAL;
   }
 
-#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+  (void)apex;
+  if (!len || (timeout != ~(uint64_t)0 && timeout > 0xffffffffu))
+    return POK_ERRNO_EINVAL;
+  const bool_t finite = timeout != 0 && timeout != ~(uint64_t)0;
+  pok_time_t started = 0;
+  if (finite && pok_time_get(&started) != POK_ERRNO_OK)
+    return POK_ERRNO_EINVAL;
+  const pok_blackboard_t *board = &pok_blackboards[id];
+  for (;;) {
+    uint64_t remaining = 0;
+    if (finite) {
+      pok_time_t now;
+      if (pok_time_get(&now) != POK_ERRNO_OK)
+        return POK_ERRNO_EINVAL;
+      const uint64_t elapsed = (now - started) / 1000;
+      if (elapsed >= timeout)
+        return POK_ERRNO_TIMEOUT;
+      remaining = timeout - elapsed;
+    }
+    pok_ret_t rc = timeout == 0
+                       ? pok_sem_trywait(board->copy_lock)
+                       : pok_sem_wait_apex(board->copy_lock, remaining);
+    if (rc != POK_ERRNO_OK)
+      return rc;
+    const bool_t empty = board->empty;
+    if (!empty) {
+      *len = board->length;
+      memcpy(data, &pok_blackboards_data[board->index], *len);
+    }
+    rc = pok_sem_signal_apex(board->copy_lock);
+    if (rc != POK_ERRNO_OK || !empty)
+      return rc;
+    if (timeout == 0)
+      return POK_ERRNO_EMPTY;
+    if (finite) {
+      pok_time_t now;
+      if (pok_time_get(&now) != POK_ERRNO_OK)
+        return POK_ERRNO_EINVAL;
+      const uint64_t elapsed = (now - started) / 1000;
+      if (elapsed >= timeout)
+        return POK_ERRNO_TIMEOUT;
+      remaining = timeout - elapsed;
+    }
+    rc = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC, board->lock,
+                      (uint32_t)remaining);
+    if (rc != POK_ERRNO_OK)
+      return rc;
+  }
+#elif defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL)
   (void)apex;
   if (timeout != 0 || !len)
     return POK_ERRNO_EINVAL;

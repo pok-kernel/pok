@@ -285,7 +285,11 @@ def gen_kernel_deployment_h(fd, config):
     blackboards = get_option_or(config, "partitions.blackboards", 0)
     if any(type(count) is not int or count < 0 or count > 255 for count in blackboards):
         raise ValueError("invalid partition blackboard count")
-    lockobjects = add_lists([semaphores, mutexes, events, buffers, blackboards])
+    blocking_blackboards = [
+        count if enabled else 0 for count, enabled in
+        zip(blackboards, has_feature(config, "partitions.blackboard_blocking"))]
+    lockobjects = add_lists([semaphores, mutexes, events, buffers, blackboards,
+                             blocking_blackboards])
     if sum(lockobjects):
         needs.add("LOCKOBJECTS")
         configs["NB_LOCKOBJECTS"] =  sum(lockobjects)
@@ -407,7 +411,7 @@ def gen_kernel_deployment_h(fd, config):
                          enumerate(add_lists([events, buffers, blackboards])) if count)
         if event_mask:
             configs["SMALL_EVENT_MASK"] = event_mask
-        sem_mask = sum(1 << i for i, count in enumerate(semaphores) if count)
+        sem_mask = sum(1 << i for i, count in enumerate(add_lists([semaphores, blocking_blackboards])) if count)
         if sem_mask:
             configs["SMALL_SEMAPHORE_MASK"] = sem_mask
         handler_mask = sum(1 << i for i, enabled in enumerate(
@@ -514,6 +518,8 @@ def gen_partition_deployment_h(fd, config):
             if option_value(config, "threads.count") != 1:
                 raise ValueError("blackboard polling without a kernel lock requires exactly one thread")
             needs.add("BLACKBOARD_SINGLE_THREAD_POLL")
+        if has_feature(config, "blackboard_blocking"):
+            needs.update(("BLACKBOARD_BLOCKING", "SEMAPHORES"))
         needs.update(("MIDDLEWARE", "BLACKBOARDS", "ARINC653_BLACKBOARD"))
         add(fd, "#define POK_CONFIG_NB_BLACKBOARDS {}".format(blackboards))
     if get_option(config, "events"): needs.add("EVENTS")

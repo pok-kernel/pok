@@ -35,6 +35,30 @@ if "event-expiry" in sys.argv[3:]:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
+if "blackboard-suspend" in sys.argv[3:]:
+    expected = ["[blackboard] suspended reader resumed with displayed value"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[blackboard]", "POK fault:"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if "blackboard-stop" in sys.argv[3:]:
+    expected = ["[blackboard] stopped reader cancellation verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[blackboard]", "POK fault:"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if "blackboard-blocking" in sys.argv[3:]:
+    expected = ["[blackboard] timeout and blocking wakeup verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[blackboard]", "POK fault:"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if "blackboard" in sys.argv[3:]:
     expected = ["[blackboard] single-thread polling verified"]
     observed = [line for line in run.stdout.splitlines()

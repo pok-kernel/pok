@@ -192,6 +192,8 @@ if scenario in ("small-apex-handler", "small-apex-warm-restart"):
         expected.append("[hm] public warm restart verified")
 elif scenario == "small-apex-report":
     expected = ["[hm] application report"]
+elif scenario.startswith("apex-event-resume-pending-"):
+    expected = ["[event] resumed waiter remained blocked until signal"]
 elif scenario.startswith(("apex-event-suspend-expiry-", "apex-event-suspend-grant-")):
     expected = (["[event] pre-deadline suspended grant survived expiry"]
                 if scenario.startswith("apex-event-suspend-grant-")

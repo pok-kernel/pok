@@ -621,9 +621,13 @@ uint32_t pok_arm_syscall(uint32_t sp) {
   case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:
     if (frame->r12 == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK &
-                            (1u << POK_CURRENT_THREAD.partition)))
+                            (1u << POK_CURRENT_THREAD.partition))) {
+      current_sp = sp;
       result = pok_small_worker_control(POK_CURRENT_THREAD.partition, frame->r0,
                                         addr, frame->r2, REGION_SIZE);
+      frame->r0 = result;
+      return current_sp;
+    }
     break;
   case POK_SYSCALL_PARTITION_SET_MODE:
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
@@ -745,6 +749,17 @@ void pok_context_reset(uint32_t size, uint32_t addr) {
   (void)size;
   (void)addr;
 }
+
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+void pok_space_context_init(uint32_t frame, uint8_t pid, uint32_t entry,
+                            uint8_t affinity, uint32_t stack, uint32_t arg1,
+                            uint32_t arg2) {
+  (void)pid;
+  (void)affinity;
+  (void)frame;
+  make_context(stack, entry, arg1, arg2);
+}
+#endif
 
 uint32_t pok_space_context_create(uint8_t id, uint32_t entry, uint8_t affinity,
                                   uint32_t stack, uint32_t arg1,

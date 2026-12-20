@@ -539,6 +539,16 @@ void pok_context_reset(uint32_t size, uint32_t addr) {
   (void)addr;
 }
 
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+void pok_space_context_init(uint32_t frame, uint8_t pid, uint32_t entry,
+                            uint8_t affinity, uint32_t stack, uint32_t arg1,
+                            uint32_t arg2) {
+  (void)pid;
+  (void)affinity;
+  make_context((struct context *)frame, stack, entry, arg1, arg2, FALSE);
+}
+#endif
+
 uint32_t pok_space_context_create(uint8_t id, uint32_t entry, uint8_t affinity,
                                   uint32_t stack, uint32_t arg1,
                                   uint32_t arg2) {

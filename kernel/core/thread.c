@@ -226,7 +226,8 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   */
   pok_threads[id].entry = attr->entry;
   pok_threads[id].init_stack_addr = stack_vaddr;
-#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__)
+#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__) ||         \
+    defined(POK_NEEDS_SMALL_APEX_WORKER)
   pok_threads[id].initial_context = pok_threads[id].sp;
 #endif
   *thread_id = id;
@@ -326,7 +327,8 @@ static pok_ret_t thread_delayed_start(uint32_t id, uint32_t us, bool_t apex) {
     return POK_ERRNO_MODE;
 #endif
 
-#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__)
+#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__) ||         \
+    defined(POK_NEEDS_SMALL_APEX_WORKER)
   if (apex) {
     pok_thread_t *thread = &pok_threads[id];
     if (id >= POK_CURRENT_PARTITION.thread_index_high ||
@@ -383,6 +385,10 @@ static pok_ret_t thread_delayed_start(uint32_t id, uint32_t us, bool_t apex) {
       pok_threads[id].next_activation = ns + POK_GETTICK();
       pok_threads[id].end_time =
           pok_threads[id].deadline + pok_threads[id].next_activation;
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+      if (apex)
+        pok_threads[id].state = POK_STATE_WAIT_NEXT_ACTIVATION;
+#endif
     } else {
       pok_threads[id].state = POK_STATE_DELAYED_START;
       pok_threads[id].wakeup_time =
@@ -396,7 +402,8 @@ pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us) {
   return thread_delayed_start(id, us, FALSE);
 }
 
-#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__)
+#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__) ||         \
+    defined(POK_NEEDS_SMALL_APEX_WORKER)
 pok_ret_t pok_thread_delayed_start_apex(uint32_t id, uint32_t us) {
   if (id < POK_CURRENT_PARTITION.thread_index_low ||
       id >= POK_CURRENT_PARTITION.thread_index_high)

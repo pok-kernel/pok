@@ -616,7 +616,7 @@ if rp2350 or riscv
   arm_examples = [riscv ? 'rp2350-riscv-schedule' : 'rp2350-schedule']
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
   if rp2350_qemu and scenarios.length() != 0
-    scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'three-slot-' + arm_examples[0]]
+    scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'three-slot-' + arm_examples[0]]
   endif
   if (rp2350_qemu or get_option('rp2350_event_bench')) and scenarios.length() != 0
     scenarios += ['apex-event-' + arm_examples[0], 'apex-event-stop-' + arm_examples[0], 'apex-event-suspend-' + arm_examples[0], 'apex-event-suspend-expiry-' + arm_examples[0]]
@@ -632,7 +632,7 @@ elif arm
   if arm_aadl and spar_example == 'stm32l475-schedule'
     scenarios = ['stm32l475-aadl-schedule']
   elif not arm_rtt and qemu_arm.found() and get_option('pok_examples').length() == 0
-    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'three-slot-stm32l475-schedule', 'apex-event-stm32l475-schedule', 'apex-event-stop-stm32l475-schedule', 'apex-event-suspend-stm32l475-schedule', 'apex-event-suspend-expiry-stm32l475-schedule']
+    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'three-slot-stm32l475-schedule', 'apex-event-stm32l475-schedule', 'apex-event-stop-stm32l475-schedule', 'apex-event-suspend-stm32l475-schedule', 'apex-event-suspend-expiry-stm32l475-schedule']
   endif
 endif
 if scenarios.contains('small-apex-report')
@@ -722,6 +722,9 @@ foreach scenario : scenarios + example_directories.keys()
       directory = 'examples/small-apex-handler'
     else
       directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
+    if scenario in ['small-apex-periodic-start', 'small-apex-restart-delay']
+      directory = 'examples/small-apex-delayed-start'
+    endif
     if scenario == 'small-apex-semaphore-stop'
       directory = 'examples/small-apex-semaphore-lifecycle'
     endif
@@ -864,7 +867,7 @@ foreach scenario : scenarios + example_directories.keys()
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
     endif
-    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop'] and (rp2350 or riscv)
+    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
     if scenario in ['small-apex-buffer', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend'] and (rp2350 or riscv)
@@ -902,7 +905,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       partition_source_dir = 'examples/stm32l475-schedule'
     endif
-    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
+    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-stop-self', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
       partition_source_dir = directory
     endif
     if scenario in ['small-apex-buffer', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
@@ -1027,6 +1030,11 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       if scenario.startswith('periodic-')
         source_args += ['-DPOK_SMALL_PERIODIC_TEST=1']
+      endif
+      if scenario == 'small-apex-periodic-start'
+        source_args += ['-DPOK_APEX_PERIODIC_START_TEST=1']
+      elif scenario == 'small-apex-restart-delay'
+        source_args += ['-DPOK_APEX_RESTART_DELAY_TEST=1']
       endif
       if scenario.startswith('three-slot-') and name == 'pr1'
         source_args += ['-DPOK_SMALL_THREE_SLOT_TEST=1']
@@ -1181,7 +1189,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       runner_mode += ['sampling']
     endif
-    if scenario == 'small-apex-process-id'
+    if scenario in ['small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay']
+      runner_mode += [scenario]
+    elif scenario == 'small-apex-process-id'
       runner_mode += ['process-id']
     elif scenario == 'small-apex-stop-self'
       runner_mode += ['stop-self']

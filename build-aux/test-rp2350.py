@@ -29,6 +29,8 @@ print(run.stdout, end="")
 if any(mode in sys.argv[3:] for mode in ("sampling", "report", "handler")):
     if "handler" in sys.argv[3:]:
         expected = ["[hm] application report", "[hm] application error attributed to worker"]
+        if "warm-restart" in sys.argv[3:]:
+            expected.append("[hm] public warm restart verified")
     elif "report" in sys.argv[3:]:
         expected = ["[hm] application report"]
     else:

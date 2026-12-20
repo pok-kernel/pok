@@ -26,8 +26,10 @@ print(run.stdout, end="")
 print(run.stderr, end="", file=sys.stderr)
 expected = ["[hello] Hello from POK"]
 expected_status = 0
-if scenario == "small-apex-handler":
+if scenario in ("small-apex-handler", "small-apex-warm-restart"):
     expected = ["[hm] application report", "[hm] application error attributed to worker"]
+    if scenario == "small-apex-warm-restart":
+        expected.append("[hm] public warm restart verified")
 elif scenario == "small-apex-report":
     expected = ["[hm] application report"]
 elif scenario.endswith("-schedule"):

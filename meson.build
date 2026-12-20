@@ -616,7 +616,7 @@ if rp2350 or riscv
   arm_examples = [riscv ? 'rp2350-riscv-schedule' : 'rp2350-schedule']
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
   if rp2350_qemu and scenarios.length() != 0
-    scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling', 'small-apex-report', 'small-apex-handler', 'three-slot-' + arm_examples[0]]
+    scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'three-slot-' + arm_examples[0]]
   endif
   if (rp2350_qemu or get_option('rp2350_event_bench')) and scenarios.length() != 0
     scenarios += ['apex-event-' + arm_examples[0]]
@@ -632,7 +632,7 @@ elif arm
   if arm_aadl and spar_example == 'stm32l475-schedule'
     scenarios = ['stm32l475-aadl-schedule']
   elif not arm_rtt and qemu_arm.found() and get_option('pok_examples').length() == 0
-    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report', 'small-apex-handler', 'three-slot-stm32l475-schedule', 'apex-event-stm32l475-schedule']
+    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'three-slot-stm32l475-schedule', 'apex-event-stm32l475-schedule']
   endif
 endif
 standalone_tests = {
@@ -698,7 +698,11 @@ foreach scenario : scenarios + example_directories.keys()
   elif small_partitions and scenario.startswith('apex-event-')
     directory = 'examples' / scenario.substring(11)
   elif small_partitions
-    directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
+    if scenario == 'small-apex-warm-restart'
+      directory = 'examples/small-apex-handler'
+    else
+      directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
+    endif
   elif sparc and scenario == 'sparc_hello'
     directory = 'testsuite/sparc/hello'
   elif ppc and scenario == 'ppc_hello'
@@ -820,7 +824,7 @@ foreach scenario : scenarios + example_directories.keys()
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
     endif
-    if scenario in ['small-apex-report', 'small-apex-handler'] and (rp2350 or riscv)
+    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
     config = files((generated_arm ? spar_output : directory) / config_name)
@@ -838,7 +842,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       partition_source_dir = 'examples/stm32l475-schedule'
     endif
-    if scenario in ['small-apex-report', 'small-apex-handler']
+    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart']
       partition_source_dir = directory
     endif
     foreach line : manifest.strip().split('\n')
@@ -848,6 +852,9 @@ foreach scenario : scenarios + example_directories.keys()
       header = configure_file(input: config, output: target + '.h',
         command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
       args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
+      if scenario == 'small-apex-warm-restart'
+        args += ['-DPOK_APEX_WARM_RESTART_TEST=1']
+      endif
       if scenario in ['standalone_semaphores', 'arinc653_resource_lifecycle'] and name == 'pr1'
         args += ['-DPOK_NEEDS_ARINC653_SEMAPHORE=1', '-DPOK_CONFIG_ARINC653_NB_SEMAPHORES=1']
       endif
@@ -1062,6 +1069,8 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['report']
     elif scenario == 'small-apex-handler'
       runner_mode += ['handler']
+    elif scenario == 'small-apex-warm-restart'
+      runner_mode += ['handler', 'warm-restart']
     endif
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
       (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +

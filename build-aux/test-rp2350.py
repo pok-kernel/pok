@@ -26,19 +26,27 @@ run = subprocess.run(
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
-if any(mode in sys.argv[3:] for mode in ("sampling", "report", "handler", "semaphore")):
+if any(mode in sys.argv[3:] for mode in ("sampling", "report", "handler")):
     if "handler" in sys.argv[3:]:
         expected = ["[hm] application report", "[hm] application error attributed to worker"]
         if "warm-restart" in sys.argv[3:]:
             expected.append("[hm] public warm restart verified")
-    elif "semaphore" in sys.argv[3:]:
-        expected = ["[semaphore] nonblocking checks passed"]
     elif "report" in sys.argv[3:]:
         expected = ["[hm] application report"]
     else:
         expected = ["[sampling] latest value, expiry and endpoint checks passed"]
     observed = [line for line in run.stdout.splitlines()
-                if line.startswith(("[sampling]", "[hm]", "[semaphore]", "POK fault:", "POK Cortex-M33 fault",
+                if line.startswith(("[sampling]", "[hm]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if "semaphore" in sys.argv[3:]:
+    expected = ["[semaphore] nonblocking checks passed"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[semaphore]", "[event]", "POK fault:",
+                                    "POK Cortex-M33 fault", "POK Cortex-M4 fault",
                                     "POK Hazard3 kernel fault"))]
     if run.returncode != 0 or observed != expected:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")

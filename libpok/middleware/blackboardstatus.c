@@ -28,6 +28,10 @@ pok_ret_t pok_blackboard_status(const pok_blackboard_id_t id,
     return POK_ERRNO_EINVAL;
   }
 
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  if (!pok_blackboards[id].ready)
+    return POK_ERRNO_EINVAL;
+#endif
   status->waiting_processes = pok_blackboards[id].waiting_processes;
   status->msg_size = pok_blackboards[id].size;
   status->empty = pok_blackboards[id].empty;

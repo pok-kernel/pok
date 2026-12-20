@@ -95,17 +95,40 @@ void GET_BLACKBOARD_ID(
     /*in */ BLACKBOARD_NAME_TYPE BLACKBOARD_NAME,
     /*out*/ BLACKBOARD_ID_TYPE *BLACKBOARD_ID,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  pok_blackboard_id_t id;
+  const pok_ret_t rc = pok_blackboard_id(BLACKBOARD_NAME, &id);
+  if (rc == POK_ERRNO_OK)
+    *BLACKBOARD_ID = id;
+  *RETURN_CODE = rc == POK_ERRNO_OK ? NO_ERROR : INVALID_CONFIG;
+#else
   (void)BLACKBOARD_NAME;
   (void)BLACKBOARD_ID;
   *RETURN_CODE = NOT_AVAILABLE;
+#endif
 }
 
 void GET_BLACKBOARD_STATUS(
     /*in */ BLACKBOARD_ID_TYPE BLACKBOARD_ID,
     /*out*/ BLACKBOARD_STATUS_TYPE *BLACKBOARD_STATUS,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  if (BLACKBOARD_ID < 0 || BLACKBOARD_ID >= POK_CONFIG_NB_BLACKBOARDS) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+  pok_blackboard_status_t status;
+  const pok_ret_t rc = pok_blackboard_status(BLACKBOARD_ID, &status);
+  if (rc == POK_ERRNO_OK) {
+    BLACKBOARD_STATUS->EMPTY_INDICATOR = status.empty ? EMPTY : OCCUPIED;
+    BLACKBOARD_STATUS->MAX_MESSAGE_SIZE = status.msg_size;
+    BLACKBOARD_STATUS->WAITING_PROCESSES = status.waiting_processes;
+  }
+  *RETURN_CODE = blackboard_result(rc);
+#else
   (void)BLACKBOARD_ID;
   (void)BLACKBOARD_STATUS;
   *RETURN_CODE = NOT_AVAILABLE;
+#endif
 }
 #endif

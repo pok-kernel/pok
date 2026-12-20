@@ -17,14 +17,12 @@
 
 #include <core/partition.h>
 
-/* The small-target partition linker scripts reserve the upper 8 KiB
- * of the writable region for stacks. The generator permits 1 to 4 threads. */
-#define POK_SMALL_PARTITION_STACK_BUDGET 8192u
-
+/* Keep in sync with the generator's per-partition linker reservation. */
 static inline uint32_t
 pok_small_partition_stack_size(const pok_partition_t *part) {
+  const uint32_t budget = part->nthreads > 4 ? 12288u : 8192u;
   /* Keep every stack boundary aligned, including on RV32. */
-  return (POK_SMALL_PARTITION_STACK_BUDGET / part->nthreads) & ~15u;
+  return (budget / part->nthreads) & ~15u;
 }
 
 #endif

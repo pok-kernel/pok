@@ -616,7 +616,10 @@ if rp2350 or riscv
   arm_examples = [riscv ? 'rp2350-riscv-schedule' : 'rp2350-schedule']
   scenarios = get_option('pok_examples').length() == 0 ? arm_examples : []
   if rp2350_qemu and scenarios.length() != 0
-    scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling', 'small-apex-report', 'three-slot-' + arm_examples[0], 'apex-event-' + arm_examples[0]]
+    scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling', 'small-apex-report', 'three-slot-' + arm_examples[0]]
+  endif
+  if (rp2350_qemu or get_option('rp2350_event_bench')) and scenarios.length() != 0
+    scenarios += ['apex-event-' + arm_examples[0]]
   endif
   if (rp2350_qemu or get_option('rp2350_periodic_bench')) and scenarios.length() != 0
     scenarios += ['periodic-' + arm_examples[0]]

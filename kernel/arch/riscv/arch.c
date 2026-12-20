@@ -366,6 +366,7 @@ static void syscall(struct context *ctx, uint32_t pid) {
         !(POK_CONFIG_SMALL_THREAD_SLEEP_MASK & (1u << pid)))
       break;
     result = POK_ERRNO_OK;
+    POK_CURRENT_THREAD.timer_sleep = TRUE;
     pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)addr * 1000);
     pok_sched_thread(TRUE);
     break;
@@ -544,6 +545,10 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_context;
   current_context = new_sp;
+#ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
+  if (POK_SCHED_CURRENT_THREAD < POK_CONFIG_NB_THREADS)
+    POK_CURRENT_THREAD.timer_sleep = FALSE;
+#endif
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
   const uint32_t tid = POK_SCHED_CURRENT_THREAD;
   if (tid < POK_CONFIG_NB_THREADS && fifo_wait[tid].pending)

@@ -711,6 +711,7 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       break;
     current_sp = sp;
     frame->r0 = POK_ERRNO_OK;
+    POK_CURRENT_THREAD.timer_sleep = TRUE;
     pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)addr * 1000);
     pok_sched_thread(TRUE);
     return current_sp;
@@ -760,6 +761,10 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_sp;
   current_sp = new_sp;
+#ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
+  if (POK_SCHED_CURRENT_THREAD < POK_CONFIG_NB_THREADS)
+    POK_CURRENT_THREAD.timer_sleep = FALSE;
+#endif
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
   const uint32_t tid = POK_SCHED_CURRENT_THREAD;
   if (tid < POK_CONFIG_NB_THREADS && fifo_wait[tid].pending)

@@ -86,8 +86,8 @@ pack = files('build-aux/pack-partitions.py')
 runner = files('build-aux/test-image.py')
 partition_lds = files('misc/ldscripts/' / bsp / 'partition.lds')
 kernel_lds = files('misc/ldscripts/' / bsp / 'kernel.lds')
-kernel_includes = include_directories('kernel/include')
-libpok_includes = include_directories('libpok/include')
+kernel_includes = include_directories('kernel/include', 'abi')
+libpok_includes = include_directories('libpok/include', 'abi')
 # Keep the legacy optimization level; higher levels can emit libgcc calls.
 compile_args = (small_partitions ? [] : ['-m32']) + ['-Wall', '-Wextra', '-Werror', '-O1', '-nostdinc', '-iwithprefix', 'include', '-fno-builtin',
   ('-DPOK_ARCH_' + bsp.split('/')[0].to_upper()), '-fno-stack-protector', '-ffreestanding', '-fno-pie']

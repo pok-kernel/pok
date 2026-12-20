@@ -89,9 +89,8 @@ void CREATE_EVENT(EVENT_NAME_TYPE EVENT_NAME, EVENT_ID_TYPE *EVENT_ID,
 
 #if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
 #include <core/syscall.h>
+#include <pok-small-event-abi.h>
 
-enum { POK_SMALL_EVENT_STATE_SVC = 713, POK_SMALL_EVENT_WAIT_SVC = 714 };
-enum { POK_SMALL_EVENT_POLL, POK_SMALL_EVENT_SET, POK_SMALL_EVENT_RESET };
 static pok_ret_t small_event_operation(pok_event_id_t id, uint32_t op) {
   return pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_STATE_SVC, id, op);
 }

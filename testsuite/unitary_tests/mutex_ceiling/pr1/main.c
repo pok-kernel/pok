@@ -23,7 +23,7 @@ static uint32_t owner_id, waiter_id, witness_id;
 static volatile unsigned int stage;
 
 static void finish(void) {
-#ifdef __powerpc__
+#if defined(__powerpc__) || defined(__sparc__)
   for (;;)
     ;
 #else

@@ -577,6 +577,11 @@ jobs:
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_buffer_lifecycle
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_errors
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_errors_numeric
+      - name: Verify priority-ceiling mutexes on SPARC LEON3
+        run: |
+          meson configure build-sparc -Dleon3_mutex_ceiling=true
+          meson compile -C build-sparc
+          build-aux/test-sparc-leon3 build-sparc mutex_ceiling
       - name: Report ccache statistics
         if: always()
         run: ccache --show-stats

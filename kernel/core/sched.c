@@ -865,6 +865,11 @@ void pok_sched_activate_error_thread(void) {
     pok_threads[error_thread].next_activation = 0;
 
     pok_sched_unlock_thread(error_thread);
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+    /* The next timer tick must see the handler as the partition's active
+     * thread, not re-elect the process that raised the error. */
+    CURRENT_THREAD(POK_CURRENT_PARTITION) = error_thread;
+#endif
     pok_sched_context_switch(error_thread, TRUE);
   }
 }

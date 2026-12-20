@@ -43,10 +43,18 @@ TIMED_WAIT and PERIODIC_WAIT, sampling (latest value, expiry and endpoint
 checks), blocking events and semaphores, blocking blackboard reads,
 buffer send/receive and waiter lifecycle, framed-queue timeouts, waiter
 lifecycle and recovery, and application-error attribution and public warm
-restart. These deployments use bounded worker slots and
+restart. Process fixtures also check public `GET_MY_ID` and running
+self-status, `STOP_SELF`, and nonzero `DELAYED_START` for aperiodic and
+periodic workers, including delayed restart from the entry point after
+`STOP_SELF`, and `SET_PRIORITY` without changing the base priority.
+The event tests cover both outcomes around the deadline: an on-time grant
+survives suspension, reset and expiry, whereas a late signal cannot
+satisfy an expired wait. These deployments use bounded worker slots and
 explicit resource opt-ins, not the entire reference deployment model or
-an unrestricted syscall interface. Nonzero DELAYED_START, GET_MY_ID,
-STOP_SELF and SET_PRIORITY are not exposed by these checked dispatchers.
+an unrestricted syscall interface. They do not run the unchanged
+six-slot reference event fixture. General ready-peer and timer-sleeper
+`STOP`, `SUSPEND`, and `RESUME` are not exposed on the merged baseline:
+the checked peer controls apply to the supported IPC wait paths.
 See [#436](https://github.com/pok-kernel/pok/issues/436) for the blocking
 IPC follow-up and [#467](https://github.com/pok-kernel/pok/pull/467) for the
 framed-queue fixtures, including an on-time transfer delivered after a late
@@ -66,7 +74,11 @@ The STM32L475 and both Pico 2 modes separately passed
 [blocked blackboard-reader lifecycle](https://github.com/pok-kernel/pok/pull/464#issuecomment-7891338205),
 [blocking buffer and waiter lifecycle](https://github.com/pok-kernel/pok/pull/466#issuecomment-7891593060),
 and [all seven framed-queue cases](https://github.com/pok-kernel/pok/pull/467#issuecomment-7892135228)
-on the bench. These results cover the cited deployments and commits;
+on the bench. The bench also verified
+[delayed starts and delayed restart](https://github.com/pok-kernel/pok/pull/471),
+[priority updates](https://github.com/pok-kernel/pok/pull/472#issuecomment-7892612566),
+and [event grant across expiry](https://github.com/pok-kernel/pok/pull/473).
+These results cover the cited deployments and commits;
 they are not an inference from UF2 builds or emulator runs.
 
 Record unavailable or failing baseline behavior explicitly under

@@ -72,7 +72,7 @@ typedef struct {
   struct pok_lockobj *apex_sem_wait;
   uint64_t apex_sem_deadline;
   bool_t apex_sem_granted;
-#ifdef POK_ARCH_SPARC
+#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
   bool_t apex_sem_pending;
 #endif
 #endif

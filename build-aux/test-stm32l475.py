@@ -24,8 +24,10 @@ run = subprocess.run(
 )
 print(run.stdout, end="")
 print(run.stderr, end="", file=sys.stderr)
-if scenario == "small-apex-semaphore":
-    expected = ["[semaphore] nonblocking checks passed"]
+if scenario in ("small-apex-semaphore", "small-apex-semaphore-blocking"):
+    expected = (["[semaphore] timeout and blocking wakeup verified"]
+                if scenario == "small-apex-semaphore-blocking" else
+                ["[semaphore] nonblocking checks passed"])
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[semaphore]", "[event]", "POK fault:",
                                     "POK Cortex-M33 fault", "POK Cortex-M4 fault",

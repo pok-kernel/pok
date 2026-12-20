@@ -667,9 +667,10 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
   case POK_SYSCALL_LOCKOBJ_OPERATION:
-    result = pok_small_semaphore_operation(
+    current_sp = sp;
+    frame->r0 = pok_small_semaphore_operation(
         POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
-    break;
+    return current_sp;
 #endif
   case POK_SYSCALL_LOCKOBJ_CREATE:
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
@@ -822,6 +823,11 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_sp;
   current_sp = new_sp;
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+  if (POK_CURRENT_THREAD.apex_sem_pending)
+    ((struct exception_frame *)new_sp)->r0 =
+        pok_lockobj_complete_apex_sem_wait(POK_SCHED_CURRENT_THREAD);
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
   if (pok_small_event_take_grant(POK_SCHED_CURRENT_THREAD))
     ((struct exception_frame *)new_sp)->r0 = POK_ERRNO_OK;

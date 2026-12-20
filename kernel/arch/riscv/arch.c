@@ -434,6 +434,11 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_context;
   current_context = new_sp;
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+  if (POK_CURRENT_THREAD.apex_sem_pending)
+    ((struct context *)new_sp)->x[10] =
+        pok_lockobj_complete_apex_sem_wait(POK_SCHED_CURRENT_THREAD);
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
   if (pok_small_event_take_grant(POK_SCHED_CURRENT_THREAD))
     ((struct context *)new_sp)->x[10] = POK_ERRNO_OK;

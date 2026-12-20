@@ -460,7 +460,7 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
       POK_CURRENT_THREAD.apex_sem_wait = obj;
       POK_CURRENT_THREAD.apex_sem_deadline = deadline;
       POK_CURRENT_THREAD.apex_sem_granted = FALSE;
-#ifdef POK_ARCH_SPARC
+#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
       POK_CURRENT_THREAD.apex_sem_pending = TRUE;
 #endif
     }
@@ -472,8 +472,8 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
 
     SPIN_UNLOCK(obj->spin);
     pok_sched_thread(TRUE);
-#if defined(POK_ARCH_SPARC) && defined(POK_NEEDS_LOCKOBJECTS) &&               \
-    POK_CONFIG_NB_PROCESSORS == 1
+#if (defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)) &&   \
+    defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
     /* The selected thread may differ from the syscall's original caller. */
     if (apex_wait)
       return POK_ERRNO_OK;
@@ -600,6 +600,7 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
   // does not change.
   uint32_t to_unblock = pok_lockobj_get_head(&obj->fifo);
   pok_lockobj_dequeue(&obj->fifo);
+
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
   if (pok_threads[to_unblock].apex_sem_wait == obj) {
     pok_threads[to_unblock].apex_sem_wait = NULL;
@@ -626,7 +627,7 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
 
 #ifdef POK_NEEDS_LOCKOBJECTS
 #if POK_CONFIG_NB_PROCESSORS == 1
-#ifdef POK_ARCH_SPARC
+#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
 pok_ret_t pok_lockobj_complete_apex_sem_wait(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
   pok_lockobj_t *obj = thread->apex_sem_wait;
@@ -657,7 +658,7 @@ pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id) {
     thread->apex_sem_wait = NULL;
     thread->apex_sem_deadline = 0;
     thread->apex_sem_granted = FALSE;
-#ifdef POK_ARCH_SPARC
+#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
     thread->apex_sem_pending = FALSE;
 #endif
     pok_sched_stop_thread(id);

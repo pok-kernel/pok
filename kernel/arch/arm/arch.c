@@ -697,8 +697,22 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       result = pok_small_worker_create(POK_CURRENT_THREAD.partition, addr,
                                        frame->r2, REGION_SIZE);
     break;
-  case POK_SYSCALL_THREAD_STATUS:
+  case POK_SYSCALL_THREAD_RESUME:
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    result = pok_small_event_suspend_resume(POK_CURRENT_THREAD.partition,
+                                            frame->r12, addr, frame->r2, TRUE);
+#endif
+    break;
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    if (frame->r2 == 1) {
+      result = pok_small_event_suspend_resume(
+          POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, FALSE);
+      break;
+    }
+#endif
+    __attribute__((fallthrough)); /* Keep the startup dormant check. */
+  case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:
     if (frame->r12 == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK &
                             (1u << POK_CURRENT_THREAD.partition)))

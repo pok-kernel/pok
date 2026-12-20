@@ -27,10 +27,12 @@ enum { POK_SMALL_EVENT_POLL, POK_SMALL_EVENT_SET, POK_SMALL_EVENT_RESET };
 static bool_t small_event_up[POK_CONFIG_NB_LOCKOBJECTS];
 static bool_t small_event_created[POK_CONFIG_NB_LOCKOBJECTS];
 static uint32_t small_event_waiting[POK_CONFIG_NB_THREADS];
+static bool_t small_event_timed[POK_CONFIG_NB_THREADS];
 static bool_t small_event_granted[POK_CONFIG_NB_THREADS];
 
 static inline void pok_small_event_clear_wait(uint32_t tid) {
   small_event_waiting[tid] = 0;
+  small_event_timed[tid] = FALSE;
   small_event_granted[tid] = FALSE;
 }
 
@@ -48,11 +50,45 @@ static inline pok_ret_t pok_small_event_stop_peer(uint8_t pid, uint32_t arity,
     return POK_ERRNO_READY;
   if (!small_event_waiting[tid] ||
       (pok_threads[tid].state != POK_STATE_WAITING &&
-       pok_threads[tid].state != POK_STATE_LOCK))
+       pok_threads[tid].state != POK_STATE_LOCK &&
+       pok_threads[tid].state != POK_STATE_SUSPENDED_EVENT))
     return POK_ERRNO_MODE;
 
   pok_small_event_clear_wait(tid);
   pok_sched_stop_thread(tid);
+  return POK_ERRNO_OK;
+}
+
+static inline pok_ret_t
+pok_small_event_suspend_resume(uint8_t pid, uint32_t arity, uint32_t tid,
+                               uint32_t op, bool_t resume) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  if (!(POK_CONFIG_SMALL_EVENT_MASK & (1u << pid)))
+    return POK_ERRNO_EPERM;
+  if (arity != 2 || op != 1 || tid < part->thread_index_low ||
+      tid - part->thread_index_low >= part->thread_index ||
+      tid == POK_SCHED_CURRENT_THREAD || tid == part->thread_main ||
+      tid == part->thread_error)
+    return POK_ERRNO_PARAM;
+  if (!small_event_waiting[tid])
+    return POK_ERRNO_MODE;
+
+  pok_thread_t *thread = &pok_threads[tid];
+  if (!resume) {
+    if (thread->state == POK_STATE_SUSPENDED_EVENT)
+      return POK_ERRNO_READY;
+    if (thread->state != POK_STATE_WAITING && thread->state != POK_STATE_LOCK)
+      return POK_ERRNO_MODE;
+    thread->state = POK_STATE_SUSPENDED_EVENT;
+    return POK_ERRNO_OK;
+  }
+  if (thread->state != POK_STATE_SUSPENDED_EVENT)
+    return POK_ERRNO_MODE;
+  if (small_event_granted[tid] ||
+      (small_event_timed[tid] && POK_GETTICK() >= thread->wakeup_time))
+    pok_sched_unlock_thread(tid);
+  else
+    thread->state = small_event_timed[tid] ? POK_STATE_WAITING : POK_STATE_LOCK;
   return POK_ERRNO_OK;
 }
 
@@ -134,6 +170,13 @@ static inline pok_ret_t pok_small_event_state(uint8_t pid, uint32_t arity,
     for (uint32_t t = part->thread_index_low; t < part->thread_index_high;
          ++t) {
       if (small_event_waiting[t] == id + 1 &&
+          pok_threads[t].state == POK_STATE_SUSPENDED_EVENT &&
+          (!small_event_timed[t] ||
+           POK_GETTICK() < pok_threads[t].wakeup_time)) {
+        small_event_granted[t] = TRUE;
+        continue;
+      }
+      if (small_event_waiting[t] == id + 1 &&
           (pok_threads[t].state == POK_STATE_LOCK ||
            (pok_threads[t].state == POK_STATE_WAITING &&
             POK_GETTICK() < pok_threads[t].wakeup_time))) {
@@ -157,6 +200,7 @@ static inline pok_ret_t pok_small_event_wait(uint8_t pid, uint32_t arity,
     return state;
   const uint32_t tid = POK_SCHED_CURRENT_THREAD;
   small_event_waiting[tid] = id + 1;
+  small_event_timed[tid] = us != 0;
   small_event_granted[tid] = FALSE;
   if (us == 0)
     pok_sched_lock_current_thread();

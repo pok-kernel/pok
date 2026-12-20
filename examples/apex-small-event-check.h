@@ -22,12 +22,59 @@
 char *pok_arinc653_events_names[] = {"ready"};
 
 static void (*apex_three_slot_entry)(void);
+static EVENT_ID_TYPE ready_event;
+#ifdef POK_APEX_EVENT_SUSPEND_TEST
+static PROCESS_ID_TYPE suspended_waiter;
+static volatile bool_t suspend_entered;
+static volatile bool_t suspend_completed;
+static void helper(void) {
+  RETURN_CODE_TYPE rc;
+  for (unsigned attempt = 0; attempt < 20; ++attempt) {
+    TIMED_WAIT(1000000, &rc);
+    if (rc != NO_ERROR)
+      break;
+    if (!suspend_entered)
+      continue;
+    SUSPEND(suspended_waiter, &rc);
+    if (rc != NO_ERROR)
+      break;
+    SET_EVENT(ready_event, &rc);
+    if (rc != NO_ERROR)
+      break;
+    RESET_EVENT(ready_event, &rc);
+    if (rc != NO_ERROR)
+      break;
+    TIMED_WAIT(1000000, &rc);
+    if (rc != NO_ERROR || suspend_completed)
+      break;
+    RESUME(suspended_waiter, &rc);
+    if (rc != NO_ERROR)
+      break;
+    TIMED_WAIT(1000000, &rc);
+    if (rc == NO_ERROR && suspend_completed)
+      apex_three_slot_entry();
+    break;
+  }
+  printf("Unexpected APEX event suspension result\n");
+  for (;;)
+    asm volatile("nop");
+}
+
+static void check_workers(void) {
+  RETURN_CODE_TYPE rc;
+  suspend_entered = TRUE;
+  WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
+  suspend_completed = rc == NO_ERROR;
+  WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
+  for (;;)
+    asm volatile("nop");
+}
+#else
 static volatile bool_t helper_ran;
 static volatile bool_t waiter_entered;
 static volatile bool_t pulse_complete;
 static volatile bool_t indefinite_entered;
 static volatile bool_t indefinite_pulse_complete;
-static EVENT_ID_TYPE ready_event;
 #ifdef POK_APEX_EVENT_STOP_TEST
 static PROCESS_ID_TYPE stopped_waiter;
 static volatile bool_t stop_entered;
@@ -135,6 +182,8 @@ static void check_workers(void) {
     asm volatile("nop");
 }
 
+#endif
+
 static inline int apex_run_three_slots(void (*entry)(void)) {
   apex_three_slot_entry = entry;
   EVENT_NAME_TYPE name = "ready";
@@ -189,6 +238,9 @@ static inline int apex_run_three_slots(void (*entry)(void)) {
     return 1;
 #ifdef POK_APEX_EVENT_STOP_TEST
   stopped_waiter = ids[1];
+#endif
+#ifdef POK_APEX_EVENT_SUSPEND_TEST
+  suspended_waiter = ids[1];
 #endif
   START(ids[1], &rc);
   if (rc != NO_ERROR)

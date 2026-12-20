@@ -105,6 +105,12 @@ int main(void) {
   CREATE_PROCESS(&attr, &id, &rc);
   if (rc != NO_ERROR)
     return 1;
+  START(0, &rc);
+  if (rc != INVALID_PARAM)
+    return 1;
+  DELAYED_START(id + 1, delay, &rc);
+  if (rc != INVALID_PARAM)
+    return 1;
   DELAYED_START(id, -1, &rc);
   if (rc != INVALID_PARAM)
     return 1;

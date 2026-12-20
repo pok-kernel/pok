@@ -93,8 +93,9 @@ static inline pok_ret_t pok_small_event_state(uint8_t pid, uint32_t arity,
     for (uint32_t t = part->thread_index_low; t < part->thread_index_high;
          ++t) {
       if (small_event_waiting[t] == id + 1 &&
-          pok_threads[t].state == POK_STATE_WAITING &&
-          POK_GETTICK() < pok_threads[t].wakeup_time) {
+          (pok_threads[t].state == POK_STATE_LOCK ||
+           (pok_threads[t].state == POK_STATE_WAITING &&
+            POK_GETTICK() < pok_threads[t].wakeup_time))) {
         small_event_granted[t] = TRUE;
         pok_sched_unlock_thread(t);
       }
@@ -111,12 +112,15 @@ static inline pok_ret_t pok_small_event_wait(uint8_t pid, uint32_t arity,
                                              uint32_t id, uint32_t us) {
   const pok_ret_t state =
       pok_small_event_state(pid, arity, id, POK_SMALL_EVENT_POLL);
-  if (state != POK_ERRNO_UNAVAILABLE || us == 0)
+  if (state != POK_ERRNO_UNAVAILABLE)
     return state;
   const uint32_t tid = POK_SCHED_CURRENT_THREAD;
   small_event_waiting[tid] = id + 1;
   small_event_granted[tid] = FALSE;
-  pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)us * 1000);
+  if (us == 0)
+    pok_sched_lock_current_thread();
+  else
+    pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)us * 1000);
   pok_sched_thread(TRUE);
   /* The selected thread may differ. The trap return restores the waiter
    * only when ready; the dispatch hook substitutes a successful grant. */

@@ -167,7 +167,8 @@ void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
     core_ret = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC, core_id,
                             (uint32_t)us);
   } else
-    return;
+    core_ret =
+        pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC, core_id, 0);
   if (core_ret == POK_ERRNO_OK)
     *RETURN_CODE = NO_ERROR;
   else if (core_ret == POK_ERRNO_UNAVAILABLE)

@@ -25,6 +25,8 @@ static void (*apex_three_slot_entry)(void);
 static volatile bool_t helper_ran;
 static volatile bool_t waiter_entered;
 static volatile bool_t pulse_complete;
+static volatile bool_t indefinite_entered;
+static volatile bool_t indefinite_pulse_complete;
 static EVENT_ID_TYPE ready_event;
 static void helper(void) {
   helper_ran = TRUE;
@@ -35,6 +37,14 @@ static void helper(void) {
     if (rc == NO_ERROR) {
       RESET_EVENT(ready_event, &rc);
       pulse_complete = rc == NO_ERROR;
+    }
+  }
+  TIMED_WAIT(2000000, &rc);
+  if (rc == NO_ERROR && indefinite_entered) {
+    SET_EVENT(ready_event, &rc);
+    if (rc == NO_ERROR) {
+      RESET_EVENT(ready_event, &rc);
+      indefinite_pulse_complete = rc == NO_ERROR;
     }
   }
   TIMED_WAIT(1000000000, &rc);
@@ -60,8 +70,12 @@ static void check_workers(void) {
         WAIT_EVENT(ready_event, 1000000, &rc);
         if (rc == TIMED_OUT) {
           GET_TIME(&after, &rc);
-          if (rc == NO_ERROR && after - before >= 1000000)
-            apex_three_slot_entry();
+          if (rc == NO_ERROR && after - before >= 1000000) {
+            indefinite_entered = TRUE;
+            WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
+            if (rc == NO_ERROR && indefinite_pulse_complete)
+              apex_three_slot_entry();
+          }
         }
       }
     }

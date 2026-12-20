@@ -50,6 +50,15 @@ int main(void) {
   READ_BLACKBOARD(id, 0, out, &length, &rc);
   if (rc != NOT_AVAILABLE)
     return 1;
+  DISPLAY_BLACKBOARD(id + 256, first, sizeof(first), &rc);
+  if (rc != INVALID_PARAM)
+    return 1;
+  READ_BLACKBOARD(id + 256, 0, out, &length, &rc);
+  if (rc != INVALID_PARAM)
+    return 1;
+  CLEAR_BLACKBOARD(id + 256, &rc);
+  if (rc != INVALID_PARAM)
+    return 1;
   DISPLAY_BLACKBOARD(id, first, sizeof(first), &rc);
   if (rc != NO_ERROR)
     return 1;

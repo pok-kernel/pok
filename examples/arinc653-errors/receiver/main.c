@@ -12,6 +12,7 @@
  *                                      Copyright (c) 2007-2026 POK team
  */
 
+#include "../../../testsuite/unitary_tests/apex-application-report-check.h"
 #include <arch.h>
 #include <arinc653/error.h>
 #include <arinc653/partition.h>
@@ -88,10 +89,7 @@ static void receive_values(void) {
       fail("receive failed");
 
     if (value == 2 && !faulted) {
-      APEX_BYTE report[] = "[hm] application report\n";
-      RETURN_CODE_TYPE report_rc;
-      REPORT_APPLICATION_MESSAGE(report, sizeof(report) - 1, &report_rc);
-      if (report_rc != NO_ERROR)
+      if (!apex_application_report_checks())
         fail("application report failed");
       faulted = TRUE;
 #if defined(__powerpc__) ||                                                    \

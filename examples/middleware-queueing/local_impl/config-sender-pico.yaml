@@ -1,0 +1,26 @@
+target: {arch: arm, bsp: pico2}
+partitions:
+    - name: pr1
+      features: [console, libc, timer, shutdown, arm_fifo, arinc653_process, arinc653_partition]
+      threads: {count: 3, features: [sleep]}
+      size: 32kB
+      objects: [apex.o]
+    - name: pr2
+      features: [console, libc, timer, shutdown, arm_fifo, arinc653_process, arinc653_partition]
+      threads: {count: 3, features: [sleep]}
+      size: 32kB
+      objects: [apex.o]
+kernel:
+    features: [assert]
+    scheduler:
+        slots:
+            - {partition: pr1, duration: 30ms}
+            - {partition: pr2, duration: 10ms}
+arm_fifo:
+    blocking: true
+    source: pr1
+    destination: pr2
+    source_name: dataout
+    destination_name: datain
+    size: 4
+    depth: 2

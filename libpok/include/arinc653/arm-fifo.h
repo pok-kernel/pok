@@ -32,7 +32,8 @@ enum arm_fifo_rc {
   FIFO_NOT_AVAILABLE = 2,
   FIFO_INVALID_PARAM = 3,
   FIFO_INVALID_CONFIG = 4,
-  FIFO_INVALID_MODE = 5
+  FIFO_INVALID_MODE = 5,
+  FIFO_TIMED_OUT = 6
 };
 
 struct arm_fifo_request {

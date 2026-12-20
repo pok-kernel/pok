@@ -273,6 +273,10 @@ pok_ret_t pok_bsp_time_init(void) {
   return POK_ERRNO_OK;
 }
 
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+static void fifo_restart(uint8_t pid);
+#endif
+
 uint32_t pok_arm_tick(uint32_t sp) {
   current_sp = sp;
   pok_tick_counter += 1000000000u / TICK_HZ;
@@ -302,6 +306,9 @@ uint32_t pok_arm_tick(uint32_t sp) {
     part->start_condition = HM_PARTITION_RESTART;
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     pok_small_event_restart(pid);
+#endif
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    fifo_restart(pid);
 #endif
     pok_partition_reinit(pid);
     restart_after[pid] = 0;
@@ -365,201 +372,7 @@ uint32_t pok_arm_prepare_return(uint32_t sp) {
   return sp;
 }
 
-#ifdef POK_CONFIG_ARM_FIFO_DEPTH
-#include "../../../libpok/include/arinc653/arm-fifo.h"
-
-static struct {
-  uint8_t bytes[POK_CONFIG_ARM_FIFO_SIZE];
-  uint16_t length;
-} fifo[POK_CONFIG_ARM_FIFO_DEPTH];
-static unsigned fifo_head, fifo_count;
-static bool_t fifo_open[2];
-
-static bool_t fifo_writable(uint32_t base, uint32_t addr, uint32_t size) {
-  return contains(base + REGION_SIZE, REGION_SIZE, addr, size);
-}
-
-#if defined(POK_ARM_LAB) && defined(POK_CONFIG_ARM_LAB_UART_OWNER)
-/* These endpoints use the UART ring and the bounded framebuffer sink,
- * rather than allocating another queue between the APEX call and the driver. */
-static bool_t lab_port_name(uint32_t base, uint32_t address, const char *name) {
-  for (unsigned i = 0;; ++i) {
-    if (!contains(base, SLOT_SIZE, address, i + 1) ||
-        ((const char *)address)[i] != name[i])
-      return FALSE;
-    if (!name[i])
-      return TRUE;
-  }
-}
-
-static uint32_t lab_fifo(uint32_t base, uint32_t owner, uint32_t op,
-                         const struct arm_fifo_request *req) {
-  static bool_t open[2];
-  const bool_t lookup = op == FIFO_CREATE || op == FIFO_ID;
-  unsigned index;
-  if (owner == POK_CONFIG_ARM_LAB_UART_OWNER &&
-      (lookup ? lab_port_name(base, req->address, POK_CONFIG_ARM_LAB_UART_NAME)
-              : req->id == 3))
-    index = 0;
-  else if (owner == POK_CONFIG_ARM_LAB_PIXELS_OWNER &&
-           (lookup ? lab_port_name(base, req->address,
-                                   POK_CONFIG_ARM_LAB_PIXELS_NAME)
-                   : req->id == 4))
-    index = 1;
-  else
-    return (~0u);
-  const unsigned length = LAB_BATCH_UPDATES * (index ? 4 : 2);
-  if (lookup) {
-    if ((req->id & 3) || !fifo_writable(base, req->id, 4))
-      return FIFO_INVALID_PARAM;
-    if (op == FIFO_CREATE && (req->length != length || req->depth != 1 ||
-                              req->direction != !index || req->discipline))
-      return FIFO_INVALID_CONFIG;
-    if (op == FIFO_ID && !open[index])
-      return FIFO_INVALID_MODE;
-    *(uint32_t *)req->id = index + 3;
-    if (open[index] && op == FIFO_CREATE)
-      return FIFO_NO_ACTION;
-    open[index] = TRUE;
-    return FIFO_OK;
-  }
-  if (!open[index])
-    return FIFO_INVALID_MODE;
-  if (op == FIFO_RECV && !index) {
-    if ((req->length & 3) || !fifo_writable(base, req->length, 4) ||
-        !fifo_writable(base, req->address, length) ||
-        (req->length < req->address + length && req->address < req->length + 4))
-      return FIFO_INVALID_PARAM;
-    uint16_t events[LAB_BATCH_UPDATES];
-    pok_lab_receive(events);
-    unsigned count = 0;
-    while (count < LAB_BATCH_UPDATES && events[count] != LAB_RX_EMPTY)
-      ++count;
-    if (!count)
-      return FIFO_NOT_AVAILABLE;
-    memcpy((void *)req->address, events, count * sizeof(*events));
-    *(uint32_t *)req->length = count * sizeof(*events);
-    return FIFO_OK;
-  }
-  if (op == FIFO_SEND && index) {
-    if ((req->address & 3) || (req->length & 3) || !req->length ||
-        req->length > length ||
-        !contains(base, SLOT_SIZE, req->address, req->length))
-      return FIFO_INVALID_PARAM;
-    const uint32_t *updates = (const uint32_t *)req->address;
-    const unsigned count = req->length / sizeof(*updates);
-    for (unsigned i = 0; i < count; ++i) {
-      const uint32_t update = updates[i];
-      if (update && (!(update >> 8) || (update >> 8) > LAB_IMAGE_BYTES ||
-                     (update & 0xffu) == 0xffu ||
-                     ((update >> 8) == LAB_IMAGE_BYTES && i + 1 != count)))
-        return FIFO_INVALID_PARAM;
-    }
-    if (pok_lab_frame_pending())
-      return FIFO_NOT_AVAILABLE;
-    for (unsigned i = 0; i < count; ++i)
-      pok_lab_display(updates[i]);
-    return FIFO_OK;
-  }
-  return FIFO_INVALID_MODE;
-}
-#endif
-
-static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
-                          uint32_t addr) {
-  struct arm_fifo_request req;
-  const bool_t source = owner == POK_CONFIG_ARM_FIFO_SOURCE;
-  const unsigned end = source ? 0 : 1;
-  const char *name = source ? POK_CONFIG_ARM_FIFO_SOURCE_NAME
-                            : POK_CONFIG_ARM_FIFO_DESTINATION_NAME;
-  if (!contains(base, SLOT_SIZE, addr, sizeof(req)))
-    return FIFO_INVALID_PARAM;
-  memcpy(&req, (void *)addr, sizeof(req));
-#if defined(POK_ARM_LAB) && defined(POK_CONFIG_ARM_LAB_UART_OWNER)
-  const uint32_t device = lab_fifo(base, owner, op, &req);
-  if (device != (~0u))
-    return device;
-#endif
-  if (owner != POK_CONFIG_ARM_FIFO_SOURCE &&
-      owner != POK_CONFIG_ARM_FIFO_DESTINATION)
-    return FIFO_INVALID_CONFIG;
-  if (op == FIFO_CREATE || op == FIFO_ID) {
-    for (unsigned i = 0;; ++i) {
-      if (!contains(base, SLOT_SIZE, req.address, i + 1))
-        return FIFO_INVALID_PARAM;
-      if (((const char *)req.address)[i] != name[i])
-        return FIFO_INVALID_CONFIG;
-      if (!name[i])
-        break;
-    }
-    if ((req.id & 3) || !fifo_writable(base, req.id, 4))
-      return FIFO_INVALID_PARAM;
-    if (op == FIFO_CREATE && (req.length != POK_CONFIG_ARM_FIFO_SIZE ||
-                              req.depth != POK_CONFIG_ARM_FIFO_DEPTH ||
-                              req.direction != end || req.discipline != 0))
-      return FIFO_INVALID_CONFIG;
-    if (op == FIFO_ID && !fifo_open[end])
-      return FIFO_INVALID_MODE;
-    *(uint32_t *)req.id = end + 1;
-    if (op == FIFO_CREATE && fifo_open[end])
-      return FIFO_NO_ACTION;
-    fifo_open[end] = TRUE;
-    return FIFO_OK;
-  }
-  if (req.id != end + 1)
-    return FIFO_INVALID_PARAM;
-  if (!fifo_open[end])
-    return FIFO_INVALID_MODE;
-  switch (op) {
-  case FIFO_SEND: {
-    if (!source)
-      return FIFO_INVALID_MODE;
-    if (!req.length || req.length > POK_CONFIG_ARM_FIFO_SIZE ||
-        !contains(base, SLOT_SIZE, req.address, req.length))
-      return FIFO_INVALID_PARAM;
-    if (fifo_count == POK_CONFIG_ARM_FIFO_DEPTH)
-      return FIFO_NOT_AVAILABLE;
-    unsigned tail = (fifo_head + fifo_count) % POK_CONFIG_ARM_FIFO_DEPTH;
-    memcpy(fifo[tail].bytes, (void *)req.address, req.length);
-    fifo[tail].length = req.length;
-    ++fifo_count;
-    return FIFO_OK;
-  }
-  case FIFO_RECV:
-    if (source)
-      return FIFO_INVALID_MODE;
-    if ((req.length & 3) || !fifo_writable(base, req.length, 4) ||
-        !fifo_writable(base, req.address, POK_CONFIG_ARM_FIFO_SIZE))
-      return FIFO_INVALID_PARAM;
-    if (!fifo_count)
-      return FIFO_NOT_AVAILABLE;
-    if (req.length >= req.address &&
-        req.length - req.address < POK_CONFIG_ARM_FIFO_SIZE)
-      return FIFO_INVALID_PARAM;
-    memcpy((void *)req.address, fifo[fifo_head].bytes, fifo[fifo_head].length);
-    *(uint32_t *)req.length = fifo[fifo_head].length;
-    fifo_head = (fifo_head + 1) % POK_CONFIG_ARM_FIFO_DEPTH;
-    --fifo_count;
-    return FIFO_OK;
-  case FIFO_STATUS: {
-    struct arm_fifo_status status = {fifo_count, POK_CONFIG_ARM_FIFO_DEPTH,
-                                     POK_CONFIG_ARM_FIFO_SIZE, end, 0};
-    if (!fifo_writable(base, req.address, sizeof(status)))
-      return FIFO_INVALID_PARAM;
-    memcpy((void *)req.address, &status, sizeof(status));
-    return FIFO_OK;
-  }
-  case FIFO_CLEAR:
-    if (source)
-      return FIFO_INVALID_MODE;
-    fifo_head = fifo_count = 0;
-    return FIFO_OK;
-  default:
-    return FIFO_INVALID_PARAM;
-  }
-}
-#endif
-
+#include <core/small-partition-fifo.h>
 #include <core/small-partition-sampling.h>
 
 uint32_t pok_arm_syscall(uint32_t sp) {
@@ -576,10 +389,15 @@ uint32_t pok_arm_syscall(uint32_t sp) {
   switch (frame->r0) {
 #ifdef POK_CONFIG_ARM_FIFO_DEPTH
   case ARM_FIFO_SVC:
+    current_sp = sp;
     frame->r0 = frame->r12 == 2 ? fifo_call(base, POK_CURRENT_THREAD.partition,
                                             addr, frame->r2)
                                 : FIFO_INVALID_PARAM;
-    return sp;
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (fifo_wait[POK_SCHED_CURRENT_THREAD].pending)
+      pok_sched_thread(TRUE);
+#endif
+    return current_sp;
 #endif
 #ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
   case ARM_SAMPLING_SVC:
@@ -649,8 +467,17 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     break;
 #endif
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
-    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
+    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK) || defined(POK_CONFIG_ARM_FIFO_BLOCKING)
   case POK_SYSCALL_THREAD_STOP:
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (fifo_pending_peer(POK_CURRENT_THREAD.partition, frame->r12, addr,
+                          frame->r2)) {
+      fifo_cancel(addr);
+      pok_sched_stop_thread(addr);
+      result = POK_ERRNO_OK;
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
     if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
                                          frame->r12, addr, frame->r2)) {
@@ -729,6 +556,13 @@ uint32_t pok_arm_syscall(uint32_t sp) {
                                        frame->r2, REGION_SIZE);
     break;
   case POK_SYSCALL_THREAD_RESUME:
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (fifo_pending_peer(POK_CURRENT_THREAD.partition, frame->r12, addr,
+                          frame->r2)) {
+      result = fifo_suspend_resume(addr, TRUE);
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
     if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
                                          frame->r12, addr, frame->r2)) {
@@ -743,6 +577,13 @@ uint32_t pok_arm_syscall(uint32_t sp) {
 #endif
     break;
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (fifo_pending_peer(POK_CURRENT_THREAD.partition, frame->r12, addr,
+                          frame->r2)) {
+      result = fifo_suspend_resume(addr, FALSE);
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
     if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
                                          frame->r12, addr, frame->r2)) {
@@ -864,6 +705,11 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_sp;
   current_sp = new_sp;
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+  const uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  if (tid < POK_CONFIG_NB_THREADS && fifo_wait[tid].pending)
+    ((struct exception_frame *)new_sp)->r0 = fifo_complete(tid);
+#endif
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
   if (POK_CURRENT_THREAD.apex_sem_pending)
     ((struct exception_frame *)new_sp)->r0 =

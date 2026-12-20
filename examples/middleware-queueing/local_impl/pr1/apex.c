@@ -17,7 +17,13 @@
 #include <arinc653/queueing.h>
 #include <core/partition.h>
 #include <core/thread.h>
+#ifdef POK_FRAMED_DEADLINE_TEST
+#include <core/time.h>
+#endif
 #include <libc/stdio.h>
+#ifdef POK_YAML_FRAMED_STARTUP
+#include "../apex-startup.h"
+#endif
 
 static QUEUING_PORT_ID_TYPE id;
 
@@ -60,7 +66,13 @@ static void observe(void) {
   GET_PROCESS_STATUS(sender_id, &process_status, &rc);
   smoke_check(rc == NO_ERROR && process_status.PROCESS_STATE == DORMANT,
               "stopped framed sender becomes DORMANT");
+#ifdef POK_YAML_FRAMED_STARTUP
+  printf("[local] APEX queue sender lifecycle verified\n");
+  for (;;)
+    pok_thread_sleep(1000000);
+#else
   pok_thread_wait_infinite();
+#endif
 }
 
 #endif
@@ -76,6 +88,10 @@ static void check_count(MESSAGE_RANGE_TYPE count) {
 }
 
 static void send(void) {
+#ifdef POK_FRAMED_RESTART_TEST
+  for (;;)
+    pok_thread_sleep(1000000);
+#endif
   RETURN_CODE_TYPE rc;
   APEX_BYTE first[4] = {23, 24};
   APEX_BYTE second[4] = {42, 43, 44};
@@ -86,8 +102,17 @@ static void send(void) {
   APEX_BYTE payload[4];
   RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
   smoke_check(rc == INVALID_MODE, "source rejects receive");
+#ifdef POK_FRAMED_DEADLINE_TEST
+  pok_time_t published;
+#endif
   SEND_QUEUING_MESSAGE(id, first, 2, 0, &rc);
   smoke_check(rc == NO_ERROR, "first framed send");
+#ifdef POK_FRAMED_DEADLINE_TEST
+  smoke_check(pok_time_gettick(&published) == POK_ERRNO_OK &&
+                  published >= 40000000 && published < 55000000,
+              "publish frame before receive deadline");
+  printf("[local] APEX queue published before receive deadline\n");
+#endif
   check_count(1);
   SEND_QUEUING_MESSAGE(id, second, 3, 0, &rc);
   smoke_check(rc == NO_ERROR, "second framed send");
@@ -103,7 +128,12 @@ static void send(void) {
   SEND_QUEUING_MESSAGE(id, first, 2, 1000000000, &rc);
   smoke_check(FALSE, "blocked probe sender returned");
 #endif
+#ifdef POK_YAML_FRAMED_STARTUP
+  for (;;)
+    pok_thread_sleep(1000000);
+#else
   pok_thread_wait_infinite();
+#endif
 }
 
 int main(void) {
@@ -111,6 +141,16 @@ int main(void) {
   RETURN_CODE_TYPE rc;
   CREATE_QUEUING_PORT(name, 4, 2, SOURCE, FIFO, &id, &rc);
   smoke_check(rc == NO_ERROR, "create framed source");
+#ifdef POK_YAML_FRAMED_STARTUP
+#ifdef POK_FRAMED_SENDER_TEST
+  sender_id = start_framed_worker(send, "sender", 42);
+  start_framed_worker(observe, "observer", 40);
+#else
+  start_framed_worker(send, "sender", 42);
+#endif
+  SET_PARTITION_MODE(NORMAL, &rc);
+  smoke_check(FALSE, "NORMAL transition returned");
+#else
 #ifdef POK_FRAMED_SENDER_TEST
   PROCESS_ATTRIBUTE_TYPE process = {
       .ENTRY_POINT = send,
@@ -135,5 +175,6 @@ int main(void) {
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK, "sender thread");
 #endif
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+#endif
   return 0;
 }

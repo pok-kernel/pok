@@ -643,6 +643,10 @@ if 'small-apex-report' in scenarios
   scenarios += ['small-apex-buffer', 'small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
 endif
 
+if (arm and scenarios.contains('stm32l475-schedule')) or (rp2350_qemu and (scenarios.contains('rp2350-schedule') or scenarios.contains('rp2350-riscv-schedule')))
+  scenarios += ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-deadline-probe']
+endif
+
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
   'standalone_mutexes': ['examples/mutexes', 'POK_MUTEX_EXAMPLE_SMOKE_TEST', '[mutex] '],
@@ -683,7 +687,7 @@ foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   local_middleware_key = is_example ? 'local_' + scenario.substring(8).replace('-', '_') : scenario
   local_middleware = local_middleware_tests.has_key(local_middleware_key)
-  cross_queue_fixture = scenario == 'apex_framed_queueing' and ((ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue')))
+  cross_queue_fixture = scenario == 'apex_framed_queueing' and ((ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue')) or (arm and not rp2350))
   if local_middleware and cross_arch and not cross_queue_fixture
     error('Handwritten middleware examples require the x86/QEMU target')
   endif
@@ -695,6 +699,8 @@ foreach scenario : scenarios + example_directories.keys()
     directory = standalone_tests[scenario][0]
   elif scenario in ['arinc653_errors', 'arinc653_errors_numeric']
     directory = 'examples/arinc653-errors'
+  elif scenario in ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-deadline-probe']
+    directory = 'examples/middleware-queueing/local_impl'
   elif scenario == 'stm32l475-fault-single'
     directory = 'examples/stm32l475-hello'
   elif scenario == 'stm32l475-aadl-schedule' or arm_fault_probes.has_key(scenario)
@@ -798,12 +804,19 @@ foreach scenario : scenarios + example_directories.keys()
       if framed
         sources = files(part / 'apex.c')
       endif
+      local_link_args = link_args
+      if small_partitions
+        local_link_args = link_args + ['-Wl,--defsym=partition_slot=' + (name == 'pr1' ? '0' : '1'), '-Wl,-z,max-page-size=32']
+      endif
       partitions += executable(target + '.elf', sources, header,
         include_directories: libpok_includes, c_args: args, link_with: lib,
-        link_args: link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
+        link_args: local_link_args + ['-T', ld_dir / 'partition.lds'], link_depends: partition_lds)
     endforeach
 
     kernel_header = files(local / 'kernel/deployment.h')
+    if small_partitions and framed
+      extra_kernel_args += ['-DPOK_CONFIG_ARM_SHUTDOWN_MASK=3']
+    endif
     asm_header = files('kernel/include/core/processor-count.h')
     asm_args = ['-include', root / 'kernel/include/core/processor-count.h']
     kernel_args = ['-include', root / local / 'kernel/deployment.h'] + asm_args
@@ -860,6 +873,17 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
+    if scenario.startswith('yaml-framed-queue-sender-')
+      if riscv
+        config_name = 'config-sender-hazard3.yaml'
+      else
+        config_name = rp2350 ? 'config-sender-pico.yaml' : 'config-sender.yaml'
+      endif
+    elif riscv and scenario.startswith('yaml-framed-queue-')
+      config_name = 'config-hazard3.yaml'
+    elif rp2350 and scenario.startswith('yaml-framed-queue-')
+      config_name = 'config-pico.yaml'
+    endif
     config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
@@ -872,6 +896,9 @@ foreach scenario : scenarios + example_directories.keys()
     partitions = []
     slot = 0
     partition_source_dir = riscv ? 'examples/rp2350-schedule' : directory
+    if scenario.startswith('yaml-framed-queue-')
+      partition_source_dir = directory
+    endif
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       partition_source_dir = 'examples/stm32l475-schedule'
     endif
@@ -891,6 +918,23 @@ foreach scenario : scenarios + example_directories.keys()
       header = configure_file(input: config, output: target + '.h',
         command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
       args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
+      if scenario in ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-deadline-probe']
+        args += ['-DPOK_LOCAL_MIDDLEWARE_SMOKE=1', '-DPOK_YAML_FRAMED_STARTUP=1']
+        if scenario == 'yaml-framed-queue-deadline-probe'
+          args += ['-DPOK_FRAMED_DEADLINE_TEST=1']
+        elif scenario == 'yaml-framed-queue-restart-probe'
+          args += ['-DPOK_FRAMED_RESTART_TEST=1']
+        elif scenario == 'yaml-framed-queue-stop-probe' and name == 'pr2'
+          args += ['-DPOK_FRAMED_LIFECYCLE_TEST=1', '-DPOK_FRAMED_STOP_TEST=1']
+        elif scenario == 'yaml-framed-queue-suspend-probe' and name == 'pr2'
+          args += ['-DPOK_FRAMED_LIFECYCLE_TEST=1', '-DPOK_FRAMED_SUSPEND_TEST=1']
+        elif scenario.startswith('yaml-framed-queue-sender-') and name == 'pr1'
+          args += ['-DPOK_FRAMED_SENDER_TEST=1']
+          if scenario == 'yaml-framed-queue-sender-suspend-probe'
+            args += ['-DPOK_FRAMED_SENDER_SUSPEND_TEST=1']
+          endif
+        endif
+      endif
       if scenario == 'small-apex-semaphore-stop'
         args += ['-DPOK_APEX_SEM_STOP_TEST=1']
       endif

@@ -643,6 +643,9 @@ endforeach
 if scenarios.contains('small-apex-report') or ((rp2350 or riscv) and get_option('rp2350_event_bench'))
   scenarios += ['small-apex-event-broadcast', 'small-apex-event-reference']
 endif
+if arm and not riscv and scenarios.contains('small-apex-report')
+  scenarios += ['small-apex-numeric']
+endif
 if scenarios.contains('small-apex-report')
   scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
 endif
@@ -890,6 +893,9 @@ foreach scenario : scenarios + example_directories.keys()
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
     endif
+    if scenario == 'small-apex-numeric' and rp2350
+      config_name = 'config-pico.yaml'
+    endif
     if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-process-priority', 'small-apex-stop-self', 'small-apex-ready-peer', 'small-apex-timed-sleeper', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
@@ -993,7 +999,7 @@ foreach scenario : scenarios + example_directories.keys()
       elif scenario.startswith('apex-event-suspend-')
         args += ['-DPOK_APEX_EVENT_SUSPEND_TEST=1']
       endif
-      if scenario == 'small-apex-warm-restart'
+      if scenario in ['small-apex-warm-restart', 'small-apex-numeric']
         args += ['-DPOK_APEX_WARM_RESTART_TEST=1']
       endif
       if scenario in ['standalone_semaphores', 'arinc653_resource_lifecycle'] and name == 'pr1'
@@ -1242,6 +1248,8 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['report']
     elif scenario == 'small-apex-handler'
       runner_mode += ['handler']
+    elif scenario == 'small-apex-numeric'
+      runner_mode += [scenario]
     elif scenario == 'small-apex-warm-restart'
       runner_mode += ['handler', 'warm-restart']
     elif scenario == 'small-apex-buffer'

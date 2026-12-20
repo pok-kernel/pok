@@ -429,6 +429,12 @@ def gen_kernel_deployment_h(fd, config):
             has_feature(config, "partitions.arinc653_error")) if enabled)
         if handler_mask:
             configs["SMALL_APEX_HANDLER_MASK"] = handler_mask
+        numeric_mask = sum(1 << i for i, enabled in enumerate(
+            has_feature(config, "partitions.arinc653_numeric_fault")) if enabled)
+        if numeric_mask:
+            if option_value(config, "target.arch") != "arm" or numeric_mask & ~handler_mask:
+                raise ValueError("arinc653_numeric_fault requires a Cortex-M APEX error handler")
+            configs["ARM_NUMERIC_FAULT_MASK"] = numeric_mask
         if sleep_mask:
             configs["SMALL_THREAD_SLEEP_MASK"] = sleep_mask
         if worker_mask:

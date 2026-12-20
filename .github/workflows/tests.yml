@@ -202,6 +202,9 @@ jobs:
       - name: Test APEX worker self-stop
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-stop-self-qemu
 
+      - name: Test Cortex-M numeric error recovery
+        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-numeric-qemu
+
       - name: Test APEX ready-peer process control
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-ready-peer-qemu
 

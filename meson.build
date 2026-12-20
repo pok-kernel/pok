@@ -1229,6 +1229,8 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario.startswith('apex-event-suspend-expiry-')
       runner_mode += ['event-expiry']
+    elif scenario.startswith('apex-event-suspend-grant-')
+      runner_mode += ['event-grant']
     endif
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
       (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +

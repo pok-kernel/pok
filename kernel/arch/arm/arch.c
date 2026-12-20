@@ -654,6 +654,15 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+  case POK_SYSCALL_ERROR_RAISE_APPLICATION_ERROR:
+    current_sp = sp;
+    frame->r0 = pok_small_handler_raise(
+        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
+    return current_sp;
+  case POK_SYSCALL_ERROR_GET:
+    result = pok_small_handler_get(POK_CURRENT_THREAD.partition, frame->r12,
+                                   addr, frame->r2, REGION_SIZE);
+    break;
   case POK_SYSCALL_ERROR_HANDLER_CREATE:
     result = pok_small_handler_create(POK_CURRENT_THREAD.partition, frame->r12,
                                       addr, frame->r2, REGION_SIZE);

@@ -165,6 +165,12 @@ static void syscall(struct context *ctx, uint32_t pid) {
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+  case POK_SYSCALL_ERROR_RAISE_APPLICATION_ERROR:
+    result = pok_small_handler_raise(pid, arity, addr, length, REGION_SIZE);
+    break;
+  case POK_SYSCALL_ERROR_GET:
+    result = pok_small_handler_get(pid, arity, addr, length, REGION_SIZE);
+    break;
   case POK_SYSCALL_ERROR_HANDLER_CREATE:
     result = pok_small_handler_create(pid, arity, addr, length, REGION_SIZE);
     break;

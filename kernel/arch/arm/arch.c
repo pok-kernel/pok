@@ -511,6 +511,12 @@ uint32_t pok_arm_syscall(uint32_t sp) {
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(POK_CURRENT_THREAD.partition, frame->r12,
                                    addr, frame->r2);
+    if (result == POK_ERRNO_OK && frame->r2 == POK_SMALL_EVENT_SET) {
+      current_sp = sp;
+      frame->r0 = result;
+      pok_sched_thread(TRUE);
+      return current_sp;
+    }
     break;
 #endif
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
@@ -611,6 +617,12 @@ uint32_t pok_arm_syscall(uint32_t sp) {
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     result = pok_small_event_suspend_resume(POK_CURRENT_THREAD.partition,
                                             frame->r12, addr, frame->r2, TRUE);
+    if (result == POK_ERRNO_OK) {
+      current_sp = sp;
+      frame->r0 = result;
+      pok_sched_thread(TRUE);
+      return current_sp;
+    }
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&

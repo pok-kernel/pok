@@ -206,6 +206,11 @@ static void syscall(struct context *ctx, uint32_t pid) {
     break;
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(pid, arity, addr, length);
+    if (result == POK_ERRNO_OK && length == POK_SMALL_EVENT_SET) {
+      ctx->x[10] = result;
+      pok_sched_thread(TRUE);
+      return;
+    }
     break;
 #endif
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
@@ -286,6 +291,11 @@ static void syscall(struct context *ctx, uint32_t pid) {
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     result = pok_small_event_suspend_resume(pid, arity, addr, length, TRUE);
+    if (result == POK_ERRNO_OK) {
+      ctx->x[10] = result;
+      pok_sched_thread(TRUE);
+      return;
+    }
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&

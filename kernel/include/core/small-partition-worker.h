@@ -20,6 +20,7 @@
 #include <core/small-partition-stack.h>
 #include <core/syscall.h>
 #include <core/thread.h>
+#include <core/time.h>
 #include <libc.h>
 
 static inline bool_t pok_small_worker_output(uint32_t base, uint32_t size,
@@ -76,6 +77,23 @@ static inline pok_ret_t pok_small_worker_ready_peer(uint8_t pid, uint32_t call,
     return POK_ERRNO_PARAM;
 
   pok_thread_t *thread = &pok_threads[id];
+#ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
+  if (thread->timer_sleep && (thread->state == POK_STATE_WAITING ||
+                              thread->state == POK_STATE_SUSPENDED_SLEEP)) {
+    if (call == POK_SYSCALL_THREAD_STOP)
+      return pok_thread_stop_apex(id);
+    if (call == POK_SYSCALL_THREAD_SUSPEND_TARGET)
+      return pok_thread_suspend_apex(id);
+    if (call != POK_SYSCALL_THREAD_RESUME ||
+        thread->state != POK_STATE_SUSPENDED_SLEEP)
+      return POK_ERRNO_MODE;
+    if (thread->wakeup_time > POK_GETTICK())
+      thread->state = POK_STATE_WAITING;
+    else
+      pok_sched_unlock_thread(id);
+    return POK_ERRNO_OK;
+  }
+#endif
   switch (call) {
   case POK_SYSCALL_THREAD_STOP:
     if (thread->state != POK_STATE_RUNNABLE &&

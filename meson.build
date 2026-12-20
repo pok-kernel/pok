@@ -640,6 +640,9 @@ foreach schedule : arm_examples
     scenarios += ['apex-event-suspend-grant-' + schedule, 'apex-event-resume-pending-' + schedule]
   endif
 endforeach
+if scenarios.contains('small-apex-report') or ((rp2350 or riscv) and get_option('rp2350_event_bench'))
+  scenarios += ['small-apex-event-broadcast']
+endif
 if scenarios.contains('small-apex-report')
   scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
 endif
@@ -869,6 +872,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_time_rr' and (ppc or sparc)
       config_name = ppc ? 'config-rr-prep.yaml' : 'config-rr-leon3.yaml'
     endif
+    if scenario == 'small-apex-event-broadcast' and (rp2350 or riscv)
+      config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
+    endif
     if scenario.startswith('three-slot-')
       config_name = 'config-three-slot.yaml'
     elif scenario.startswith('apex-event-suspend-expiry-') or scenario.startswith('apex-event-suspend-grant-') or scenario.startswith('apex-event-resume-pending-')
@@ -909,6 +915,9 @@ foreach scenario : scenarios + example_directories.keys()
     slot = 0
     partition_source_dir = riscv ? 'examples/rp2350-schedule' : directory
     if scenario.startswith('yaml-framed-queue-')
+      partition_source_dir = directory
+    endif
+    if scenario == 'small-apex-event-broadcast'
       partition_source_dir = directory
     endif
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
@@ -986,7 +995,7 @@ foreach scenario : scenarios + example_directories.keys()
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif
-      if scenario in ['standalone_events', 'arinc653_event_lifecycle'] or (scenario.startswith('apex-event-') and (name == 'pr1' or rp2350 or riscv))
+      if scenario in ['standalone_events', 'arinc653_event_lifecycle', 'small-apex-event-broadcast'] or (scenario.startswith('apex-event-') and (name == 'pr1' or rp2350 or riscv))
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
       endif
       if scenario == 'arinc653_buffer_lifecycle' and name == 'pr1'
@@ -1206,6 +1215,8 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += [scenario]
     elif scenario == 'small-apex-process-priority'
       runner_mode += ['process-priority']
+    elif scenario == 'small-apex-event-broadcast'
+      runner_mode += [scenario]
     elif scenario == 'small-apex-process-id'
       runner_mode += ['process-id']
     elif scenario in ['small-apex-ready-peer', 'small-apex-timed-sleeper']

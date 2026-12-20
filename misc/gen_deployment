@@ -589,10 +589,10 @@ def main():
             partitions = option_value(config, "partitions")
             if (get_option_or(config, "target.nb_processors_number", 1) != 1
                     or not 1 <= len(partitions) <= 3
-                    or any(not 1 <= option_value(p, "threads.count") <= 3
+                    or any(not 1 <= option_value(p, "threads.count") <= 4
                            or option_value(p, "size", decode=to_bytes) != 32768
                            for p in partitions)):
-                sys.exit("Cortex-M and Hazard3 require one CPU and one to three 32 KiB partitions with at most three threads each")
+                sys.exit("Cortex-M and Hazard3 require one CPU and one to three 32 KiB partitions with at most four threads each")
         if sys.argv[1] == "--meson-manifest":
             gen_meson_manifest(config)
         else:

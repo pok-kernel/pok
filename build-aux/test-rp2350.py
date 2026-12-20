@@ -26,6 +26,15 @@ run = subprocess.run(
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
+if "small-apex-event-broadcast" in sys.argv[3:]:
+    expected = ["[event] one signal released both blocked waiters"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[event]", "POK fault:", "POK Cortex-M",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if "process-priority" in sys.argv[3:]:
     expected = ["[apex-process] SET_PRIORITY changed current but not base priority"]
     observed = [line for line in run.stdout.splitlines()

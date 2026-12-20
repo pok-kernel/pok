@@ -374,6 +374,9 @@ def gen_kernel_deployment_h(fd, config):
         event_mask = sum(1 << i for i, count in enumerate(events) if count)
         if event_mask:
             configs["SMALL_EVENT_MASK"] = event_mask
+        sem_mask = sum(1 << i for i, count in enumerate(semaphores) if count)
+        if sem_mask:
+            configs["SMALL_SEMAPHORE_MASK"] = sem_mask
         handler_mask = sum(1 << i for i, enabled in enumerate(
             has_feature(config, "partitions.arinc653_error")) if enabled)
         if handler_mask:
@@ -432,7 +435,12 @@ def gen_partition_deployment_h(fd, config):
         needs.add("PORTS_QUEUEING")
     if has_feature(config, "arinc653_sampling"):
         needs.update(("ARINC653_SAMPLING", "THREADS", "PORTS_SAMPLING"))
-    if get_option(config, "semaphores"): needs.add("SEMAPHORES")
+    if get_option(config, "semaphores"):
+        needs.add("SEMAPHORES")
+        if has_feature(config, "arinc653_semaphore"):
+            needs.add("ARINC653_SEMAPHORE")
+            add(fd, "#define POK_CONFIG_ARINC653_NB_SEMAPHORES {}".format(
+                option_value(config, "semaphores")))
     if get_option(config, "mutexes"): needs.add("MUTEXES")
     if get_option(config, "events"): needs.add("EVENTS")
     for need in sorted(needs):

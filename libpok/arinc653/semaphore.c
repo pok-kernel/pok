@@ -45,6 +45,10 @@ extern char *pok_arinc653_semaphores_names[POK_CONFIG_ARINC653_NB_SEMAPHORES];
 pok_arinc653_semaphore_layer_t
     pok_arinc653_semaphores_layers[POK_CONFIG_ARINC653_NB_SEMAPHORES];
 
+static pok_bool_t valid_semaphore_id(SEMAPHORE_ID_TYPE id) {
+  return id >= 0 && (uint32_t)id < POK_CONFIG_ARINC653_NB_SEMAPHORES;
+}
+
 void CREATE_SEMAPHORE(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
                       SEMAPHORE_VALUE_TYPE CURRENT_VALUE,
                       SEMAPHORE_VALUE_TYPE MAXIMUM_VALUE,
@@ -67,13 +71,19 @@ void CREATE_SEMAPHORE(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
     return;
   }
 
-  if (*SEMAPHORE_ID > POK_CONFIG_ARINC653_NB_SEMAPHORES) {
+  if (!valid_semaphore_id(*SEMAPHORE_ID)) {
     *RETURN_CODE = INVALID_CONFIG;
     return;
   }
 
   if (pok_arinc653_semaphores_layers[*SEMAPHORE_ID].ready) {
     *RETURN_CODE = NO_ACTION;
+    return;
+  }
+
+  if (CURRENT_VALUE < 0 || MAXIMUM_VALUE <= 0 ||
+      MAXIMUM_VALUE > MAX_SEMAPHORE_VALUE || CURRENT_VALUE > MAXIMUM_VALUE) {
+    *RETURN_CODE = INVALID_PARAM;
     return;
   }
 
@@ -108,7 +118,8 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
 
   CHECK_SEM_INIT;
 
-  if (SEMAPHORE_ID > POK_CONFIG_ARINC653_NB_SEMAPHORES) {
+  if (!valid_semaphore_id(SEMAPHORE_ID) ||
+      !pok_arinc653_semaphores_layers[SEMAPHORE_ID].ready) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
@@ -143,7 +154,8 @@ void SIGNAL_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID,
 
   CHECK_SEM_INIT;
 
-  if (SEMAPHORE_ID > POK_CONFIG_ARINC653_NB_SEMAPHORES) {
+  if (!valid_semaphore_id(SEMAPHORE_ID) ||
+      !pok_arinc653_semaphores_layers[SEMAPHORE_ID].ready) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }

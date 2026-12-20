@@ -18,7 +18,7 @@
 
 #include <arinc653/queueing.h>
 #include <arinc653/types.h>
-#ifdef __arm__
+#if defined(__arm__) || defined(__riscv)
 #include <arinc653/arm-fifo.h>
 #include <core/syscall.h>
 
@@ -40,18 +40,23 @@ void CREATE_QUEUING_PORT(QUEUING_PORT_NAME_TYPE name, MESSAGE_SIZE_TYPE size,
 void SEND_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, MESSAGE_ADDR_TYPE data,
                           MESSAGE_SIZE_TYPE size, SYSTEM_TIME_TYPE timeout,
                           RETURN_CODE_TYPE *rc) {
-  *rc = timeout ? INVALID_PARAM
-                : call(FIFO_SEND, (struct arm_fifo_request){id, (uint32_t)data,
-                                                            size, 0, 0, 0});
+  uint64_t ticks = timeout;
+  *rc = timeout < INFINITE_TIME_VALUE
+            ? INVALID_PARAM
+            : call(FIFO_SEND,
+                   (struct arm_fifo_request){id, (uint32_t)data, size,
+                                             (uint32_t)ticks, ticks >> 32, 0});
 }
 
 void RECEIVE_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, SYSTEM_TIME_TYPE timeout,
                              MESSAGE_ADDR_TYPE data, MESSAGE_SIZE_TYPE *size,
                              RETURN_CODE_TYPE *rc) {
-  *rc = timeout
+  uint64_t ticks = timeout;
+  *rc = timeout < INFINITE_TIME_VALUE
             ? INVALID_PARAM
-            : call(FIFO_RECV, (struct arm_fifo_request){
-                                  id, (uint32_t)data, (uint32_t)size, 0, 0, 0});
+            : call(FIFO_RECV,
+                   (struct arm_fifo_request){id, (uint32_t)data, (uint32_t)size,
+                                             (uint32_t)ticks, ticks >> 32, 0});
 }
 
 void GET_QUEUING_PORT_ID(QUEUING_PORT_NAME_TYPE name, QUEUING_PORT_ID_TYPE *id,

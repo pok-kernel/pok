@@ -352,7 +352,7 @@ def gen_kernel_deployment_h(fd, config):
     if queue is not None:
         source, destination = queue["source"], queue["destination"]
         size, depth = queue["size"], queue["depth"]
-        if (option_value(config, "target.arch") != "arm" or source == destination
+        if (option_value(config, "target.arch") not in {"arm", "riscv"} or source == destination
                 or source not in partitions or destination not in partitions
                 or not 1 <= size <= 256 or not 1 <= depth <= 128
                 or size * depth > 4096):
@@ -365,6 +365,11 @@ def gen_kernel_deployment_h(fd, config):
             configs["ARM_FIFO_" + role + "_NAME"] = '"' + endpoint + '"'
         configs["ARM_FIFO_SIZE"] = size
         configs["ARM_FIFO_DEPTH"] = depth
+        blocking = queue.get("blocking", False)
+        if type(blocking) is not bool:
+            raise ValueError("arm_fifo.blocking must be a boolean")
+        if blocking:
+            configs["ARM_FIFO_BLOCKING"] = 1
 
     sampling = config.get("arm_sampling", [])
     if isinstance(sampling, dict):

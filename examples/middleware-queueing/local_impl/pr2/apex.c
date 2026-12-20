@@ -17,7 +17,13 @@
 #include <arinc653/queueing.h>
 #include <core/partition.h>
 #include <core/thread.h>
+#ifdef POK_FRAMED_DEADLINE_TEST
+#include <core/time.h>
+#endif
 #include <libc/stdio.h>
+#ifdef POK_YAML_FRAMED_STARTUP
+#include "../apex-startup.h"
+#endif
 
 static QUEUING_PORT_ID_TYPE id;
 
@@ -41,7 +47,15 @@ static void receive(void);
 
 static void observe(void) {
   check_status(0, 1);
-#if defined(POK_FRAMED_STOP_TEST)
+#if defined(POK_FRAMED_RESTART_TEST)
+  printf("[local] APEX queue waiter parked before cold restart\n");
+#ifndef POK_PEER_DATA
+#define POK_PEER_DATA 0x2000c000u
+#endif
+  /* Same deliberate peer-memory fault as the schedule recovery fixture. */
+  (void)*(volatile uint32_t *)POK_PEER_DATA;
+  smoke_check(FALSE, "expected partition memory protection fault");
+#elif defined(POK_FRAMED_STOP_TEST)
   RETURN_CODE_TYPE rc;
   STOP(receiver, &rc);
   smoke_check(rc == NO_ERROR, "STOP rejected a blocked framed APEX receiver");
@@ -62,10 +76,20 @@ static void observe(void) {
   smoke_check(rc == NO_ERROR, "resume framed receiver");
   check_status(0, 1);
   waiter_seen = TRUE;
+#ifdef POK_YAML_FRAMED_STARTUP
+  for (;;)
+    pok_thread_sleep(1000000);
+#else
   pok_thread_wait_infinite();
+#endif
 #else
   waiter_seen = TRUE;
+#ifdef POK_YAML_FRAMED_STARTUP
+  for (;;)
+    pok_thread_sleep(1000000);
+#else
   pok_thread_wait_infinite();
+#endif
 #endif
 }
 
@@ -79,7 +103,24 @@ static void receive(void) {
   check_status(0, 0);
   RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
   smoke_check(rc == NOT_AVAILABLE, "empty framed destination");
+#ifdef POK_FRAMED_RESTART_TEST
+  RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
+  smoke_check(FALSE, "blocked pre-restart receiver returned");
+#endif
+#ifdef POK_FRAMED_DEADLINE_TEST
+  pok_time_t before, after;
+  smoke_check(pok_time_gettick(&before) == POK_ERRNO_OK && before >= 30000000 &&
+                  before < 40000000,
+              "park in first destination window");
+  RECEIVE_QUEUING_MESSAGE(id, 25000000, payload, &length, &rc);
+  smoke_check(pok_time_gettick(&after) == POK_ERRNO_OK &&
+                  after >= before + 25000000,
+              "receiver dispatched after its deadline");
+  smoke_check(rc == NO_ERROR, "frame ready before deadline must be delivered");
+  printf("[local] APEX queue grant survived receiver dispatch delay\n");
+#else
   RECEIVE_QUEUING_MESSAGE(id, 1000000000, payload, &length, &rc);
+#endif
   smoke_check(waiter_seen && rc == NO_ERROR && length == 2 &&
                   payload[0] == 23 && payload[1] == 24,
               "first framed receive wakes waiter");
@@ -105,6 +146,27 @@ static void receive(void) {
 int main(void) {
   QUEUING_PORT_NAME_TYPE name = "datain";
   RETURN_CODE_TYPE rc;
+#ifdef POK_FRAMED_RESTART_TEST
+  PARTITION_STATUS_TYPE partition;
+  GET_PARTITION_STATUS(&partition, &rc);
+  if (rc == NO_ERROR && partition.START_CONDITION == HM_PARTITION_RESTART) {
+    smoke_check(partition.OPERATING_MODE == COLD_START,
+                "expected cold restart");
+    QUEUING_PORT_ID_TYPE unopened = -1;
+    GET_QUEUING_PORT_ID(name, &unopened, &rc);
+    smoke_check(rc == INVALID_MODE && unopened == -1,
+                "old endpoint survived restart");
+    CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &id, &rc);
+    smoke_check(rc == NO_ERROR, "recreate framed destination after restart");
+    check_status(0, 0);
+    printf("[local] APEX queue restart cleared waiter and endpoint\n");
+    pok_shutdown();
+    for (;;)
+      ;
+  }
+  smoke_check(rc == NO_ERROR && partition.START_CONDITION == NORMAL_START,
+              "expected initial partition startup");
+#endif
   CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &id, &rc);
   smoke_check(rc == NO_ERROR, "create framed destination");
   QUEUING_PORT_ID_TYPE lookup = -1;
@@ -115,6 +177,16 @@ int main(void) {
   GET_QUEUING_PORT_ID(name, &lookup, &rc);
   smoke_check(rc == NO_ERROR && lookup == id,
               "lookup local framed destination");
+#ifdef POK_YAML_FRAMED_STARTUP
+#ifdef POK_FRAMED_LIFECYCLE_TEST
+  receiver = start_framed_worker(receive, "receiver", 42);
+#else
+  start_framed_worker(receive, "receiver", 42);
+#endif
+  start_framed_worker(observe, "observer", 40);
+  SET_PARTITION_MODE(NORMAL, &rc);
+  smoke_check(FALSE, "NORMAL transition returned");
+#else
 #ifdef POK_FRAMED_LIFECYCLE_TEST
   PROCESS_ATTRIBUTE_TYPE process = {
       .ENTRY_POINT = receive,
@@ -141,5 +213,6 @@ int main(void) {
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
               "observer thread");
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+#endif
   return 0;
 }

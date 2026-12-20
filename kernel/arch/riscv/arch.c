@@ -137,6 +137,7 @@ static bool_t contains(uint32_t base, uint32_t size, uint32_t addr,
   return addr >= base && length <= size && addr - base <= size - length;
 }
 
+#include <core/small-partition-fifo.h>
 #include <core/small-partition-sampling.h>
 
 static void syscall(struct context *ctx, uint32_t pid) {
@@ -145,6 +146,16 @@ static void syscall(struct context *ctx, uint32_t pid) {
   pok_ret_t result = POK_ERRNO_EPERM;
   ctx->pc += 4; /* ECALL is always a 32-bit instruction. */
   switch (ctx->x[10]) {
+#ifdef POK_CONFIG_ARM_FIFO_DEPTH
+  case ARM_FIFO_SVC:
+    ctx->x[10] =
+        arity == 2 ? fifo_call(base, pid, addr, length) : FIFO_INVALID_PARAM;
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (fifo_wait[POK_SCHED_CURRENT_THREAD].pending)
+      pok_sched_thread(TRUE);
+#endif
+    return;
+#endif
 #ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
   case ARM_SAMPLING_SVC:
     ctx->x[10] = arity == 2 ? sampling_call(base, pid, addr, length) : 3;
@@ -158,8 +169,17 @@ static void syscall(struct context *ctx, uint32_t pid) {
                                                           : POK_ERRNO_EINVAL;
     break;
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
-    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
+    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK) ||                                \
+    defined(POK_CONFIG_ARM_FIFO_BLOCKING)
   case POK_SYSCALL_THREAD_STOP:
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (fifo_pending_peer(pid, arity, addr, length)) {
+      fifo_cancel(addr);
+      pok_sched_stop_thread(addr);
+      result = POK_ERRNO_OK;
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
     if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
       result = pok_thread_stop_apex(addr);
@@ -224,6 +244,12 @@ static void syscall(struct context *ctx, uint32_t pid) {
       result = pok_small_worker_create(pid, addr, length, REGION_SIZE);
     break;
   case POK_SYSCALL_THREAD_RESUME:
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (fifo_pending_peer(pid, arity, addr, length)) {
+      result = fifo_suspend_resume(addr, TRUE);
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
     if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
       result = pok_thread_resume_apex(addr);
@@ -235,6 +261,12 @@ static void syscall(struct context *ctx, uint32_t pid) {
 #endif
     break;
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (fifo_pending_peer(pid, arity, addr, length)) {
+      result = fifo_suspend_resume(addr, FALSE);
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
     if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
       result = pok_thread_suspend_apex(addr);
@@ -342,6 +374,9 @@ static void tick(void) {
     part->start_condition = HM_PARTITION_RESTART;
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     pok_small_event_restart(pid);
+#endif
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    fifo_restart(pid);
 #endif
     pok_partition_reinit(pid);
     asm volatile("fence.i" ::: "memory");
@@ -469,6 +504,11 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_context;
   current_context = new_sp;
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+  const uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  if (tid < POK_CONFIG_NB_THREADS && fifo_wait[tid].pending)
+    ((struct context *)new_sp)->x[10] = fifo_complete(tid);
+#endif
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
   if (POK_CURRENT_THREAD.apex_sem_pending)
     ((struct context *)new_sp)->x[10] =

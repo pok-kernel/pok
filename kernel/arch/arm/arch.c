@@ -76,6 +76,9 @@ void pok_lab_link(unsigned active, unsigned phase);
 extern char _idlestack[], _partition_ram[];
 static uint32_t current_sp;
 static uint64_t restart_after[POK_CONFIG_NB_PARTITIONS];
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+static bool_t restart_warm[POK_CONFIG_NB_PARTITIONS];
+#endif
 
 struct exception_frame {
   uint32_t saved[8]; /* r4-r11 */
@@ -288,7 +291,13 @@ uint32_t pok_arm_tick(uint32_t sp) {
         (volatile uint32_t *)(part->base_addr + REGION_SIZE);
     for (size_t i = 0; i < REGION_SIZE / sizeof(*ram); ++i)
       ram[i] = 0;
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+    part->mode = restart_warm[pid] ? POK_PARTITION_MODE_INIT_WARM
+                                   : POK_PARTITION_MODE_INIT_COLD;
+    restart_warm[pid] = FALSE;
+#else
     part->mode = POK_PARTITION_MODE_INIT_COLD;
+#endif
     part->start_condition = HM_PARTITION_RESTART;
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     pok_small_event_restart(pid);
@@ -693,6 +702,23 @@ uint32_t pok_arm_syscall(uint32_t sp) {
                                         addr, frame->r2, REGION_SIZE);
     break;
   case POK_SYSCALL_PARTITION_SET_MODE:
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+    if (frame->r12 == 2 && frame->r2 == 0 &&
+        addr == POK_PARTITION_MODE_INIT_WARM) {
+      const uint8_t pid = POK_CURRENT_THREAD.partition;
+      if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) ||
+          pid != POK_SCHED_CURRENT_PARTITION || restart_after[pid] ||
+          POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_NORMAL ||
+          POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)
+        break;
+      restart_warm[pid] = TRUE;
+      restart_after[pid] = pok_sched_next_deadline;
+      POK_CURRENT_PARTITION.mode = POK_PARTITION_MODE_RESTART;
+      POK_CURRENT_THREAD.state = POK_STATE_STOPPED;
+      POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
+      return pok_threads[IDLE_THREAD].sp;
+    }
+#endif
     if (frame->r12 != 2 || frame->r2 != 0 ||
         addr != POK_PARTITION_MODE_NORMAL ||
         !(POK_CONFIG_SMALL_APEX_WORKER_MASK &

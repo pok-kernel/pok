@@ -30,7 +30,12 @@ static void handler(void) {
       status.LENGTH == 3 && status.MESSAGE[0] == 'P' &&
       status.MESSAGE[1] == 'O' && status.MESSAGE[2] == 'K') {
     printf("[hm] application error attributed to worker\n");
+#ifdef POK_APEX_WARM_RESTART_TEST
+    SET_PARTITION_MODE(WARM_START, &rc);
+    printf("[hm] warm restart returned unexpectedly\n");
+#else
     pok_shutdown();
+#endif
   }
   for (;;)
     asm volatile("nop");
@@ -39,6 +44,11 @@ static void handler(void) {
 static void report_error(void) {
   RETURN_CODE_TYPE rc;
   ERROR_STATUS_TYPE status;
+#ifdef POK_APEX_WARM_RESTART_TEST
+  SET_PARTITION_MODE(WARM_START, &rc);
+  if (rc != INVALID_MODE)
+    return;
+#endif
   GET_ERROR_STATUS(&status, &rc);
   if (rc == INVALID_CONFIG && apex_application_report_checks()) {
     APEX_BYTE message[] = {'P', 'O', 'K'};
@@ -49,6 +59,21 @@ static void report_error(void) {
 }
 
 int main(void) {
+#ifdef POK_APEX_WARM_RESTART_TEST
+  PARTITION_STATUS_TYPE partition;
+  RETURN_CODE_TYPE init_rc;
+  GET_PARTITION_STATUS(&partition, &init_rc);
+  if (init_rc != NO_ERROR)
+    return 1;
+  if (partition.OPERATING_MODE == WARM_START &&
+      partition.START_CONDITION == HM_PARTITION_RESTART) {
+    printf("[hm] public warm restart verified\n");
+    pok_shutdown();
+    return 1;
+  }
+  if (partition.START_CONDITION != NORMAL_START)
+    return 1;
+#endif
   PROCESS_ATTRIBUTE_TYPE attr = {
       .ENTRY_POINT = (SYSTEM_ADDRESS_TYPE)report_error,
       .STACK_SIZE = 2048,

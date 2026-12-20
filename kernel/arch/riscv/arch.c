@@ -73,6 +73,9 @@ _Static_assert(POK_CONFIG_NB_PARTITIONS <= 3, "Only three partition slots");
 static struct context contexts[POK_CONFIG_NB_THREADS], idle_context;
 static uint32_t current_context;
 static uint64_t restart_after[POK_CONFIG_NB_PARTITIONS], next_tick;
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+static bool_t restart_warm[POK_CONFIG_NB_PARTITIONS];
+#endif
 
 static __attribute__((noreturn)) void fatal(void) {
   static const char message[] = "POK Hazard3 kernel fault\n";
@@ -197,6 +200,22 @@ static void syscall(struct context *ctx, uint32_t pid) {
           pok_small_worker_control(pid, ctx->x[10], addr, length, REGION_SIZE);
     break;
   case POK_SYSCALL_PARTITION_SET_MODE:
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+    if (arity == 2 && length == 0 && addr == POK_PARTITION_MODE_INIT_WARM) {
+      if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) ||
+          pid != POK_SCHED_CURRENT_PARTITION || restart_after[pid] ||
+          POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_NORMAL ||
+          POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)
+        break;
+      restart_warm[pid] = TRUE;
+      restart_after[pid] = pok_sched_next_deadline;
+      POK_CURRENT_PARTITION.mode = POK_PARTITION_MODE_RESTART;
+      POK_CURRENT_THREAD.state = POK_STATE_STOPPED;
+      POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
+      current_context = pok_threads[IDLE_THREAD].sp;
+      return;
+    }
+#endif
     if (arity == 2 && length == 0 && addr == POK_PARTITION_MODE_NORMAL &&
         (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       result = pok_partition_set_mode_current(POK_PARTITION_MODE_NORMAL);
@@ -258,7 +277,13 @@ static void tick(void) {
     if (POK_SCHED_CURRENT_THREAD != IDLE_THREAD)
       fatal();
     memset((void *)(part->base_addr + REGION_SIZE), 0, REGION_SIZE);
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+    part->mode = restart_warm[pid] ? POK_PARTITION_MODE_INIT_WARM
+                                   : POK_PARTITION_MODE_INIT_COLD;
+    restart_warm[pid] = FALSE;
+#else
     part->mode = POK_PARTITION_MODE_INIT_COLD;
+#endif
     part->start_condition = HM_PARTITION_RESTART;
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     pok_small_event_restart(pid);

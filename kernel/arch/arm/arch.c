@@ -723,9 +723,10 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     break;
 #ifdef POK_NEEDS_SMALL_APEX_WORKER
   case POK_SYSCALL_THREAD_ID:
-    if (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << POK_CURRENT_THREAD.partition))
-      result = pok_small_worker_id(POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2,
-                                   REGION_SIZE);
+    if (POK_CONFIG_SMALL_APEX_WORKER_MASK &
+        (1u << POK_CURRENT_THREAD.partition))
+      result = pok_small_worker_id(POK_CURRENT_THREAD.partition, frame->r12,
+                                   addr, frame->r2, REGION_SIZE);
     break;
   case POK_SYSCALL_THREAD_CREATE:
     if (frame->r12 == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK &

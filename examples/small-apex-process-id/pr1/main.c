@@ -32,7 +32,8 @@ static void worker(void) {
     return;
   uint32_t untouched = 42;
   if (pok_syscall2(POK_SYSCALL_THREAD_ID, (uint32_t)&untouched, 1) !=
-          POK_ERRNO_EINVAL || untouched != 42 ||
+          POK_ERRNO_EINVAL ||
+      untouched != 42 ||
       pok_syscall2(POK_SYSCALL_THREAD_ID, (uint32_t)&worker, 0) !=
           POK_ERRNO_EINVAL)
     return;
@@ -47,13 +48,13 @@ int main(void) {
   if (rc != INVALID_MODE || found != -1)
     return 1;
   PROCESS_ATTRIBUTE_TYPE attr = {
-    .ENTRY_POINT = worker,
-    .BASE_PRIORITY = 10,
-    .DEADLINE = SOFT,
-    .STACK_SIZE = 2048,
-    .PERIOD = INFINITE_TIME_VALUE,
-    .TIME_CAPACITY = INFINITE_TIME_VALUE,
-    .NAME = "identity",
+      .ENTRY_POINT = worker,
+      .BASE_PRIORITY = 10,
+      .DEADLINE = SOFT,
+      .STACK_SIZE = 2048,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .NAME = "identity",
   };
   CREATE_PROCESS(&attr, &worker_id, &rc);
   if (rc != NO_ERROR)

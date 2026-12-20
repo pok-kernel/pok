@@ -1126,7 +1126,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       runner_mode += ['sampling']
     endif
-    if scenario == 'small-apex-report'
+    if scenario == 'small-apex-process-id'
+      runner_mode += ['process-id']
+    elif scenario == 'small-apex-report'
       runner_mode += ['report']
     elif scenario == 'small-apex-handler'
       runner_mode += ['handler']

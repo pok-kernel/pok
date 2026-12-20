@@ -131,6 +131,7 @@ static bool_t contains(uint32_t base, uint32_t size, uint32_t addr,
   return addr >= base && length <= size && addr - base <= size - length;
 }
 
+#include <core/small-partition-event.h>
 #include <core/small-partition-sampling.h>
 
 static void syscall(struct context *ctx, uint32_t pid) {
@@ -151,6 +152,11 @@ static void syscall(struct context *ctx, uint32_t pid) {
       result = pok_cons_write((const char *)addr, length) ? POK_ERRNO_OK
                                                           : POK_ERRNO_EINVAL;
     break;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  case POK_SYSCALL_LOCKOBJ_CREATE:
+    result = pok_small_event_create(pid, arity, addr, length, REGION_SIZE);
+    break;
+#endif
   case POK_SYSCALL_PARTITION_GET_ID:
   case POK_SYSCALL_PARTITION_GET_PERIOD:
   case POK_SYSCALL_PARTITION_GET_DURATION:

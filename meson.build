@@ -851,7 +851,7 @@ foreach scenario : scenarios + example_directories.keys()
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif
-      if scenario in ['standalone_events', 'arinc653_event_lifecycle']
+      if scenario in ['standalone_events', 'arinc653_event_lifecycle'] or (scenario.startswith('three-slot-') and name == 'pr1')
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
       endif
       if scenario == 'arinc653_buffer_lifecycle' and name == 'pr1'

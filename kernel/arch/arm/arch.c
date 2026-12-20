@@ -545,6 +545,7 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
 }
 #endif
 
+#include <core/small-partition-event.h>
 #include <core/small-partition-sampling.h>
 
 uint32_t pok_arm_syscall(uint32_t sp) {
@@ -631,6 +632,12 @@ uint32_t pok_arm_syscall(uint32_t sp) {
         result = POK_ERRNO_OK;
       }
     }
+    break;
+#endif
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  case POK_SYSCALL_LOCKOBJ_CREATE:
+    result = pok_small_event_create(POK_CURRENT_THREAD.partition, frame->r12,
+                                    addr, frame->r2, REGION_SIZE);
     break;
 #endif
   case POK_SYSCALL_PARTITION_GET_ID:

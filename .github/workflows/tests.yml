@@ -589,6 +589,11 @@ jobs:
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_buffer_lifecycle
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_errors
       - run: build-aux/test-sparc-leon3 build-sparc arinc653_errors_numeric
+      - name: Verify framed APEX queues on SPARC LEON3
+        run: |
+          meson configure build-sparc -Dleon3_apex_framed_queue=true
+          meson compile -C build-sparc
+          build-aux/test-sparc-leon3 build-sparc apex_framed_queueing
       - name: Verify priority-ceiling mutexes on SPARC LEON3
         run: |
           meson configure build-sparc -Dleon3_mutex_ceiling=true

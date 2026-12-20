@@ -686,6 +686,7 @@ pok_ret_t pok_lockobj_complete_apex_event_wait(uint32_t id) {
   thread->apex_event_deadline = 0;
   thread->apex_event_signaled = FALSE;
   thread->apex_event_pending = FALSE;
+  thread->apex_framed_queue_pending = FALSE;
   return result;
 }
 #endif

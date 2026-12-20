@@ -14,6 +14,7 @@
 
 #ifdef POK_NEEDS_PORTS_QUEUEING
 
+#include <core/thread.h>
 #include <errno.h>
 #include <types.h>
 
@@ -103,6 +104,19 @@ pok_ret_t pok_port_queueing_receive(const pok_port_id_t id, uint64_t timeout,
         return POK_ERRNO_TIMEOUT;
       }
       const uint64_t wait = infinite ? 0 : deadline - now;
+#if defined(POK_ARCH_SPARC) && POK_CONFIG_NB_PROCESSORS == 1
+      if (framed) {
+        const uint32_t tid = POK_SCHED_CURRENT_THREAD;
+        pok_threads[tid].apex_framed_queue_pending = TRUE;
+        ret = pok_lockobj_eventwait_apex(&pok_ports[id].lock, wait);
+        if (!pok_threads[tid].apex_event_pending) {
+          pok_threads[tid].apex_framed_queue_pending = FALSE;
+          return ret;
+        }
+        /* The trap exit supplies timeout or retry when this thread runs. */
+        return POK_ERRNO_TIMEOUT;
+      }
+#endif
       ret = framed ? pok_lockobj_eventwait_apex(&pok_ports[id].lock, wait)
                    : pok_lockobj_eventwait(&pok_ports[id].lock, wait);
       if (ret != POK_ERRNO_OK) {

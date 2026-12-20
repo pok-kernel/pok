@@ -596,7 +596,7 @@ endif
 if (ppc and get_option('prep_mutex_ceiling')) or (sparc and get_option('leon3_mutex_ceiling'))
   scenarios += ['mutex_ceiling']
 endif
-if ppc and get_option('prep_apex_framed_queue')
+if (ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue'))
   scenarios += ['apex_framed_queueing']
 endif
 # Fault tests reuse the schedule deployment, with a different probe in B.
@@ -675,7 +675,7 @@ foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   local_middleware_key = is_example ? 'local_' + scenario.substring(8).replace('-', '_') : scenario
   local_middleware = local_middleware_tests.has_key(local_middleware_key)
-  cross_queue_fixture = ppc and scenario == 'apex_framed_queueing' and get_option('prep_apex_framed_queue')
+  cross_queue_fixture = scenario == 'apex_framed_queueing' and ((ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue')))
   if local_middleware and cross_arch and not cross_queue_fixture
     error('Handwritten middleware examples require the x86/QEMU target')
   endif

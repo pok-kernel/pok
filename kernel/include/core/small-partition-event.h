@@ -17,13 +17,28 @@
 
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
 #include <core/lockobj.h>
+#include <core/sched.h>
 #include <core/small-partition-worker.h>
+#include <core/time.h>
 #include <errno.h>
 
-enum { POK_SMALL_EVENT_STATE_SVC = 713 };
+enum { POK_SMALL_EVENT_STATE_SVC = 713, POK_SMALL_EVENT_WAIT_SVC = 714 };
 enum { POK_SMALL_EVENT_POLL, POK_SMALL_EVENT_SET, POK_SMALL_EVENT_RESET };
 static bool_t small_event_up[POK_CONFIG_NB_LOCKOBJECTS];
 static bool_t small_event_created[POK_CONFIG_NB_LOCKOBJECTS];
+static uint32_t small_event_waiting[POK_CONFIG_NB_THREADS];
+static bool_t small_event_granted[POK_CONFIG_NB_THREADS];
+
+static inline void pok_small_event_clear_wait(uint32_t tid) {
+  small_event_waiting[tid] = 0;
+  small_event_granted[tid] = FALSE;
+}
+
+static inline bool_t pok_small_event_take_grant(uint32_t tid) {
+  const bool_t granted = small_event_granted[tid];
+  pok_small_event_clear_wait(tid);
+  return granted;
+}
 
 static inline pok_ret_t pok_small_event_create(uint8_t pid, uint32_t arity,
                                                uint32_t out, uint32_t in,
@@ -75,6 +90,15 @@ static inline pok_ret_t pok_small_event_state(uint8_t pid, uint32_t arity,
     return small_event_up[id] ? POK_ERRNO_OK : POK_ERRNO_UNAVAILABLE;
   case POK_SMALL_EVENT_SET:
     small_event_up[id] = TRUE;
+    for (uint32_t t = part->thread_index_low; t < part->thread_index_high;
+         ++t) {
+      if (small_event_waiting[t] == id + 1 &&
+          pok_threads[t].state == POK_STATE_WAITING &&
+          POK_GETTICK() < pok_threads[t].wakeup_time) {
+        small_event_granted[t] = TRUE;
+        pok_sched_unlock_thread(t);
+      }
+    }
     return POK_ERRNO_OK;
   case POK_SMALL_EVENT_RESET:
     small_event_up[id] = FALSE;
@@ -82,6 +106,21 @@ static inline pok_ret_t pok_small_event_state(uint8_t pid, uint32_t arity,
   default:
     return POK_ERRNO_EINVAL;
   }
+}
+static inline pok_ret_t pok_small_event_wait(uint8_t pid, uint32_t arity,
+                                             uint32_t id, uint32_t us) {
+  const pok_ret_t state =
+      pok_small_event_state(pid, arity, id, POK_SMALL_EVENT_POLL);
+  if (state != POK_ERRNO_UNAVAILABLE || us == 0)
+    return state;
+  const uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  small_event_waiting[tid] = id + 1;
+  small_event_granted[tid] = FALSE;
+  pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)us * 1000);
+  pok_sched_thread(TRUE);
+  /* The selected thread may differ. The trap return restores the waiter
+   * only when ready; the dispatch hook substitutes a successful grant. */
+  return POK_ERRNO_TIMEOUT;
 }
 #endif
 #endif

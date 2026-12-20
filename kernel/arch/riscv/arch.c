@@ -153,6 +153,9 @@ static void syscall(struct context *ctx, uint32_t pid) {
                                                           : POK_ERRNO_EINVAL;
     break;
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
+  case POK_SMALL_EVENT_WAIT_SVC:
+    result = pok_small_event_wait(pid, arity, addr, length);
+    break;
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(pid, arity, addr, length);
     break;
@@ -371,6 +374,10 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_context;
   current_context = new_sp;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  if (pok_small_event_take_grant(POK_SCHED_CURRENT_THREAD))
+    ((struct context *)new_sp)->x[10] = POK_ERRNO_OK;
+#endif
 }
 
 void pok_context_reset(uint32_t size, uint32_t addr) {
@@ -385,6 +392,9 @@ uint32_t pok_space_context_create(uint8_t id, uint32_t entry, uint8_t affinity,
   /* The core advances thread_index before allocating the saved context. */
   const uint32_t tid =
       pok_partitions[id].thread_index_low + pok_partitions[id].thread_index - 1;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  pok_small_event_clear_wait(tid);
+#endif
   return make_context(&contexts[tid], stack, entry, arg1, arg2, FALSE);
 }
 

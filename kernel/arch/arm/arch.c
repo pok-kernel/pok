@@ -635,6 +635,11 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
+  case POK_SMALL_EVENT_WAIT_SVC:
+    current_sp = sp;
+    frame->r0 = pok_small_event_wait(POK_CURRENT_THREAD.partition, frame->r12,
+                                     addr, frame->r2);
+    return current_sp;
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(POK_CURRENT_THREAD.partition, frame->r12,
                                    addr, frame->r2);
@@ -750,6 +755,10 @@ uint32_t pok_context_create(uint32_t id, uint32_t size, uint32_t entry) {
 void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
   *old_sp = current_sp;
   current_sp = new_sp;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  if (pok_small_event_take_grant(POK_SCHED_CURRENT_THREAD))
+    ((struct exception_frame *)new_sp)->r0 = POK_ERRNO_OK;
+#endif
 }
 
 void pok_context_reset(uint32_t size, uint32_t addr) {
@@ -763,6 +772,10 @@ uint32_t pok_space_context_create(uint8_t id, uint32_t entry, uint8_t affinity,
                                   uint32_t arg2) {
   (void)id;
   (void)affinity;
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  pok_small_event_clear_wait(pok_partitions[id].thread_index_low +
+                             pok_partitions[id].thread_index - 1);
+#endif
   return make_context(stack, entry, arg1, arg2);
 }
 

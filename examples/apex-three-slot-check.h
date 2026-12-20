@@ -23,9 +23,20 @@ char *pok_arinc653_events_names[] = {"ready"};
 
 static void (*apex_three_slot_entry)(void);
 static volatile bool_t helper_ran;
+static volatile bool_t waiter_entered;
+static volatile bool_t pulse_complete;
+static EVENT_ID_TYPE ready_event;
 static void helper(void) {
   helper_ran = TRUE;
   RETURN_CODE_TYPE rc;
+  TIMED_WAIT(2000000, &rc);
+  if (rc == NO_ERROR && waiter_entered) {
+    SET_EVENT(ready_event, &rc);
+    if (rc == NO_ERROR) {
+      RESET_EVENT(ready_event, &rc);
+      pulse_complete = rc == NO_ERROR;
+    }
+  }
   TIMED_WAIT(1000000000, &rc);
   for (;;)
     asm volatile("nop");
@@ -37,38 +48,57 @@ static void check_workers(void) {
     for (;;)
       asm volatile("nop");
   }
-  apex_three_slot_entry();
+  RETURN_CODE_TYPE rc;
+  waiter_entered = TRUE;
+  WAIT_EVENT(ready_event, 20000000, &rc);
+  if (rc == NO_ERROR && pulse_complete) {
+    WAIT_EVENT(ready_event, 0, &rc);
+    if (rc == NOT_AVAILABLE) {
+      SYSTEM_TIME_TYPE before, after;
+      GET_TIME(&before, &rc);
+      if (rc == NO_ERROR) {
+        WAIT_EVENT(ready_event, 1000000, &rc);
+        if (rc == TIMED_OUT) {
+          GET_TIME(&after, &rc);
+          if (rc == NO_ERROR && after - before >= 1000000)
+            apex_three_slot_entry();
+        }
+      }
+    }
+  }
+  printf("Unexpected finite APEX event behavior: %d\n", rc);
+  for (;;)
+    asm volatile("nop");
 }
 
 static inline int apex_run_three_slots(void (*entry)(void)) {
   apex_three_slot_entry = entry;
   EVENT_NAME_TYPE name = "ready";
-  EVENT_ID_TYPE event;
   RETURN_CODE_TYPE event_rc;
-  CREATE_EVENT(name, &event, &event_rc);
+  CREATE_EVENT(name, &ready_event, &event_rc);
   if (event_rc != NO_ERROR) {
     printf("CREATE_EVENT failed: %d\n", event_rc);
     return 1;
   }
-  CREATE_EVENT(name, &event, &event_rc);
+  CREATE_EVENT(name, &ready_event, &event_rc);
   if (event_rc != NO_ACTION)
     return 1;
-  WAIT_EVENT(event, 0, &event_rc);
+  WAIT_EVENT(ready_event, 0, &event_rc);
   if (event_rc != NOT_AVAILABLE)
     return 1;
-  SET_EVENT(event, &event_rc);
+  SET_EVENT(ready_event, &event_rc);
   if (event_rc != NO_ERROR)
     return 1;
-  WAIT_EVENT(event, 0, &event_rc);
+  WAIT_EVENT(ready_event, 0, &event_rc);
   if (event_rc != NO_ERROR)
     return 1;
-  WAIT_EVENT(event, 0, &event_rc);
+  WAIT_EVENT(ready_event, 0, &event_rc);
   if (event_rc != NO_ERROR)
     return 1;
-  RESET_EVENT(event, &event_rc);
+  RESET_EVENT(ready_event, &event_rc);
   if (event_rc != NO_ERROR)
     return 1;
-  WAIT_EVENT(event, 0, &event_rc);
+  WAIT_EVENT(ready_event, 0, &event_rc);
   if (event_rc != NOT_AVAILABLE)
     return 1;
 

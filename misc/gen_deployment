@@ -366,6 +366,17 @@ def gen_kernel_deployment_h(fd, config):
     if includes:
         add(fd, ["#include <{}>".format(v) for v in sorted(includes)])
         add(fd)
+    if option_value(config, "target.arch") in ("arm", "riscv"):
+        worker_mask = sum(1 << i for i, enabled in enumerate(
+            has_feature(config, "partitions.arinc653_process")) if enabled)
+        sleep_mask = sum(1 << i for i, enabled in enumerate(
+            has_feature(config, "partitions.threads.sleep")) if enabled)
+        if sleep_mask:
+            configs["SMALL_THREAD_SLEEP_MASK"] = sleep_mask
+        if worker_mask:
+            needs.add("SMALL_APEX_WORKER")
+            configs["SMALL_APEX_WORKER_MASK"] = worker_mask
+
     for (key, value) in sorted(configs.items()):
         add(fd, "#define POK_CONFIG_{} {}".format(key, value))
     add(fd)
@@ -402,6 +413,8 @@ def gen_partition_deployment_h(fd, config):
         needs.add("ARINC653_PARTITION")
     if has_feature(config, "arinc653_time"):
         needs.add("ARINC653_TIME")
+    if has_feature(config, "threads.sleep"):
+        needs.add("THREAD_SLEEP")
     if has_feature(config, "arm_sampling"):
         needs.add("ARINC653_SAMPLING")
     if has_feature(config, "arm_fifo"):

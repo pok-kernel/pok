@@ -23,7 +23,7 @@
 
 unsigned long long __udivdi3(unsigned long long num, unsigned long long den);
 
-#ifndef POK_ARCH_ARM
+#if !defined(POK_ARCH_ARM) || defined(POK_NEEDS_THREAD_SLEEP)
 void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
   /* The sleep syscall accepts an unsigned 32-bit delay in microseconds.
    * Keep zero unchanged, but never round a positive delay down. */
@@ -35,6 +35,9 @@ void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
   *return_code = (RETURN_CODE_TYPE)pok_thread_sleep(delay_us);
 }
 
+#endif
+
+#ifndef POK_ARCH_ARM
 void PERIODIC_WAIT(RETURN_CODE_TYPE *return_code) {
   pok_ret_t core_ret;
   core_ret = pok_thread_period_apex();

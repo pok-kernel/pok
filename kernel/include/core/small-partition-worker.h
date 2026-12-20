@@ -1,0 +1,110 @@
+/*
+ *                               POK header
+ *
+ * The following file is a part of the POK project. Any modification should
+ * be made according to the POK licence. You CANNOT use this file or a part
+ * of a file for your own project.
+ *
+ * For more information on the POK licence, please see our LICENCE FILE
+ *
+ * Please follow the coding guidelines described in doc/CODING_GUIDELINES
+ *
+ *                                      Copyright (c) 2026 POK team
+ */
+
+#ifndef POK_CORE_SMALL_PARTITION_WORKER_H
+#define POK_CORE_SMALL_PARTITION_WORKER_H
+
+#include <core/partition.h>
+#include <core/sched.h>
+#include <core/small-partition-stack.h>
+#include <core/syscall.h>
+#include <core/thread.h>
+#include <libc.h>
+
+static inline bool_t pok_small_worker_output(uint32_t base, uint32_t size,
+                                             uint32_t addr, uint32_t len) {
+  return addr >= base && len <= size && addr - base <= size - len;
+}
+
+static inline pok_ret_t pok_small_worker_create(uint8_t pid, uint32_t out,
+                                                uint32_t in,
+                                                uint32_t region_size) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  const uint32_t base = part->base_addr;
+  if (POK_SCHED_CURRENT_THREAD != part->thread_main)
+    return POK_ERRNO_MODE;
+  if (out % _Alignof(uint32_t) || in % _Alignof(pok_thread_attr_t) ||
+      !pok_small_worker_output(base + region_size, region_size, out,
+                               sizeof(uint32_t)) ||
+      !pok_small_worker_output(base + region_size, region_size, in,
+                               sizeof(pok_thread_attr_t)))
+    return POK_ERRNO_EINVAL;
+
+  pok_thread_attr_t attr;
+  memcpy(&attr, (const void *)in, sizeof(attr));
+  uint32_t entry = (uint32_t)attr.entry;
+#ifdef POK_ARCH_ARM
+  if (!(entry & 1u))
+    return POK_ERRNO_EINVAL;
+  entry &= ~1u;
+#else
+  if (entry & 1u)
+    return POK_ERRNO_EINVAL;
+#endif
+  if (!pok_small_worker_output(base, region_size, entry, 2) ||
+      attr.processor_affinity != 0 ||
+      attr.stack_size > pok_small_partition_stack_size(part))
+    return POK_ERRNO_EINVAL;
+
+  uint32_t worker;
+  const pok_ret_t result = pok_partition_thread_create(&worker, &attr, pid);
+  if (result == POK_ERRNO_OK) {
+    pok_sched_stop_thread(worker);
+    *(uint32_t *)out = worker;
+  }
+  return result;
+}
+
+/* Only the init thread can prepare a configured worker for first start. */
+static inline pok_ret_t pok_small_worker_control(uint8_t pid, uint32_t call,
+                                                 uint32_t id, uint32_t arg,
+                                                 uint32_t region_size) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  if (POK_SCHED_CURRENT_THREAD != part->thread_main ||
+      (part->mode != POK_PARTITION_MODE_INIT_COLD &&
+       part->mode != POK_PARTITION_MODE_INIT_WARM))
+    return POK_ERRNO_MODE;
+  if (id < part->thread_index_low ||
+      id - part->thread_index_low >= part->thread_index ||
+      id == part->thread_main)
+    return POK_ERRNO_EINVAL;
+
+  switch (call) {
+  case POK_SYSCALL_THREAD_STATUS: {
+    if (arg % _Alignof(pok_thread_attr_t) ||
+        !pok_small_worker_output(part->base_addr + region_size, region_size,
+                                 arg, sizeof(pok_thread_attr_t)))
+      return POK_ERRNO_EINVAL;
+    pok_thread_attr_t status;
+    memset(&status, 0, sizeof(status));
+    const pok_ret_t result = pok_thread_get_status(id, &status);
+    if (result == POK_ERRNO_OK)
+      memcpy((void *)arg, &status, sizeof(status));
+    return result;
+  }
+  case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+    /* CREATE_PROCESS checks that the worker was left dormant. */
+    return arg == 0 && pok_threads[id].state == POK_STATE_STOPPED
+               ? POK_ERRNO_OK
+               : POK_ERRNO_MODE;
+  case POK_SYSCALL_THREAD_DELAYED_START:
+    if (arg != 0 || pok_threads[id].state != POK_STATE_STOPPED)
+      return POK_ERRNO_MODE;
+    return pok_thread_delayed_start(id, 0);
+  default:
+    return POK_ERRNO_EPERM;
+  }
+}
+
+#endif

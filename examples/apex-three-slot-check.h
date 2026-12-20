@@ -28,25 +28,29 @@ static volatile bool_t pulse_complete;
 static volatile bool_t indefinite_entered;
 static volatile bool_t indefinite_pulse_complete;
 static EVENT_ID_TYPE ready_event;
+static bool_t pulse_after(const volatile bool_t *entered) {
+  RETURN_CODE_TYPE rc;
+  for (unsigned attempt = 0; attempt < 20; ++attempt) {
+    TIMED_WAIT(1000000, &rc);
+    if (rc != NO_ERROR)
+      return FALSE;
+    if (*entered) {
+      SET_EVENT(ready_event, &rc);
+      if (rc != NO_ERROR)
+        return FALSE;
+      RESET_EVENT(ready_event, &rc);
+      return rc == NO_ERROR;
+    }
+  }
+  return FALSE;
+}
+
 static void helper(void) {
   helper_ran = TRUE;
+  pulse_complete = pulse_after(&waiter_entered);
+  if (pulse_complete)
+    indefinite_pulse_complete = pulse_after(&indefinite_entered);
   RETURN_CODE_TYPE rc;
-  TIMED_WAIT(2000000, &rc);
-  if (rc == NO_ERROR && waiter_entered) {
-    SET_EVENT(ready_event, &rc);
-    if (rc == NO_ERROR) {
-      RESET_EVENT(ready_event, &rc);
-      pulse_complete = rc == NO_ERROR;
-    }
-  }
-  TIMED_WAIT(2000000, &rc);
-  if (rc == NO_ERROR && indefinite_entered) {
-    SET_EVENT(ready_event, &rc);
-    if (rc == NO_ERROR) {
-      RESET_EVENT(ready_event, &rc);
-      indefinite_pulse_complete = rc == NO_ERROR;
-    }
-  }
   TIMED_WAIT(1000000000, &rc);
   for (;;)
     asm volatile("nop");

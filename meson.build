@@ -635,6 +635,11 @@ elif arm
     scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule', 'small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-process-priority', 'small-apex-stop-self', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'three-slot-stm32l475-schedule', 'apex-event-stm32l475-schedule', 'apex-event-stop-stm32l475-schedule', 'apex-event-suspend-stm32l475-schedule', 'apex-event-suspend-expiry-stm32l475-schedule']
   endif
 endif
+foreach schedule : arm_examples
+  if scenarios.contains('apex-event-suspend-expiry-' + schedule)
+    scenarios += ['apex-event-suspend-grant-' + schedule]
+  endif
+endforeach
 if scenarios.contains('small-apex-report')
   scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
 endif
@@ -711,6 +716,8 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'examples' / scenario.substring(11)
   elif small_partitions and scenario.startswith('apex-event-suspend-expiry-')
     directory = 'examples' / scenario.substring(26)
+  elif small_partitions and scenario.startswith('apex-event-suspend-grant-')
+    directory = 'examples' / scenario.substring(25)
   elif small_partitions and scenario.startswith('apex-event-suspend-')
     directory = 'examples' / scenario.substring(19)
   elif small_partitions and scenario.startswith('apex-event-stop-')
@@ -862,7 +869,7 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario.startswith('three-slot-')
       config_name = 'config-three-slot.yaml'
-    elif scenario.startswith('apex-event-suspend-expiry-')
+    elif scenario.startswith('apex-event-suspend-expiry-') or scenario.startswith('apex-event-suspend-grant-')
       config_name = 'config-apex-event-expiry.yaml'
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
@@ -957,6 +964,8 @@ foreach scenario : scenarios + example_directories.keys()
         args += ['-DPOK_APEX_EVENT_STOP_TEST=1']
       elif scenario.startswith('apex-event-suspend-expiry-')
         args += ['-DPOK_APEX_EVENT_SUSPEND_TEST=1', '-DPOK_APEX_EVENT_SUSPEND_EXPIRY_TEST=1']
+      elif scenario.startswith('apex-event-suspend-grant-')
+        args += ['-DPOK_APEX_EVENT_SUSPEND_TEST=1', '-DPOK_APEX_EVENT_SUSPEND_EXPIRY_TEST=1', '-DPOK_APEX_EVENT_SUSPEND_GRANT_TEST=1']
       elif scenario.startswith('apex-event-suspend-')
         args += ['-DPOK_APEX_EVENT_SUSPEND_TEST=1']
       endif
@@ -1237,6 +1246,8 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario.startswith('apex-event-suspend-expiry-')
       runner_mode += ['event-expiry']
+    elif scenario.startswith('apex-event-suspend-grant-')
+      runner_mode += ['event-grant']
     endif
     test(scenario + '-qemu', python, args: [files('build-aux/test-rp2350.py'),
       (riscv ? qemu_riscv.full_path() : qemu_arm.full_path()), image] +

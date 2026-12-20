@@ -73,8 +73,10 @@ if "process-id" in sys.argv[3:]:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
-if "event-expiry" in sys.argv[3:]:
-    expected = ["[event] suspended wait deadline verified"]
+if "event-expiry" in sys.argv[3:] or "event-grant" in sys.argv[3:]:
+    expected = (["[event] pre-deadline suspended grant survived expiry"]
+                if "event-grant" in sys.argv[3:]
+                else ["[event] suspended wait deadline verified"])
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[event]", "POK fault:", "POK Cortex-M33 fault",
                                     "POK Hazard3 kernel fault"))]

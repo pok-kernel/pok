@@ -208,6 +208,9 @@ jobs:
       - name: Test APEX buffer polling
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-buffer-qemu
 
+      - name: Test suspended APEX event grant across expiry
+        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs apex-event-suspend-grant-rp2350-schedule-qemu
+
       - name: Test APEX buffer blocking and waiter lifecycle
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-buffer-blocking-qemu small-apex-buffer-full-send-qemu small-apex-buffer-stop-qemu small-apex-buffer-sender-stop-qemu small-apex-buffer-suspend-qemu small-apex-buffer-sender-suspend-qemu
 
@@ -265,6 +268,9 @@ jobs:
 
       - name: Test APEX buffer polling
         run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-buffer-qemu
+
+      - name: Test suspended APEX event grant across expiry
+        run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs apex-event-suspend-grant-rp2350-riscv-schedule-qemu
 
       - name: Test APEX buffer blocking and waiter lifecycle
         run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-buffer-blocking-qemu small-apex-buffer-full-send-qemu small-apex-buffer-stop-qemu small-apex-buffer-sender-stop-qemu small-apex-buffer-suspend-qemu small-apex-buffer-sender-suspend-qemu

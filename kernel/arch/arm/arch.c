@@ -556,6 +556,18 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       result = pok_small_worker_id(POK_CURRENT_THREAD.partition, frame->r12,
                                    addr, frame->r2, REGION_SIZE);
     break;
+  case POK_SYSCALL_THREAD_STOPSELF:
+    if (frame->r12 != 2 || addr != 0 || frame->r2 != 0) {
+      result = POK_ERRNO_EINVAL;
+      break;
+    }
+    if (!(POK_CONFIG_SMALL_APEX_WORKER_MASK &
+          (1u << POK_CURRENT_THREAD.partition)) ||
+        !pok_small_worker_can_stop_self(POK_CURRENT_THREAD.partition))
+      break;
+    current_sp = sp;
+    pok_sched_stop_self();
+    return current_sp;
   case POK_SYSCALL_THREAD_CREATE:
     if (frame->r12 == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK &
                             (1u << POK_CURRENT_THREAD.partition)))

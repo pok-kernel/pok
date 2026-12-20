@@ -23,6 +23,15 @@ run = subprocess.run(
     capture_output=True, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
+if scenario == "small-apex-stop-self":
+    expected = ["[apex-process] STOP_SELF became DORMANT without returning"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-process]", "POK fault:", "POK Cortex-M",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if scenario == "small-apex-process-id":
     expected = ["[apex-process] Worker identity and RUNNING status verified"]
     observed = [line for line in run.stdout.splitlines()

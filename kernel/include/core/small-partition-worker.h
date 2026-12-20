@@ -38,6 +38,15 @@ static inline pok_ret_t pok_small_worker_id(uint8_t pid, uint32_t arity,
   return pok_sched_get_current((uint32_t *)out);
 }
 
+static inline bool_t pok_small_worker_can_stop_self(uint8_t pid) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  const uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  return part->mode == POK_PARTITION_MODE_NORMAL &&
+         tid >= part->thread_index_low &&
+         tid - part->thread_index_low < part->thread_index &&
+         tid != part->thread_main && tid != part->thread_error;
+}
+
 static inline pok_ret_t pok_small_worker_create(uint8_t pid, uint32_t out,
                                                 uint32_t in,
                                                 uint32_t region_size) {

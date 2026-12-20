@@ -641,7 +641,7 @@ foreach schedule : arm_examples
   endif
 endforeach
 if scenarios.contains('small-apex-report') or ((rp2350 or riscv) and get_option('rp2350_event_bench'))
-  scenarios += ['small-apex-event-broadcast']
+  scenarios += ['small-apex-event-broadcast', 'small-apex-event-reference']
 endif
 if scenarios.contains('small-apex-report')
   scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
@@ -729,6 +729,8 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'examples' / scenario.substring(16)
   elif small_partitions and scenario.startswith('apex-event-')
     directory = 'examples' / scenario.substring(11)
+  elif small_partitions and scenario == 'small-apex-event-reference'
+    directory = 'testsuite/unitary_tests/arinc653_event_lifecycle'
   elif small_partitions
     if scenario == 'small-apex-warm-restart'
       directory = 'examples/small-apex-handler'
@@ -872,6 +874,12 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_time_rr' and (ppc or sparc)
       config_name = ppc ? 'config-rr-prep.yaml' : 'config-rr-leon3.yaml'
     endif
+    if scenario == 'small-apex-event-reference'
+      config_name = 'config-stm32.yaml'
+      if rp2350 or riscv
+        config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
+      endif
+    endif
     if scenario == 'small-apex-event-broadcast' and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
@@ -920,7 +928,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario.startswith('yaml-framed-queue-')
       partition_source_dir = directory
     endif
-    if scenario == 'small-apex-event-broadcast'
+    if scenario in ['small-apex-event-broadcast', 'small-apex-event-reference']
       partition_source_dir = directory
     endif
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
@@ -998,7 +1006,7 @@ foreach scenario : scenarios + example_directories.keys()
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif
-      if scenario in ['standalone_events', 'arinc653_event_lifecycle', 'small-apex-event-broadcast'] or (scenario.startswith('apex-event-') and (name == 'pr1' or rp2350 or riscv))
+      if scenario in ['standalone_events', 'arinc653_event_lifecycle', 'small-apex-event-broadcast', 'small-apex-event-reference'] or (scenario.startswith('apex-event-') and (name == 'pr1' or rp2350 or riscv))
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
       endif
       if scenario == 'arinc653_buffer_lifecycle' and name == 'pr1'
@@ -1049,6 +1057,9 @@ foreach scenario : scenarios + example_directories.keys()
   endif
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
+      endif
+      if scenario == 'small-apex-event-reference'
+        source_args += ['-DPOK_SMALL_EVENT_REFERENCE=1']
       endif
       if scenario == 'arinc653_errors_numeric'
         source_args += [ppc ? '-DPOK_PREP_NUMERIC_RECOVERY' : '-DPOK_LEON3_NUMERIC_RECOVERY']
@@ -1219,7 +1230,7 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += [scenario]
     elif scenario == 'small-apex-process-priority'
       runner_mode += ['process-priority']
-    elif scenario == 'small-apex-event-broadcast'
+    elif scenario in ['small-apex-event-broadcast', 'small-apex-event-reference']
       runner_mode += [scenario]
     elif scenario == 'small-apex-process-id'
       runner_mode += ['process-id']

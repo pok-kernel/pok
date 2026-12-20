@@ -14,6 +14,9 @@
 
 #include <arinc653/event.h>
 #include <arinc653/process.h>
+#ifdef POK_SMALL_EVENT_REFERENCE
+#include <arinc653/partition.h>
+#endif
 #include <core/partition.h>
 #include <core/shutdown.h>
 #include <core/thread.h>
@@ -115,11 +118,29 @@ static void controller(void) {
 }
 
 int main(void) {
+#ifdef POK_SMALL_EVENT_REFERENCE
+  PROCESS_ID_TYPE controller_id;
+  RETURN_CODE_TYPE rc;
+  PROCESS_ATTRIBUTE_TYPE attr = {
+      .ENTRY_POINT = controller,
+      .BASE_PRIORITY = 5,
+      .STACK_SIZE = POK_DEFAULT_STACK_SIZE,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .DEADLINE = SOFT,
+      .NAME = "controller",
+  };
+  CREATE_PROCESS(&attr, &controller_id, &rc);
+  check(rc == NO_ERROR, "controller create");
+  START(controller_id, &rc);
+  check(rc == NO_ERROR, "controller start");
+#else
   uint32_t native_id;
   pok_thread_attr_t attr = {.entry = controller, .priority = 5};
   check(pok_thread_create(&native_id, &attr) == POK_ERRNO_OK,
         "controller create");
   RETURN_CODE_TYPE rc;
+#endif
   EVENT_NAME_TYPE name = "test";
   CREATE_EVENT(name, &event, &rc);
   check(rc == NO_ERROR, "create event");
@@ -137,6 +158,10 @@ int main(void) {
     CREATE_PROCESS(&process, &peers[i], &rc);
     check(rc == NO_ERROR, "create waiter");
   }
+#ifdef POK_SMALL_EVENT_REFERENCE
+  SET_PARTITION_MODE(NORMAL, &rc);
+#else
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
+#endif
   return 0;
 }

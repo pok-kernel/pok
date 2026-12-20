@@ -488,6 +488,11 @@ jobs:
           build-aux/test-ppc-prep build-ppc arinc653_errors '[hm] application error attributed to receiver'
           grep -F '[hm] ' build-ppc/arinc653_errors.log |
             diff -u examples/arinc653-errors/expected-prep.txt -
+      - name: Verify APEX numeric-error recovery on PowerPC PReP
+        run: |
+          build-aux/test-ppc-prep build-ppc arinc653_errors_numeric '[hm] application error attributed to receiver'
+          grep -F '[hm] ' build-ppc/arinc653_errors_numeric.log |
+            diff -u examples/arinc653-errors/expected.txt -
       - name: Verify APEX buffer lifecycle on PowerPC PReP
         run: |
           meson configure build-ppc -Dprep_apex_buffer=true

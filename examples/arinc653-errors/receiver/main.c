@@ -58,7 +58,7 @@ static void handle_error(void) {
     finish();
   }
 
-#if defined(__powerpc__) ||                                                    \
+#if (defined(__powerpc__) && !defined(POK_PREP_NUMERIC_RECOVERY)) ||           \
     (defined(__sparc__) && !defined(POK_LEON3_NUMERIC_RECOVERY))
   if (rc != NO_ERROR || status.ERROR_CODE != APPLICATION_ERROR ||
       status.FAILED_PROCESS_ID != 1 || status.LENGTH != 1 ||
@@ -92,7 +92,7 @@ static void receive_values(void) {
       if (!apex_application_report_checks())
         fail("application report failed");
       faulted = TRUE;
-#if defined(__powerpc__) ||                                                    \
+#if (defined(__powerpc__) && !defined(POK_PREP_NUMERIC_RECOVERY)) ||           \
     (defined(__sparc__) && !defined(POK_LEON3_NUMERIC_RECOVERY))
       APEX_BYTE warm_request[] = {'R'};
       RETURN_CODE_TYPE restart_rc;

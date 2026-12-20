@@ -505,7 +505,7 @@ libpok_c = libpok_arch + files(
 
 scenarios = ppc ? ['ppc_hello'] : get_option('pok_tests')
 if ppc and get_option('prep_warm_recovery')
-  scenarios += ['arinc653_errors']
+  scenarios += ['arinc653_errors', 'arinc653_errors_numeric']
 endif
 if ppc and get_option('prep_apex_time')
   scenarios += ['arinc653_time', 'arinc653_time_rr']
@@ -804,7 +804,7 @@ foreach scenario : scenarios + example_directories.keys()
     if sparc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-leon3.yaml'
     endif
-    if ppc and scenario in ['arinc653_errors', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
+    if ppc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-prep.yaml'
     endif
     if scenario == 'arinc653_time_rr' and (ppc or sparc)
@@ -904,7 +904,7 @@ foreach scenario : scenarios + example_directories.keys()
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
       endif
       if scenario == 'arinc653_errors_numeric'
-        source_args += ['-DPOK_LEON3_NUMERIC_RECOVERY']
+        source_args += [ppc ? '-DPOK_PREP_NUMERIC_RECOVERY' : '-DPOK_LEON3_NUMERIC_RECOVERY']
       endif
       if scenario.startswith('periodic-')
         source_args += ['-DPOK_SMALL_PERIODIC_TEST=1']

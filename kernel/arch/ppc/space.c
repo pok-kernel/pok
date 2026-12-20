@@ -13,6 +13,8 @@
  */
 
 #include <bsp.h>
+#include <core/error.h>
+#include <core/partition.h>
 #include <core/sched.h>
 #include <errno.h>
 #include <libc.h>
@@ -208,5 +210,26 @@ void pok_arch_dsi_int(uint32_t dar, uint32_t dsisr) {
   printf("[DEBUG] Infinite loop in pok_arch_dsi_int\n");
 #endif
   while (1)
+    ;
+}
+
+void pok_arch_program_int(uint32_t pc, uint32_t srr1) {
+  const uint32_t pid = POK_SCHED_CURRENT_PARTITION;
+  const uint32_t tid = POK_SCHED_CURRENT_THREAD;
+  /* The guest software divide helper uses a dedicated unconditional trap.
+   * Check the saved cause and the instruction within this partition only. */
+  if ((srr1 & 0x00020000u) && pid < POK_CONFIG_NB_PARTITIONS &&
+      (pc & 3u) == 0 && spaces[pid].size >= sizeof(uint32_t) &&
+      pc <= spaces[pid].size - sizeof(uint32_t) &&
+      tid >= pok_partitions[pid].thread_index_low &&
+      tid < pok_partitions[pid].thread_index_high &&
+      pok_partitions[pid].thread_error != 0 &&
+      tid != pok_partitions[pid].thread_error &&
+      *(const uint32_t *)(spaces[pid].phys_base + pc) == 0x0fe0504bu) {
+    pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
+    pok_sched_stop_thread(tid);
+    pok_sched_activate_error_thread();
+  }
+  for (;;)
     ;
 }

@@ -171,7 +171,18 @@ alignment_0600:
 
         . = base + 0x700
 program_0700:
-        b reserved_2F00
+        mtsprg  3,%r3
+        mtsprg  2,%r4
+        mfcr    %r3
+        mfsrr1  %r4
+        andi.   %r4,%r4,MSR_PR
+        beq     failed
+        mr      %r4,%r1
+        mfsprg  %r1,1
+        stwu    %r4,-FRAME_SIZE(%r1)
+        SAVE_REGS
+        bl      pok_arch_program_int
+        b       pok_arch_rfi
 
         . = base + 0x800
 fp_unavailable_0800:

@@ -51,10 +51,15 @@ if any(mode in sys.argv[3:] for mode in ("sampling", "report", "handler")):
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
-if any(mode in sys.argv[3:] for mode in ("semaphore", "semaphore-blocking")):
-    expected = (["[semaphore] timeout and blocking wakeup verified"]
-                if "semaphore-blocking" in sys.argv[3:] else
-                ["[semaphore] nonblocking checks passed"])
+semaphore_markers = {
+    "semaphore": "[semaphore] nonblocking checks passed",
+    "semaphore-blocking": "[semaphore] timeout and blocking wakeup verified",
+    "semaphore-lifecycle": "[semaphore] suspended grant verified",
+    "semaphore-stop": "[semaphore] stopped waiter cancellation verified",
+}
+semaphore_mode = next((mode for mode in semaphore_markers if mode in sys.argv[3:]), None)
+if semaphore_mode is not None:
+    expected = [semaphore_markers[semaphore_mode]]
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[semaphore]", "[event]", "POK fault:",
                                     "POK Cortex-M33 fault", "POK Cortex-M4 fault",

@@ -636,7 +636,7 @@ elif arm
   endif
 endif
 if scenarios.contains('small-apex-report')
-  scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking']
+  scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
 endif
 standalone_tests = {
   'standalone_events': ['examples/events', 'POK_EVENTS_EXAMPLE_SMOKE_TEST', 'I received a signal '],
@@ -711,6 +711,9 @@ foreach scenario : scenarios + example_directories.keys()
       directory = 'examples/small-apex-handler'
     else
       directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
+    if scenario == 'small-apex-semaphore-stop'
+      directory = 'examples/small-apex-semaphore-lifecycle'
+    endif
     endif
   elif sparc and scenario == 'sparc_hello'
     directory = 'testsuite/sparc/hello'
@@ -835,7 +838,7 @@ foreach scenario : scenarios + example_directories.keys()
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
     endif
-    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore', 'small-apex-semaphore-blocking'] and (rp2350 or riscv)
+    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
     config = files((generated_arm ? spar_output : directory) / config_name)
@@ -853,7 +856,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
       partition_source_dir = 'examples/stm32l475-schedule'
     endif
-    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore', 'small-apex-semaphore-blocking']
+    if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
       partition_source_dir = directory
     endif
     foreach line : manifest.strip().split('\n')
@@ -863,6 +866,9 @@ foreach scenario : scenarios + example_directories.keys()
       header = configure_file(input: config, output: target + '.h',
         command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
       args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
+      if scenario == 'small-apex-semaphore-stop'
+        args += ['-DPOK_APEX_SEM_STOP_TEST=1']
+      endif
       if scenario.startswith('apex-event-stop-')
         args += ['-DPOK_APEX_EVENT_STOP_TEST=1']
       elif scenario.startswith('apex-event-suspend-expiry-')
@@ -1093,6 +1099,10 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['semaphore']
     elif scenario == 'small-apex-semaphore-blocking'
       runner_mode += ['semaphore-blocking']
+    elif scenario == 'small-apex-semaphore-lifecycle'
+      runner_mode += ['semaphore-lifecycle']
+    elif scenario == 'small-apex-semaphore-stop'
+      runner_mode += ['semaphore-stop']
     endif
     if scenario.startswith('apex-event-suspend-expiry-')
       runner_mode += ['event-expiry']

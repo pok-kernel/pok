@@ -24,10 +24,15 @@ run = subprocess.run(
 )
 print(run.stdout, end="")
 print(run.stderr, end="", file=sys.stderr)
-if scenario in ("small-apex-semaphore", "small-apex-semaphore-blocking"):
-    expected = (["[semaphore] timeout and blocking wakeup verified"]
-                if scenario == "small-apex-semaphore-blocking" else
-                ["[semaphore] nonblocking checks passed"])
+semaphore_markers = {
+    "small-apex-semaphore": "[semaphore] nonblocking checks passed",
+    "small-apex-semaphore-blocking": "[semaphore] timeout and blocking wakeup verified",
+    "small-apex-semaphore-lifecycle": "[semaphore] suspended grant verified",
+    "small-apex-semaphore-stop": "[semaphore] stopped waiter cancellation verified",
+}
+semaphore_mode = next((mode for mode in semaphore_markers if mode == scenario), None)
+if semaphore_mode is not None:
+    expected = [semaphore_markers[semaphore_mode]]
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[semaphore]", "[event]", "POK fault:",
                                     "POK Cortex-M33 fault", "POK Cortex-M4 fault",

@@ -58,6 +58,18 @@ static inline pok_ret_t pok_small_semaphore_create(uint8_t pid, uint32_t arity,
   return rc;
 }
 
+static inline bool_t pok_small_semaphore_pending_peer(uint8_t pid,
+                                                      uint32_t arity,
+                                                      uint32_t tid,
+                                                      uint32_t op) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  return (POK_CONFIG_SMALL_SEMAPHORE_MASK & (1u << pid)) && arity == 2 &&
+         op == 1 && tid >= part->thread_index_low &&
+         tid - part->thread_index_low < part->thread_index &&
+         tid != POK_SCHED_CURRENT_THREAD && tid != part->thread_main &&
+         tid != part->thread_error && pok_threads[tid].apex_sem_pending;
+}
+
 static inline pok_ret_t pok_small_semaphore_operation(uint8_t pid,
                                                       uint32_t arity,
                                                       uint32_t id, uint32_t in,

@@ -653,6 +653,10 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     frame->r0 = pok_small_event_wait(POK_CURRENT_THREAD.partition, frame->r12,
                                      addr, frame->r2);
     return current_sp;
+  case POK_SYSCALL_THREAD_STOP:
+    result = pok_small_event_stop_peer(POK_CURRENT_THREAD.partition, frame->r12,
+                                       addr, frame->r2);
+    break;
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(POK_CURRENT_THREAD.partition, frame->r12,
                                    addr, frame->r2);

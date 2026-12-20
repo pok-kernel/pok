@@ -34,6 +34,28 @@ static inline void pok_small_event_clear_wait(uint32_t tid) {
   small_event_granted[tid] = FALSE;
 }
 
+static inline pok_ret_t pok_small_event_stop_peer(uint8_t pid, uint32_t arity,
+                                                  uint32_t tid, uint32_t op) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  if (!(POK_CONFIG_SMALL_EVENT_MASK & (1u << pid)))
+    return POK_ERRNO_EPERM;
+  if (arity != 2 || op != 1 || tid < part->thread_index_low ||
+      tid - part->thread_index_low >= part->thread_index ||
+      tid == POK_SCHED_CURRENT_THREAD || tid == part->thread_main ||
+      tid == part->thread_error)
+    return POK_ERRNO_PARAM;
+  if (pok_threads[tid].state == POK_STATE_STOPPED)
+    return POK_ERRNO_READY;
+  if (!small_event_waiting[tid] ||
+      (pok_threads[tid].state != POK_STATE_WAITING &&
+       pok_threads[tid].state != POK_STATE_LOCK))
+    return POK_ERRNO_MODE;
+
+  pok_small_event_clear_wait(tid);
+  pok_sched_stop_thread(tid);
+  return POK_ERRNO_OK;
+}
+
 extern pok_lockobj_t pok_partitions_lockobjs[POK_CONFIG_NB_LOCKOBJECTS + 1];
 
 static inline void pok_small_event_restart(uint8_t pid) {

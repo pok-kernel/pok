@@ -648,16 +648,28 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     }
     break;
 #endif
+#if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
+    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
+  case POK_SYSCALL_THREAD_STOP:
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+    if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
+                                         frame->r12, addr, frame->r2)) {
+      result = pok_thread_stop_apex(addr);
+      break;
+    }
+#endif
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    result = pok_small_event_stop_peer(POK_CURRENT_THREAD.partition, frame->r12,
+                                       addr, frame->r2);
+#endif
+    break;
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
   case POK_SMALL_EVENT_WAIT_SVC:
     current_sp = sp;
     frame->r0 = pok_small_event_wait(POK_CURRENT_THREAD.partition, frame->r12,
                                      addr, frame->r2);
     return current_sp;
-  case POK_SYSCALL_THREAD_STOP:
-    result = pok_small_event_stop_peer(POK_CURRENT_THREAD.partition, frame->r12,
-                                       addr, frame->r2);
-    break;
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(POK_CURRENT_THREAD.partition, frame->r12,
                                    addr, frame->r2);
@@ -717,12 +729,27 @@ uint32_t pok_arm_syscall(uint32_t sp) {
                                        frame->r2, REGION_SIZE);
     break;
   case POK_SYSCALL_THREAD_RESUME:
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+    if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
+                                         frame->r12, addr, frame->r2)) {
+      current_sp = sp;
+      frame->r0 = pok_thread_resume_apex(addr);
+      return current_sp;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     result = pok_small_event_suspend_resume(POK_CURRENT_THREAD.partition,
                                             frame->r12, addr, frame->r2, TRUE);
 #endif
     break;
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+    if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
+                                         frame->r12, addr, frame->r2)) {
+      result = pok_thread_suspend_apex(addr);
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     if (frame->r2 == 1) {
       result = pok_small_event_suspend_resume(

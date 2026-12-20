@@ -157,12 +157,23 @@ static void syscall(struct context *ctx, uint32_t pid) {
       result = pok_cons_write((const char *)addr, length) ? POK_ERRNO_OK
                                                           : POK_ERRNO_EINVAL;
     break;
+#if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
+    defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
+  case POK_SYSCALL_THREAD_STOP:
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+    if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
+      result = pok_thread_stop_apex(addr);
+      break;
+    }
+#endif
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    result = pok_small_event_stop_peer(pid, arity, addr, length);
+#endif
+    break;
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
   case POK_SMALL_EVENT_WAIT_SVC:
     result = pok_small_event_wait(pid, arity, addr, length);
-    break;
-  case POK_SYSCALL_THREAD_STOP:
-    result = pok_small_event_stop_peer(pid, arity, addr, length);
     break;
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(pid, arity, addr, length);
@@ -213,11 +224,23 @@ static void syscall(struct context *ctx, uint32_t pid) {
       result = pok_small_worker_create(pid, addr, length, REGION_SIZE);
     break;
   case POK_SYSCALL_THREAD_RESUME:
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+    if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
+      result = pok_thread_resume_apex(addr);
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     result = pok_small_event_suspend_resume(pid, arity, addr, length, TRUE);
 #endif
     break;
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+    if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
+      result = pok_thread_suspend_apex(addr);
+      break;
+    }
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     if (length == 1) {
       result = pok_small_event_suspend_resume(pid, arity, addr, length, FALSE);

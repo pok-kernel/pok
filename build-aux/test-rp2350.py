@@ -35,6 +35,15 @@ if "small-apex-event-broadcast" in sys.argv[3:]:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
+if "small-apex-event-reference" in sys.argv[3:]:
+    expected = ["[apex-process] Event waiter lifecycle verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-process]", "POK fault:", "POK Cortex-M",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if "process-priority" in sys.argv[3:]:
     expected = ["[apex-process] SET_PRIORITY changed current but not base priority"]
     observed = [line for line in run.stdout.splitlines()

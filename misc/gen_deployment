@@ -288,8 +288,14 @@ def gen_kernel_deployment_h(fd, config):
     blocking_blackboards = [
         count if enabled else 0 for count, enabled in
         zip(blackboards, has_feature(config, "partitions.blackboard_blocking"))]
-    lockobjects = add_lists([semaphores, mutexes, events, buffers, blackboards,
-                             blocking_blackboards])
+    blocking_buffer_slots = [
+        3 * count if enabled else 0 for count, enabled in
+        zip(buffers, has_feature(config, "partitions.buffer_blocking"))]
+    buffer_event_slots = [
+        0 if enabled else count for count, enabled in
+        zip(buffers, has_feature(config, "partitions.buffer_blocking"))]
+    lockobjects = add_lists([semaphores, mutexes, events, buffer_event_slots,
+                             blackboards, blocking_blackboards, blocking_buffer_slots])
     if sum(lockobjects):
         needs.add("LOCKOBJECTS")
         configs["NB_LOCKOBJECTS"] =  sum(lockobjects)
@@ -408,10 +414,10 @@ def gen_kernel_deployment_h(fd, config):
         sleep_mask = sum(1 << i for i, enabled in enumerate(
             has_feature(config, "partitions.threads.sleep")) if enabled)
         event_mask = sum(1 << i for i, count in
-                         enumerate(add_lists([events, buffers, blackboards])) if count)
+                         enumerate(add_lists([events, buffer_event_slots, blackboards])) if count)
         if event_mask:
             configs["SMALL_EVENT_MASK"] = event_mask
-        sem_mask = sum(1 << i for i, count in enumerate(add_lists([semaphores, blocking_blackboards])) if count)
+        sem_mask = sum(1 << i for i, count in enumerate(add_lists([semaphores, blocking_blackboards, blocking_buffer_slots])) if count)
         if sem_mask:
             configs["SMALL_SEMAPHORE_MASK"] = sem_mask
         handler_mask = sum(1 << i for i, enabled in enumerate(
@@ -505,6 +511,8 @@ def gen_partition_deployment_h(fd, config):
             if option_value(config, "threads.count") != 1:
                 raise ValueError("buffer polling without a kernel lock requires exactly one thread")
             needs.add("BUFFER_SINGLE_THREAD_POLL")
+        if has_feature(config, "buffer_blocking"):
+            needs.update(("BUFFER_BLOCKING", "SEMAPHORES"))
         needs.update(("MIDDLEWARE", "BUFFERS"))
         if has_feature(config, "arinc653_buffer"):
             needs.add("ARINC653_BUFFER")

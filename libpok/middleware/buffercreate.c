@@ -18,6 +18,9 @@
 #ifdef POK_NEEDS_BUFFERS
 
 #include <core/event.h>
+#ifdef POK_NEEDS_BUFFER_BLOCKING
+#include <core/semaphore.h>
+#endif
 #include <core/time.h>
 #include <errno.h>
 #include <libc/string.h>
@@ -41,14 +44,25 @@ pok_ret_t pok_buffer_create(char *name, const pok_port_size_t size,
         return POK_ERRNO_READY;
       }
 
-#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+#if defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL) ||                            \
+    defined(POK_NEEDS_BUFFER_BLOCKING)
       if (!msg_size || !size || size % msg_size ||
           pok_buffers_data_index > POK_BUFFER_STORAGE_CAPACITY ||
           size > POK_BUFFER_STORAGE_CAPACITY - pok_buffers_data_index)
         return POK_ERRNO_EINVAL;
 #endif
 
+#ifdef POK_NEEDS_BUFFER_BLOCKING
+      const pok_sem_value_t capacity = size / msg_size;
+      ret = pok_sem_create(&pok_buffers[n].copy_lock, 1, 1, discipline);
+      if (ret == POK_ERRNO_OK)
+        ret = pok_sem_create(&pok_buffers[n].items, 0, capacity, discipline);
+      if (ret == POK_ERRNO_OK)
+        ret = pok_sem_create(&pok_buffers[n].slots, capacity, capacity,
+                             discipline);
+#else
       ret = pok_event_create(&pok_buffers[n].lock);
+#endif
 
       if (ret != POK_ERRNO_OK) {
         return ret;

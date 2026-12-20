@@ -40,6 +40,11 @@ typedef struct {
   pok_range_t waiting_processes;
   pok_queueing_discipline_t discipline;
   pok_event_id_t lock;
+#ifdef POK_NEEDS_BUFFER_BLOCKING
+  pok_sem_id_t copy_lock;
+  pok_sem_id_t items;
+  pok_sem_id_t slots;
+#endif
 } pok_buffer_t;
 
 typedef struct {

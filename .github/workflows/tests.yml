@@ -208,6 +208,9 @@ jobs:
       - name: Test APEX blackboard polling
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-blackboard-qemu
 
+      - name: Test APEX blackboard blocking and reader lifecycle
+        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-blackboard-blocking-qemu small-apex-blackboard-stop-qemu small-apex-blackboard-suspend-qemu
+
   pico2-hazard3:
     name: Pico 2 Hazard3
     runs-on: ubuntu-26.04
@@ -242,6 +245,9 @@ jobs:
 
       - name: Test APEX blackboard polling
         run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-blackboard-qemu
+
+      - name: Test APEX blackboard blocking and reader lifecycle
+        run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-blackboard-blocking-qemu small-apex-blackboard-stop-qemu small-apex-blackboard-suspend-qemu
 
   ramses-queueing:
     name: RAMSES queuing smoke test

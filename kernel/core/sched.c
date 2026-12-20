@@ -49,7 +49,8 @@ extern pok_lockobj_t pok_partitions_lockobjs[];
 /* Synchronous UART output from the scheduler can overrun a partition slot
  * on the physical Pico 2. Keep assertions and fault diagnostics enabled. */
 #if defined(POK_NEEDS_DEBUG) &&                                                \
-    (!defined(__riscv) || defined(POK_RP2350_RISCV_QEMU))
+    (!defined(__riscv) || defined(POK_RP2350_RISCV_QEMU)) &&                   \
+    (!defined(POK_ARM_RP2350) || defined(POK_RP2350_QEMU))
 #define POK_SCHED_TRACE 1
 #endif
 

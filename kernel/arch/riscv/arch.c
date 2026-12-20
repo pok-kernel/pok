@@ -178,6 +178,18 @@ static void syscall(struct context *ctx, uint32_t pid) {
       result = pok_partition_set_mode_current(POK_PARTITION_MODE_NORMAL);
     break;
 #endif
+#if defined(POK_NEEDS_THREAD_SLEEP) && defined(POK_NEEDS_SMALL_APEX_WORKER)
+  case POK_SYSCALL_THREAD_PERIOD:
+    if (arity != 2 || addr != 1 || length != 0 ||
+        !(POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
+      break;
+    if (POK_CURRENT_THREAD.period == 0 ||
+        POK_CURRENT_THREAD.period == INFINITE_TIME_VALUE)
+      result = POK_ERRNO_MODE;
+    else
+      result = pok_sched_end_period();
+    break;
+#endif
 #ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
   case POK_SYSCALL_THREAD_SLEEP:
     if (arity != 2 || length != 0 ||

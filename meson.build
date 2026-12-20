@@ -615,6 +615,9 @@ if rp2350 or riscv
   if rp2350_qemu and scenarios.length() != 0
     scenarios += [riscv ? 'rp2350-riscv-sampling' : 'rp2350-sampling']
   endif
+  if (rp2350_qemu or get_option('rp2350_periodic_bench')) and scenarios.length() != 0
+    scenarios += ['periodic-' + arm_examples[0]]
+  endif
 elif arm
   if ramses_output != '' or ocarina_output != '' or (spar_output != '' and not arm_aadl)
     error('Cortex-M4 supports only the STM32 Spar deployment')
@@ -623,7 +626,7 @@ elif arm
   if arm_aadl and spar_example == 'stm32l475-schedule'
     scenarios = ['stm32l475-aadl-schedule']
   elif not arm_rtt and qemu_arm.found() and get_option('pok_examples').length() == 0
-    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single']
+    scenarios += arm_fault_probes.keys() + ['stm32l475-fault-single', 'periodic-stm32l475-schedule']
   endif
 endif
 standalone_tests = {
@@ -681,6 +684,8 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'examples/stm32l475-hello'
   elif scenario == 'stm32l475-aadl-schedule' or arm_fault_probes.has_key(scenario)
     directory = 'examples/stm32l475-schedule'
+  elif small_partitions and scenario.startswith('periodic-')
+    directory = 'examples' / scenario.substring(9)
   elif small_partitions
     directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
   elif sparc and scenario == 'sparc_hello'
@@ -882,6 +887,9 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       if scenario == 'arinc653_errors_numeric'
         source_args += ['-DPOK_LEON3_NUMERIC_RECOVERY']
+      endif
+      if scenario.startswith('periodic-')
+        source_args += ['-DPOK_SMALL_PERIODIC_TEST=1']
       endif
       if scenario == 'stm32l475-aadl-schedule'
         source_args += ['-DPOK_AADL_SCHEDULE_TEST']

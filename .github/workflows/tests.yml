@@ -197,7 +197,7 @@ jobs:
       - name: Test RP2350 Cortex-M33 scheduling and MPU recovery in QEMU
         run: |
           PATH=/usr/bin:/bin /usr/bin/meson setup build-pico2-qemu --cross-file build-aux/cross/pico2.ini -Drp2350_qemu=true
-          /usr/bin/meson test -C build-pico2-qemu --print-errorlogs rp2350-schedule-qemu rp2350-sampling-qemu
+          /usr/bin/meson test -C build-pico2-qemu --print-errorlogs rp2350-schedule-qemu periodic-rp2350-schedule-qemu rp2350-sampling-qemu
 
   pico2-hazard3:
     name: Pico 2 Hazard3
@@ -223,7 +223,7 @@ jobs:
       - name: Test RP2350 Hazard3 scheduling and PMP in QEMU
         run: |
           PATH=/usr/bin:/bin /usr/bin/meson setup build-pico2-riscv-qemu --cross-file "$RUNNER_TEMP/pico2-riscv.ini" -Drp2350_qemu=true
-          /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs rp2350-riscv-schedule-qemu rp2350-riscv-sampling-qemu
+          /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs rp2350-riscv-schedule-qemu periodic-rp2350-riscv-schedule-qemu rp2350-riscv-sampling-qemu
 
   ramses-queueing:
     name: RAMSES queuing smoke test

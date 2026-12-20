@@ -667,6 +667,21 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     frame->r0 = pok_partition_set_mode_current(POK_PARTITION_MODE_NORMAL);
     return current_sp;
 #endif
+#if defined(POK_NEEDS_THREAD_SLEEP) && defined(POK_NEEDS_SMALL_APEX_WORKER)
+  case POK_SYSCALL_THREAD_PERIOD:
+    if (frame->r12 != 2 || addr != 1 || frame->r2 != 0 ||
+        !(POK_CONFIG_SMALL_APEX_WORKER_MASK &
+          (1u << POK_CURRENT_THREAD.partition)))
+      break;
+    if (POK_CURRENT_THREAD.period == 0 ||
+        POK_CURRENT_THREAD.period == INFINITE_TIME_VALUE) {
+      result = POK_ERRNO_MODE;
+      break;
+    }
+    current_sp = sp;
+    frame->r0 = pok_sched_end_period();
+    return current_sp;
+#endif
 #ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
   case POK_SYSCALL_THREAD_SLEEP:
     if (frame->r12 != 2 || frame->r2 != 0 ||

@@ -21,6 +21,11 @@
 static inline bool_t apex_timed_wait_checks(void) {
   SYSTEM_TIME_TYPE before, after;
   RETURN_CODE_TYPE rc;
+#ifndef POK_SMALL_PERIODIC_TEST
+  PERIODIC_WAIT(&rc);
+  if (rc != INVALID_MODE)
+    return FALSE;
+#endif
   TIMED_WAIT(-1, &rc);
   if (rc != INVALID_PARAM)
     return FALSE;
@@ -35,5 +40,20 @@ static inline bool_t apex_timed_wait_checks(void) {
     return FALSE;
   GET_TIME(&after, &rc);
   return rc == NO_ERROR && after - before >= 2000001;
+}
+static inline bool_t apex_periodic_release_checks(void) {
+  SYSTEM_TIME_TYPE before, after;
+  RETURN_CODE_TYPE rc;
+  PERIODIC_WAIT(&rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  GET_TIME(&before, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  PERIODIC_WAIT(&rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  GET_TIME(&after, &rc);
+  return rc == NO_ERROR && after - before >= 4000000;
 }
 #endif

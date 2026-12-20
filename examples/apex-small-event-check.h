@@ -44,7 +44,12 @@ static void helper(void) {
     SUSPEND(suspended_waiter, &rc);
     if (rc != NO_ERROR)
       break;
-#ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+#if defined(POK_APEX_EVENT_SUSPEND_GRANT_TEST)
+    SYSTEM_TIME_TYPE now;
+    GET_TIME(&now, &rc);
+    if (rc != NO_ERROR || now >= suspend_deadline)
+      break;
+#elif defined(POK_APEX_EVENT_SUSPEND_EXPIRY_TEST)
     SYSTEM_TIME_TYPE now;
     do {
       GET_TIME(&now, &rc);
@@ -60,6 +65,13 @@ static void helper(void) {
     RESET_EVENT(ready_event, &rc);
     if (rc != NO_ERROR)
       break;
+#ifdef POK_APEX_EVENT_SUSPEND_GRANT_TEST
+    do {
+      GET_TIME(&now, &rc);
+    } while (rc == NO_ERROR && !suspend_returned && now <= suspend_deadline);
+    if (rc != NO_ERROR || suspend_returned)
+      break;
+#endif
     TIMED_WAIT(1000000, &rc);
     if (rc != NO_ERROR || suspend_returned)
       break;
@@ -69,7 +81,11 @@ static void helper(void) {
     TIMED_WAIT(1000000, &rc);
     if (rc == NO_ERROR && suspend_completed) {
 #ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
+#ifdef POK_APEX_EVENT_SUSPEND_GRANT_TEST
+      printf("[event] pre-deadline suspended grant survived expiry\n");
+#else
       printf("[event] suspended wait deadline verified\n");
+#endif
       pok_shutdown();
 #else
       apex_three_slot_entry();
@@ -94,7 +110,11 @@ static void check_workers(void) {
   suspend_entered = TRUE;
 #ifdef POK_APEX_EVENT_SUSPEND_EXPIRY_TEST
   WAIT_EVENT(ready_event, EVENT_SUSPEND_TIMEOUT_NS, &rc);
+#ifdef POK_APEX_EVENT_SUSPEND_GRANT_TEST
+  suspend_completed = rc == NO_ERROR;
+#else
   suspend_completed = rc == TIMED_OUT;
+#endif
 #else
   WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
   suspend_completed = rc == NO_ERROR;

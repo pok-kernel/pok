@@ -17,7 +17,7 @@
 #include <core/time.h>
 #include <libc/stdio.h>
 
-#ifdef POK_SMALL_THREE_SLOT_TEST
+#ifdef POK_SMALL_EVENT_TEST
 #include <arinc653/event.h>
 
 char *pok_arinc653_events_names[] = {"restart-event"};
@@ -54,7 +54,7 @@ int main(void) {
       zeroed != 0)
     return 1;
 
-#ifdef POK_SMALL_THREE_SLOT_TEST
+#ifdef POK_SMALL_EVENT_TEST
   if (!check_restart_event()) {
     printf("Unexpected event state across cold restart\n");
     return 1;

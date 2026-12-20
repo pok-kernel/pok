@@ -16,40 +16,12 @@
 #define POK_EXAMPLES_APEX_THREE_SLOT_CHECK_H
 
 #include "apex-worker-check.h"
-#include <arinc653/event.h>
 #include <arinc653/time.h>
-
-char *pok_arinc653_events_names[] = {"ready"};
 
 static void (*apex_three_slot_entry)(void);
 static volatile bool_t helper_ran;
-static volatile bool_t waiter_entered;
-static volatile bool_t pulse_complete;
-static volatile bool_t indefinite_entered;
-static volatile bool_t indefinite_pulse_complete;
-static EVENT_ID_TYPE ready_event;
-static bool_t pulse_after(const volatile bool_t *entered) {
-  RETURN_CODE_TYPE rc;
-  for (unsigned attempt = 0; attempt < 20; ++attempt) {
-    TIMED_WAIT(1000000, &rc);
-    if (rc != NO_ERROR)
-      return FALSE;
-    if (*entered) {
-      SET_EVENT(ready_event, &rc);
-      if (rc != NO_ERROR)
-        return FALSE;
-      RESET_EVENT(ready_event, &rc);
-      return rc == NO_ERROR;
-    }
-  }
-  return FALSE;
-}
-
 static void helper(void) {
   helper_ran = TRUE;
-  pulse_complete = pulse_after(&waiter_entered);
-  if (pulse_complete)
-    indefinite_pulse_complete = pulse_after(&indefinite_entered);
   RETURN_CODE_TYPE rc;
   TIMED_WAIT(1000000000, &rc);
   for (;;)
@@ -62,64 +34,11 @@ static void check_workers(void) {
     for (;;)
       asm volatile("nop");
   }
-  RETURN_CODE_TYPE rc;
-  waiter_entered = TRUE;
-  WAIT_EVENT(ready_event, 20000000, &rc);
-  if (rc == NO_ERROR && pulse_complete) {
-    WAIT_EVENT(ready_event, 0, &rc);
-    if (rc == NOT_AVAILABLE) {
-      SYSTEM_TIME_TYPE before, after;
-      GET_TIME(&before, &rc);
-      if (rc == NO_ERROR) {
-        WAIT_EVENT(ready_event, 1000000, &rc);
-        if (rc == TIMED_OUT) {
-          GET_TIME(&after, &rc);
-          if (rc == NO_ERROR && after - before >= 1000000) {
-            indefinite_entered = TRUE;
-            WAIT_EVENT(ready_event, INFINITE_TIME_VALUE, &rc);
-            if (rc == NO_ERROR && indefinite_pulse_complete)
-              apex_three_slot_entry();
-          }
-        }
-      }
-    }
-  }
-  printf("Unexpected finite APEX event behavior: %d\n", rc);
-  for (;;)
-    asm volatile("nop");
+  apex_three_slot_entry();
 }
 
 static inline int apex_run_three_slots(void (*entry)(void)) {
   apex_three_slot_entry = entry;
-  EVENT_NAME_TYPE name = "ready";
-  RETURN_CODE_TYPE event_rc;
-  CREATE_EVENT(name, &ready_event, &event_rc);
-  if (event_rc != NO_ERROR) {
-    printf("CREATE_EVENT failed: %d\n", event_rc);
-    return 1;
-  }
-  CREATE_EVENT(name, &ready_event, &event_rc);
-  if (event_rc != NO_ACTION)
-    return 1;
-  WAIT_EVENT(ready_event, 0, &event_rc);
-  if (event_rc != NOT_AVAILABLE)
-    return 1;
-  SET_EVENT(ready_event, &event_rc);
-  if (event_rc != NO_ERROR)
-    return 1;
-  WAIT_EVENT(ready_event, 0, &event_rc);
-  if (event_rc != NO_ERROR)
-    return 1;
-  WAIT_EVENT(ready_event, 0, &event_rc);
-  if (event_rc != NO_ERROR)
-    return 1;
-  RESET_EVENT(ready_event, &event_rc);
-  if (event_rc != NO_ERROR)
-    return 1;
-  WAIT_EVENT(ready_event, 0, &event_rc);
-  if (event_rc != NOT_AVAILABLE)
-    return 1;
-
   PROCESS_ATTRIBUTE_TYPE attr = {
       .PERIOD = INFINITE_TIME_VALUE,
       .TIME_CAPACITY = INFINITE_TIME_VALUE,

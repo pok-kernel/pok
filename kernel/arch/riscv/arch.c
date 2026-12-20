@@ -170,7 +170,8 @@ static void syscall(struct context *ctx, uint32_t pid) {
     break;
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
     defined(POK_CONFIG_SMALL_SEMAPHORE_MASK) ||                                \
-    defined(POK_CONFIG_ARM_FIFO_BLOCKING)
+    defined(POK_CONFIG_ARM_FIFO_BLOCKING) ||                                   \
+    defined(POK_NEEDS_SMALL_APEX_WORKER)
   case POK_SYSCALL_THREAD_STOP:
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
     if (fifo_pending_peer(pid, arity, addr, length)) {
@@ -188,6 +189,14 @@ static void syscall(struct context *ctx, uint32_t pid) {
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     result = pok_small_event_stop_peer(pid, arity, addr, length);
+#endif
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
+        !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
+#endif
+      result = pok_small_worker_ready_peer(pid, POK_SYSCALL_THREAD_STOP, arity,
+                                           addr, length);
 #endif
     break;
 #endif
@@ -278,6 +287,12 @@ static void syscall(struct context *ctx, uint32_t pid) {
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     result = pok_small_event_suspend_resume(pid, arity, addr, length, TRUE);
 #endif
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+    if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
+        !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
+#endif
+      result = pok_small_worker_ready_peer(pid, POK_SYSCALL_THREAD_RESUME,
+                                           arity, addr, length);
     break;
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
@@ -292,12 +307,18 @@ static void syscall(struct context *ctx, uint32_t pid) {
       break;
     }
 #endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
     if (length == 1) {
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
       result = pok_small_event_suspend_resume(pid, arity, addr, length, FALSE);
+#endif
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+      if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
+          !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
+#endif
+        result = pok_small_worker_ready_peer(
+            pid, POK_SYSCALL_THREAD_SUSPEND_TARGET, arity, addr, length);
       break;
     }
-#endif
     __attribute__((fallthrough)); /* Keep the startup dormant check. */
   case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:

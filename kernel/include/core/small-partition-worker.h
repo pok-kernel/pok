@@ -61,6 +61,45 @@ static inline pok_ret_t pok_small_worker_set_priority(uint8_t pid, uint32_t tid,
   return pok_thread_set_priority(tid, priority);
 }
 
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+static inline pok_ret_t pok_small_worker_ready_peer(uint8_t pid, uint32_t call,
+                                                    uint32_t arity, uint32_t id,
+                                                    uint32_t arg) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  if (!(POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)) ||
+      !pok_small_worker_can_stop_self(pid))
+    return POK_ERRNO_MODE;
+  if (arity != 2 || arg != 1 || id < part->thread_index_low ||
+      id - part->thread_index_low >= part->thread_index ||
+      id == POK_SCHED_CURRENT_THREAD || id == part->thread_main ||
+      id == part->thread_error)
+    return POK_ERRNO_PARAM;
+
+  pok_thread_t *thread = &pok_threads[id];
+  switch (call) {
+  case POK_SYSCALL_THREAD_STOP:
+    if (thread->state != POK_STATE_RUNNABLE &&
+        thread->state != POK_STATE_STOPPED)
+      return POK_ERRNO_MODE;
+    return pok_thread_stop_apex(id);
+  case POK_SYSCALL_THREAD_SUSPEND_TARGET:
+    if (thread->state != POK_STATE_RUNNABLE &&
+        thread->state != POK_STATE_SUSPENDED)
+      return POK_ERRNO_MODE;
+    return pok_thread_suspend_apex(id);
+  case POK_SYSCALL_THREAD_RESUME:
+    if (thread->state == POK_STATE_RUNNABLE)
+      return POK_ERRNO_READY;
+    if (thread->state != POK_STATE_SUSPENDED)
+      return POK_ERRNO_MODE;
+    pok_sched_unlock_thread(id);
+    return POK_ERRNO_OK;
+  default:
+    return POK_ERRNO_PARAM;
+  }
+}
+#endif
+
 static inline pok_ret_t pok_small_worker_create(uint8_t pid, uint32_t out,
                                                 uint32_t in,
                                                 uint32_t region_size) {

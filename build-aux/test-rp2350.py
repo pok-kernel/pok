@@ -68,6 +68,60 @@ if "blackboard" in sys.argv[3:]:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
+if "buffer-full-send" in sys.argv[3:]:
+    expected = ["[buffer] full-send timeout, wakeup, and FIFO verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if "buffer-sender-suspend" in sys.argv[3:]:
+    expected = ["[buffer] suspended sender resumed with its reservation"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if "buffer-sender-stop" in sys.argv[3:]:
+    expected = ["[buffer] stopped sender cancellation verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if "buffer-suspend" in sys.argv[3:]:
+    expected = ["[buffer] suspended receiver resumed with its reservation"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if "buffer-stop" in sys.argv[3:]:
+    expected = ["[buffer] stopped receiver cancellation verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if "buffer-blocking" in sys.argv[3:]:
+    expected = ["[buffer] timeout and blocking receive wakeup verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if "buffer" in sys.argv[3:]:
     expected = ["[buffer] single-thread polling verified"]
     observed = [line for line in run.stdout.splitlines()

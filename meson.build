@@ -640,7 +640,7 @@ if scenarios.contains('small-apex-report')
 endif
 
 if 'small-apex-report' in scenarios
-  scenarios += ['small-apex-buffer', 'small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend']
+  scenarios += ['small-apex-buffer', 'small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
 endif
 
 standalone_tests = {
@@ -721,6 +721,11 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario in ['small-apex-blackboard-stop', 'small-apex-blackboard-suspend']
       directory = 'examples/small-apex-blackboard-blocking'
+    endif
+    if scenario in ['small-apex-buffer-stop', 'small-apex-buffer-suspend']
+      directory = 'examples/small-apex-buffer-blocking'
+    elif scenario in ['small-apex-buffer-sender-stop', 'small-apex-buffer-sender-suspend']
+      directory = 'examples/small-apex-buffer-full-send'
     endif
     endif
   elif sparc and scenario == 'sparc_hello'
@@ -849,7 +854,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
-    if scenario == 'small-apex-buffer' and (rp2350 or riscv)
+    if scenario in ['small-apex-buffer', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
     if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend'] and (rp2350 or riscv)
@@ -873,7 +878,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
       partition_source_dir = directory
     endif
-    if scenario == 'small-apex-buffer'
+    if scenario in ['small-apex-buffer', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
       partition_source_dir = directory
     endif
     if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend']
@@ -893,6 +898,13 @@ foreach scenario : scenarios + example_directories.keys()
         args += ['-DPOK_APEX_BLACKBOARD_STOP_TEST=1']
       elif scenario == 'small-apex-blackboard-suspend'
         args += ['-DPOK_APEX_BLACKBOARD_SUSPEND_TEST=1']
+      endif
+      if scenario == 'small-apex-buffer-stop'
+        args += ['-DPOK_APEX_BUFFER_STOP_TEST=1']
+      elif scenario == 'small-apex-buffer-sender-stop'
+        args += ['-DPOK_APEX_BUFFER_SENDER_STOP_TEST=1']
+      elif scenario in ['small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
+        args += ['-DPOK_APEX_BUFFER_SUSPEND_TEST=1']
       endif
       if scenario.startswith('apex-event-stop-')
         args += ['-DPOK_APEX_EVENT_STOP_TEST=1']
@@ -1122,6 +1134,18 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['handler', 'warm-restart']
     elif scenario == 'small-apex-buffer'
       runner_mode += ['buffer']
+    elif scenario == 'small-apex-buffer-blocking'
+      runner_mode += ['buffer-blocking']
+    elif scenario == 'small-apex-buffer-full-send'
+      runner_mode += ['buffer-full-send']
+    elif scenario == 'small-apex-buffer-stop'
+      runner_mode += ['buffer-stop']
+    elif scenario == 'small-apex-buffer-sender-stop'
+      runner_mode += ['buffer-sender-stop']
+    elif scenario == 'small-apex-buffer-suspend'
+      runner_mode += ['buffer-suspend']
+    elif scenario == 'small-apex-buffer-sender-suspend'
+      runner_mode += ['buffer-sender-suspend']
     elif scenario == 'small-apex-semaphore'
       runner_mode += ['semaphore']
     elif scenario == 'small-apex-semaphore-blocking'

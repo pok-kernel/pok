@@ -74,6 +74,60 @@ if scenario == "small-apex-blackboard":
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
+if scenario == "small-apex-buffer-full-send":
+    expected = ["[buffer] full-send timeout, wakeup, and FIFO verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if scenario == "small-apex-buffer-sender-suspend":
+    expected = ["[buffer] suspended sender resumed with its reservation"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if scenario == "small-apex-buffer-sender-stop":
+    expected = ["[buffer] stopped sender cancellation verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if scenario == "small-apex-buffer-suspend":
+    expected = ["[buffer] suspended receiver resumed with its reservation"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if scenario == "small-apex-buffer-stop":
+    expected = ["[buffer] stopped receiver cancellation verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if scenario == "small-apex-buffer-blocking":
+    expected = ["[buffer] timeout and blocking receive wakeup verified"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[buffer]", "POK fault:", "POK Cortex-M33 fault",
+                                    "POK Cortex-M4 fault", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
 if scenario == "small-apex-buffer":
     expected = ["[buffer] single-thread polling verified"]
     observed = [line for line in run.stdout.splitlines()

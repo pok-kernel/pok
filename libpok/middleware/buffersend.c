@@ -22,6 +22,9 @@
 #include <errno.h>
 #include <libc/string.h>
 #include <middleware/buffer.h>
+#ifdef POK_NEEDS_BUFFER_BLOCKING
+#include <middleware/buffer-wait.h>
+#endif
 #include <types.h>
 
 extern pok_buffer_t pok_buffers[POK_CONFIG_NB_BUFFERS];
@@ -52,7 +55,15 @@ static pok_ret_t buffer_send(const pok_buffer_id_t id, const void *data,
     return POK_ERRNO_EINVAL;
   }
 
-#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+#ifdef POK_NEEDS_BUFFER_BLOCKING
+  (void)apex;
+  if (len != pok_buffers[id].msgsize)
+    return POK_ERRNO_EINVAL;
+  ret = pok_buffer_acquire(pok_buffers[id].slots, pok_buffers[id].copy_lock,
+                           timeout, POK_ERRNO_FULL);
+  if (ret != POK_ERRNO_OK)
+    return ret;
+#elif defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL)
   (void)apex;
   (void)ret;
   if (timeout != 0 || len != pok_buffers[id].msgsize)
@@ -88,7 +99,11 @@ static pok_ret_t buffer_send(const pok_buffer_id_t id, const void *data,
 
   pok_buffers[id].empty = FALSE;
 
-#ifndef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+#ifdef POK_NEEDS_BUFFER_BLOCKING
+  ret = pok_sem_signal_apex(pok_buffers[id].items);
+  const pok_ret_t release = pok_sem_signal_apex(pok_buffers[id].copy_lock);
+  return ret == POK_ERRNO_OK ? release : ret;
+#elif !defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL)
   pok_event_unlock(pok_buffers[id].lock);
 
   pok_event_broadcast(pok_buffers[id].lock);

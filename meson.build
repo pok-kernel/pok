@@ -907,6 +907,9 @@ foreach scenario : scenarios + example_directories.keys()
     # The header configure_file calls below register the YAML and generator
     # as reconfiguration dependencies even if only the source manifest changes.
     manifest = run_command(python, gen_deployment, '--meson-manifest', config, check: true).stdout()
+    if small_partitions
+      stack_budgets = run_command(python, gen_deployment, '--meson-stack-budgets', config, check: true).stdout().strip().split(' ')
+    endif
     kernel_header = configure_file(input: config, output: scenario + '-kernel.h',
       command: [python, gen_deployment, '--header', '@INPUT@', 'kernel'], capture: true)
     asm_header = configure_file(input: config, output: scenario + '-asm.h',
@@ -1078,6 +1081,7 @@ foreach scenario : scenarios + example_directories.keys()
       partition_link_args = link_args
       if small_partitions
         partition_link_args += ['-Wl,--defsym=partition_slot=' + slot.to_string(),
+          '-Wl,--defsym=partition_stack_budget=' + stack_budgets[slot],
           '-Wl,-z,max-page-size=32']
         slot += 1
       endif

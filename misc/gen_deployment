@@ -561,6 +561,13 @@ def gen_meson_manifest(config):
             sys.exit("Expected a list of .o files for partition " + name)
         print(name, *(obj[:-2] + ".c" for obj in objects))
 
+def small_partition_stack_budget(partition):
+    count = option_value(partition, "threads.count")
+    extended = get_option_or(partition, "threads.extended_stack", False)
+    if type(extended) is not bool or not (5 <= count <= 6 if extended else 1 <= count <= 4):
+        raise ValueError("use threads.extended_stack: true for five or six threads")
+    return 12288 if extended else 8192
+
 def gen_meson_header(config, target):
     if target == "kernel":
         gen_kernel_deployment_h(sys.stdout, config)
@@ -575,11 +582,11 @@ def gen_meson_header(config, target):
 
 def main():
     if len(sys.argv) < 2:
-        sys.exit("Specify --test, --meson-manifest, or --header")
+        sys.exit("Specify --test, --meson-manifest, --meson-stack-budgets, or --header")
     if sys.argv[1] == "--test":
         import doctest
         sys.exit(1 if doctest.testmod().failed else 0)
-    if sys.argv[1] in ("--meson-manifest", "--header"):
+    if sys.argv[1] in ("--meson-manifest", "--meson-stack-budgets", "--header"):
         with open(sys.argv[2]) as source:
             config = yaml.safe_load(source)
         target = (option_value(config, "target.arch"), option_value(config, "target.bsp"))
@@ -589,11 +596,18 @@ def main():
             partitions = option_value(config, "partitions")
             if (get_option_or(config, "target.nb_processors_number", 1) != 1
                     or not 1 <= len(partitions) <= 3
-                    or any(not 1 <= option_value(p, "threads.count") <= 4
-                           or option_value(p, "size", decode=to_bytes) != 32768
+                    or any(option_value(p, "size", decode=to_bytes) != 32768
                            for p in partitions)):
-                sys.exit("Cortex-M and Hazard3 require one CPU and one to three 32 KiB partitions with at most four threads each")
-        if sys.argv[1] == "--meson-manifest":
+                sys.exit("Cortex-M and Hazard3 require one CPU and one to three 32 KiB partitions")
+            try:
+                budgets = [small_partition_stack_budget(p) for p in partitions]
+            except ValueError as exc:
+                sys.exit(str(exc))
+        if sys.argv[1] == "--meson-stack-budgets":
+            if target[0] not in ("arm", "riscv"):
+                sys.exit("Stack budgets are only emitted for Cortex-M and Hazard3")
+            print(*budgets)
+        elif sys.argv[1] == "--meson-manifest":
             gen_meson_manifest(config)
         else:
             gen_meson_header(config, sys.argv[3])

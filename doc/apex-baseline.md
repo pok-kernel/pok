@@ -31,24 +31,43 @@ truth for which deployments and fixtures run.
 | Target | Current coverage beyond boot | What this does not establish |
 | --- | --- | --- |
 | x86/QEMU | Reference single-core timing, lifecycle, IPC, and health-monitoring fixtures. | The same behavior on other ports. |
-| PowerPC/PReP | Shared APEX FIFO and round-robin timing, partition status/mode, process lifecycle, sampling, and event, semaphore, blackboard and buffer lifecycle. Public warm recovery after an application error; native priority-ceiling mutex fixture; generated SIGAda09 process and buffer checks. | Framed queuing and native numeric-error recovery. |
-| SPARC/LEON3 | Shared APEX FIFO and round-robin timing, partition status/mode, process lifecycle, sampling, and event, semaphore, blackboard and buffer lifecycle. Public warm recovery after an application error. | Framed queuing, native numeric-error recovery, and the priority-ceiling mutex fixture. |
-| STM32L475 | Cortex-M scheduling and fault probes; public APEX clock and read-only partition status in the schedule fixture; generated sampling and FIFO examples. | The ARM sampling/FIFO implementation is distinct; these checks do not verify generic blocking IPC or the full public timing and lifecycle fixtures. |
-| Pico 2 Cortex-M33 | UF2 build, scheduling/MPU recovery on the Cortex-M33 QEMU test platform, public APEX clock and read-only partition status, and shared small-port APEX sampling. | Full public timing and process lifecycle, generic blocking IPC, or RP2350 silicon behavior. |
-| Pico 2 Hazard3 | UF2 build, scheduling/PMP on QEMU RV32 virt, public APEX clock and read-only partition status, and shared small-port APEX sampling. | Full public timing and process lifecycle, generic blocking IPC, or Hazard3-specific PMP, timer and recovery on hardware. |
+| PowerPC/PReP | Shared APEX FIFO and round-robin timing, partition status/mode, process lifecycle, sampling, event, semaphore, blackboard and buffer lifecycle, and framed queuing. Application-error and software arithmetic-error attribution and warm recovery; native priority-ceiling mutex fixture; generated SIGAda09 process and buffer checks. | Hardware floating-point fault handling or untested lifecycle variants. |
+| SPARC/LEON3 | Shared APEX FIFO and round-robin timing, partition status/mode, process lifecycle, sampling, event, semaphore, blackboard and buffer lifecycle, and framed queuing. Application-error and divide-by-zero attribution and warm recovery; native priority-ceiling mutex fixture. | Hardware behavior or untested lifecycle variants. |
+| STM32L475 | Cortex-M scheduling and MPU probes, configured APEX worker and timing, IPC, and health-monitoring fixtures described below. Generated sampling and polling FIFO examples. | The entire reference process lifecycle. |
+| Pico 2 Cortex-M33 | UF2 build and scheduling/MPU recovery on the Cortex-M33 QEMU substitute, plus the configured APEX fixtures below. | The entire reference process lifecycle or RP2350 silicon behavior from QEMU alone. |
+| Pico 2 Hazard3 | UF2 build and scheduling/PMP on QEMU RV32 virt, plus the configured APEX fixtures below. | The entire reference process lifecycle or Hazard3-specific hardware behavior from QEMU alone. |
 
-The six targets use the same public APEX clock assertion in their timing or
-schedule fixtures. On the three small ports, read-only partition status does
-not establish support for changing partition mode.
+All six targets use the same public APEX clock assertion. STM32L475 and
+both Pico 2 ports verify configured APEX workers entering NORMAL,
+TIMED_WAIT and PERIODIC_WAIT, sampling (latest value, expiry and endpoint
+checks), blocking events and semaphores, blocking blackboard reads,
+buffer send/receive and waiter lifecycle, framed-queue timeouts, waiter
+lifecycle and recovery, and application-error attribution and public warm
+restart. These deployments use bounded worker slots and
+explicit resource opt-ins, not the entire reference deployment model or
+an unrestricted syscall interface. Nonzero DELAYED_START, GET_MY_ID,
+STOP_SELF and SET_PRIORITY are not exposed by these checked dispatchers.
+See [#436](https://github.com/pok-kernel/pok/issues/436) for the blocking
+IPC follow-up and [#467](https://github.com/pok-kernel/pok/pull/467) for the
+framed-queue fixtures, including an on-time transfer delivered after a late
+dispatch.
 
-STM32, Pico 2 Cortex-M33 and Pico 2 Hazard3 run the same sampling guest
-assertions for latest-value delivery, expiry and endpoint checks in CI.
+PReP and LEON3 both run the shared
+[framed-queue fixture (#428)](https://github.com/pok-kernel/pok/issues/428),
+[numeric-error recovery (#429)](https://github.com/pok-kernel/pok/issues/429),
+and [priority-ceiling mutex checks (#430)](https://github.com/pok-kernel/pok/issues/430).
+The PReP numeric case uses POK's software arithmetic trap; LEON3 uses
+the native divide-by-zero trap.
 
-The PReP and LEON3 CI checks for application-error recovery are distinct from
-[native numeric-error recovery (#429)](https://github.com/pok-kernel/pok/issues/429).
-[Framed queuing (#428)](https://github.com/pok-kernel/pok/issues/428) remains
-open on both targets. The native priority-ceiling test runs on PReP; its
-[LEON3 follow-up (#430)](https://github.com/pok-kernel/pok/issues/430) remains open.
+### Physical validation
+
+The STM32L475 and both Pico 2 modes separately passed
+[public warm restart](https://github.com/pok-kernel/pok/pull/450#issuecomment-7889700422),
+[blocked blackboard-reader lifecycle](https://github.com/pok-kernel/pok/pull/464#issuecomment-7891338205),
+[blocking buffer and waiter lifecycle](https://github.com/pok-kernel/pok/pull/466#issuecomment-7891593060),
+and [all seven framed-queue cases](https://github.com/pok-kernel/pok/pull/467#issuecomment-7892135228)
+on the bench. These results cover the cited deployments and commits;
+they are not an inference from UF2 builds or emulator runs.
 
 Record unavailable or failing baseline behavior explicitly under
 [#291](https://github.com/pok-kernel/pok/issues/291),

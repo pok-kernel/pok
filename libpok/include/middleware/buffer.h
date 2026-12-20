@@ -71,6 +71,8 @@ pok_ret_t pok_port_buffer_status(const pok_buffer_id_t id,
 
 pok_ret_t pok_buffer_id(char *name, pok_buffer_id_t *id);
 
+pok_ret_t pok_buffer_status(pok_buffer_id_t id, pok_buffer_status_t *status);
+
 #endif
 #endif
 

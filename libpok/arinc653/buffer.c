@@ -25,6 +25,12 @@ static uint64_t buffer_timeout_us(SYSTEM_TIME_TYPE timeout) {
   return timeout > 0 ? ((uint64_t)timeout + 999) / 1000 : (uint64_t)timeout;
 }
 
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+static bool_t buffer_id_valid(BUFFER_ID_TYPE id) {
+  return id >= 0 && id < POK_CONFIG_NB_BUFFERS;
+}
+#endif
+
 static RETURN_CODE_TYPE buffer_result(pok_ret_t result) {
   switch (result) {
   case POK_ERRNO_OK:
@@ -95,6 +101,12 @@ void SEND_BUFFER(
     /*in */ SYSTEM_TIME_TYPE TIME_OUT,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+  if (!buffer_id_valid(BUFFER_ID)) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+#endif
   core_ret = pok_buffer_send_apex(BUFFER_ID, MESSAGE_ADDR, LENGTH,
                                   buffer_timeout_us(TIME_OUT));
   *RETURN_CODE = buffer_result(core_ret);
@@ -108,6 +120,12 @@ void RECEIVE_BUFFER(
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
   pok_port_size_t core_size = 0;
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+  if (!buffer_id_valid(BUFFER_ID)) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+#endif
   core_ret = pok_buffer_receive_apex(BUFFER_ID, buffer_timeout_us(TIME_OUT),
                                      MESSAGE_ADDR, &core_size);
   *LENGTH = (APEX_INTEGER)core_size;
@@ -118,18 +136,42 @@ void GET_BUFFER_ID(
     /*in */ BUFFER_NAME_TYPE BUFFER_NAME,
     /*out*/ BUFFER_ID_TYPE *BUFFER_ID,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+  pok_buffer_id_t id;
+  const pok_ret_t rc = pok_buffer_id(BUFFER_NAME, &id);
+  if (rc == POK_ERRNO_OK)
+    *BUFFER_ID = id;
+  *RETURN_CODE = rc == POK_ERRNO_OK ? NO_ERROR : INVALID_CONFIG;
+#else
   (void)BUFFER_NAME;
   (void)BUFFER_ID;
   *RETURN_CODE = NOT_AVAILABLE;
+#endif
 }
 
 void GET_BUFFER_STATUS(
     /*in */ BUFFER_ID_TYPE BUFFER_ID,
     /*out*/ BUFFER_STATUS_TYPE *BUFFER_STATUS,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
+#ifdef POK_NEEDS_BUFFER_SINGLE_THREAD_POLL
+  if (!buffer_id_valid(BUFFER_ID)) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+  pok_buffer_status_t status;
+  const pok_ret_t rc = pok_buffer_status(BUFFER_ID, &status);
+  if (rc == POK_ERRNO_OK) {
+    BUFFER_STATUS->NB_MESSAGE = status.nb_messages;
+    BUFFER_STATUS->MAX_NB_MESSAGE = status.max_messages;
+    BUFFER_STATUS->MAX_MESSAGE_SIZE = status.message_size;
+    BUFFER_STATUS->WAITING_PROCESSES = status.waiting_processes;
+  }
+  *RETURN_CODE = buffer_result(rc);
+#else
   (void)BUFFER_ID;
   (void)BUFFER_STATUS;
   *RETURN_CODE = NOT_AVAILABLE;
+#endif
 }
 
 #endif

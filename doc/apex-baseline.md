@@ -51,10 +51,22 @@ The event tests cover both outcomes around the deadline: an on-time grant
 survives suspension, reset and expiry, whereas a late signal cannot
 satisfy an expired wait. These deployments use bounded worker slots and
 explicit resource opt-ins, not the entire reference deployment model or
-an unrestricted syscall interface. They do not run the unchanged
-six-slot reference event fixture. General ready-peer and timer-sleeper
-`STOP`, `SUSPEND`, and `RESUME` are not exposed on the merged baseline:
-the checked peer controls apply to the supported IPC wait paths.
+an unrestricted syscall interface. CI also verifies that resuming
+an unsignaled event waiter preserves the wait, and that a single signal
+releases two blocked waiters even when the signaler resets the event before
+either runs. The checked peer controls cover ready peers and peers blocked
+in `TIMED_WAIT`, as well as the supported IPC wait paths. With FIFO
+scheduling and an opt-in 12 KiB stack reservation, all six targets now
+run the [shared event lifecycle fixture](https://github.com/pok-kernel/pok/pull/482).
+The Cortex-M and Hazard3 deployments use an APEX startup adapter but
+retain the same lifecycle assertions.
+
+Numeric-error recovery is opt-in. On Cortex-M the divide-by-zero UsageFault
+is attributed to the faulting worker as `NUMERIC_ERROR`; on Hazard3 the
+guest's software divide-error helper reports the same APEX status through
+a checked syscall. Native Hazard3 integer division by zero does not trap,
+and the software reporting path does not change that instruction's behavior.
+Both fixtures check worker attribution and public warm restart.
 See [#436](https://github.com/pok-kernel/pok/issues/436) for the blocking
 IPC follow-up and [#467](https://github.com/pok-kernel/pok/pull/467) for the
 framed-queue fixtures, including an on-time transfer delivered after a late
@@ -78,6 +90,16 @@ on the bench. The bench also verified
 [delayed starts and delayed restart](https://github.com/pok-kernel/pok/pull/471),
 [priority updates](https://github.com/pok-kernel/pok/pull/472#issuecomment-7892612566),
 and [event grant across expiry](https://github.com/pok-kernel/pok/pull/473).
+The bench also verified [ready-peer control](https://github.com/pok-kernel/pok/pull/475),
+[timed-sleeper cancellation and resume](https://github.com/pok-kernel/pok/pull/477#issuecomment-7893234522),
+[two-waiter event broadcast](https://github.com/pok-kernel/pok/pull/479),
+and the [shared six-slot event lifecycle](https://github.com/pok-kernel/pok/pull/482).
+For timing and protection separately, see the
+[STM32 timing run](https://github.com/pok-kernel/pok/pull/417#issuecomment-7872233810)
+and the [physical Pico 2 timing and cold-recovery runs](https://github.com/pok-kernel/pok/pull/416#issuecomment-7887879139).
+The separate numeric-recovery fixtures passed on physical
+[STM32L475 and Pico 2 Cortex-M33](https://github.com/pok-kernel/pok/pull/483)
+and [Pico 2 Hazard3](https://github.com/pok-kernel/pok/pull/484#issuecomment-7893777919).
 These results cover the cited deployments and commits;
 they are not an inference from UF2 builds or emulator runs.
 
@@ -115,3 +137,7 @@ python3 build-aux/check-apex-baseline.py build/meson-logs/testlog.json
 Phase 1 follow-ups: partition/process/timing (#288), IPC and synchronization
 (#289), and health monitoring (#290). Target parity is tracked separately
 in #291–#293.
+The configured single-core profile does not make unimplemented or stubbed
+services part of the baseline. For example, generic `CLEAR_QUEUING_PORT`
+and `CONFIGURE_ERROR_HANDLER` remain tracked in
+[Phase 3 follow-up #296](https://github.com/pok-kernel/pok/issues/296).

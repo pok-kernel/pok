@@ -18,6 +18,12 @@
 #include <arinc653/types.h>
 #include <middleware/blackboard.h>
 
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+static bool_t blackboard_id_valid(BLACKBOARD_ID_TYPE id) {
+  return id >= 0 && id < POK_CONFIG_NB_BLACKBOARDS;
+}
+#endif
+
 static RETURN_CODE_TYPE blackboard_result(pok_ret_t result) {
   switch (result) {
   case POK_ERRNO_OK:
@@ -53,6 +59,12 @@ void DISPLAY_BLACKBOARD(
     /*in */ MESSAGE_ADDR_TYPE MESSAGE_ADDR, /* by reference */
     /*in */ MESSAGE_SIZE_TYPE LENGTH,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  if (!blackboard_id_valid(BLACKBOARD_ID)) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+#endif
   pok_ret_t core_ret;
   core_ret = pok_blackboard_display(BLACKBOARD_ID, MESSAGE_ADDR, LENGTH);
   *RETURN_CODE = blackboard_result(core_ret);
@@ -64,6 +76,12 @@ void READ_BLACKBOARD(
     /*out*/ MESSAGE_ADDR_TYPE MESSAGE_ADDR,
     /*out*/ MESSAGE_SIZE_TYPE *LENGTH,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  if (!blackboard_id_valid(BLACKBOARD_ID)) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+#endif
   pok_ret_t core_ret;
   pok_port_size_t length;
   if (TIME_OUT < INFINITE_TIME_VALUE) {
@@ -84,6 +102,10 @@ void CLEAR_BLACKBOARD(
     /*in */ BLACKBOARD_ID_TYPE BLACKBOARD_ID,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
 #ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  if (!blackboard_id_valid(BLACKBOARD_ID)) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
   *RETURN_CODE = blackboard_result(pok_blackboard_clear(BLACKBOARD_ID));
 #else
   (void)BLACKBOARD_ID;
@@ -95,17 +117,40 @@ void GET_BLACKBOARD_ID(
     /*in */ BLACKBOARD_NAME_TYPE BLACKBOARD_NAME,
     /*out*/ BLACKBOARD_ID_TYPE *BLACKBOARD_ID,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  pok_blackboard_id_t id;
+  const pok_ret_t rc = pok_blackboard_id(BLACKBOARD_NAME, &id);
+  if (rc == POK_ERRNO_OK)
+    *BLACKBOARD_ID = id;
+  *RETURN_CODE = rc == POK_ERRNO_OK ? NO_ERROR : INVALID_CONFIG;
+#else
   (void)BLACKBOARD_NAME;
   (void)BLACKBOARD_ID;
   *RETURN_CODE = NOT_AVAILABLE;
+#endif
 }
 
 void GET_BLACKBOARD_STATUS(
     /*in */ BLACKBOARD_ID_TYPE BLACKBOARD_ID,
     /*out*/ BLACKBOARD_STATUS_TYPE *BLACKBOARD_STATUS,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+  if (!blackboard_id_valid(BLACKBOARD_ID)) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+  pok_blackboard_status_t status;
+  const pok_ret_t rc = pok_blackboard_status(BLACKBOARD_ID, &status);
+  if (rc == POK_ERRNO_OK) {
+    BLACKBOARD_STATUS->EMPTY_INDICATOR = status.empty ? EMPTY : OCCUPIED;
+    BLACKBOARD_STATUS->MAX_MESSAGE_SIZE = status.msg_size;
+    BLACKBOARD_STATUS->WAITING_PROCESSES = status.waiting_processes;
+  }
+  *RETURN_CODE = blackboard_result(rc);
+#else
   (void)BLACKBOARD_ID;
   (void)BLACKBOARD_STATUS;
   *RETURN_CODE = NOT_AVAILABLE;
+#endif
 }
 #endif

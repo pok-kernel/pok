@@ -28,6 +28,10 @@ pok_ret_t pok_blackboard_id(char *name, pok_blackboard_id_t *id) {
 
   for (n = 0; n < POK_CONFIG_NB_BLACKBOARDS; n++) {
     if (streq(name, pok_blackboards_names[n])) {
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
+      if (!pok_blackboards[n].ready)
+        return POK_ERRNO_EINVAL;
+#endif
       *id = n;
       return POK_ERRNO_OK;
     }

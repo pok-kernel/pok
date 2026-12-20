@@ -200,7 +200,7 @@ jobs:
           /usr/bin/meson test -C build-pico2-qemu --print-errorlogs rp2350-schedule-qemu periodic-rp2350-schedule-qemu rp2350-sampling-qemu small-apex-report-qemu small-apex-handler-qemu small-apex-warm-restart-qemu three-slot-rp2350-schedule-qemu apex-event-rp2350-schedule-qemu apex-event-stop-rp2350-schedule-qemu apex-event-suspend-rp2350-schedule-qemu apex-event-suspend-expiry-rp2350-schedule-qemu
 
       - name: Test nonblocking APEX semaphores in QEMU
-        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-semaphore-qemu
+        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-semaphore-qemu small-apex-semaphore-blocking-qemu
 
   pico2-hazard3:
     name: Pico 2 Hazard3
@@ -229,7 +229,7 @@ jobs:
           /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs rp2350-riscv-schedule-qemu periodic-rp2350-riscv-schedule-qemu rp2350-riscv-sampling-qemu small-apex-report-qemu small-apex-handler-qemu small-apex-warm-restart-qemu three-slot-rp2350-riscv-schedule-qemu apex-event-rp2350-riscv-schedule-qemu apex-event-stop-rp2350-riscv-schedule-qemu apex-event-suspend-rp2350-riscv-schedule-qemu apex-event-suspend-expiry-rp2350-riscv-schedule-qemu
 
       - name: Test nonblocking APEX semaphores in QEMU
-        run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-semaphore-qemu
+        run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-semaphore-qemu small-apex-semaphore-blocking-qemu
 
   ramses-queueing:
     name: RAMSES queuing smoke test

@@ -202,7 +202,7 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].apex_sem_wait = NULL;
   pok_threads[id].apex_sem_deadline = 0;
   pok_threads[id].apex_sem_granted = FALSE;
-#ifdef POK_ARCH_SPARC
+#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
   pok_threads[id].apex_sem_pending = FALSE;
 #endif
 #endif

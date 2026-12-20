@@ -17,6 +17,7 @@
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
 #include <core/lockobj.h>
 #include <core/small-partition-worker.h>
+#include <core/time.h>
 #include <errno.h>
 #include <libc.h>
 
@@ -77,13 +78,18 @@ static inline pok_ret_t pok_small_semaphore_operation(uint8_t pid,
   memcpy(&requested, (const void *)in, sizeof(requested));
   if (requested.obj_kind != POK_LOCKOBJ_KIND_SEMAPHORE ||
       (requested.operation != LOCKOBJ_OPERATION_SEM_TRYWAIT &&
-       requested.operation != LOCKOBJ_OPERATION_SEM_SIGNAL))
+       requested.operation != LOCKOBJ_OPERATION_SEM_SIGNAL &&
+       requested.operation != LOCKOBJ_OPERATION_SEM_WAIT_APEX))
     return POK_ERRNO_EINVAL;
   const pok_lockobj_lockattr_t attr = {
       .obj_kind = POK_LOCKOBJ_KIND_SEMAPHORE,
       .operation = requested.operation,
-      .timeout = 0,
+      .timeout = requested.operation == LOCKOBJ_OPERATION_SEM_WAIT_APEX
+                     ? requested.timeout
+                     : 0,
   };
+  if (attr.timeout > ~(uint64_t)0 - POK_GETTICK())
+    return POK_ERRNO_EINVAL;
   return pok_lockobj_partition_wrapper(id, &attr);
 }
 #endif

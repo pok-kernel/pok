@@ -54,4 +54,37 @@ static inline bool_t pok_sample_is_fresh(bool_t present, uint64_t timestamp,
   return present && now - timestamp <= refresh;
 }
 
+/* APEX endpoint admission. Adapters resolve direction and configured size
+ * before passing transport-independent values here. */
+static inline bool_t pok_apex_sample_config_valid(pok_port_size_t size,
+                                                  pok_port_size_t limit,
+                                                  uint64_t refresh) {
+  return size != 0 && size <= limit && refresh != 0 &&
+         refresh <= 0x7fffffffffffffffull;
+}
+
+static inline pok_ret_t pok_apex_sample_write_check(bool_t source,
+                                                    pok_port_size_t capacity,
+                                                    pok_port_size_t length) {
+  if (!length)
+    return POK_ERRNO_EINVAL;
+  if (!source)
+    return POK_ERRNO_DIRECTION;
+  return length > capacity ? POK_ERRNO_SIZE : POK_ERRNO_OK;
+}
+
+/* Called after endpoint and output validation, with stable sample storage. */
+static inline pok_ret_t pok_sample_read(const pok_sample_t *sample,
+                                        bool_t present, const void *storage,
+                                        void *data, uint64_t refresh,
+                                        uint64_t now, pok_port_size_t *length,
+                                        bool_t *last_read_valid) {
+  const pok_ret_t result =
+      pok_sample_copy(sample, present, storage, data, sample->length);
+  *length = present ? sample->length : 0;
+  *last_read_valid =
+      pok_sample_is_fresh(present, sample->timestamp, refresh, now);
+  return result;
+}
+
 #endif

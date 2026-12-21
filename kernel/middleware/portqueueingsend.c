@@ -82,10 +82,10 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
 
   const bool_t infinite = framed && timeout == ~(uint64_t)0;
   const uint64_t now = POK_GETTICK();
-  uint64_t deadline =
-      timeout > ~(uint64_t)0 - now ? ~(uint64_t)0 : now + timeout;
-  if (framed && timeout && !infinite &&
-      !pok_apex_time_add(now, timeout, &deadline)) {
+  uint64_t deadline;
+  if (!framed)
+    deadline = timeout > ~(uint64_t)0 - now ? ~(uint64_t)0 : now + timeout;
+  else if (!pok_apex_framed_deadline(now, timeout, &deadline)) {
     pok_lockobj_unlock(&pok_ports[id].lock, NULL);
     return POK_ERRNO_EINVAL;
   }
@@ -99,16 +99,18 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
          || (framed && pok_port_queueing_framed_reserved(&pok_ports[id]))
 #endif
   ) {
-    if (timeout == 0) {
+    if (!framed && timeout == 0) {
       pok_lockobj_unlock(&pok_ports[id].lock, NULL);
       return POK_ERRNO_FULL;
     } else {
-      if (framed && !pok_apex_can_block()) {
-        pok_lockobj_unlock(&pok_ports[id].lock, NULL);
-        return POK_ERRNO_MODE;
-      }
-      const uint64_t now = POK_GETTICK();
-      if (!infinite && now >= deadline) {
+      const uint64_t now = timeout ? POK_GETTICK() : 0;
+      if (framed) {
+        ret = pok_apex_framed_wait_check(timeout, deadline, now);
+        if (ret != POK_ERRNO_OK) {
+          pok_lockobj_unlock(&pok_ports[id].lock, NULL);
+          return ret == POK_ERRNO_UNAVAILABLE ? POK_ERRNO_FULL : ret;
+        }
+      } else if (now >= deadline) {
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
         return POK_ERRNO_TIMEOUT;
       }

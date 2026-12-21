@@ -113,6 +113,7 @@ pok_ret_t pok_lockobj_create(pok_lockobj_t *obj,
   }
   obj->locking_policy = attr->locking_policy;
   obj->kind = attr->kind;
+  obj->apex_event_up = FALSE;
   obj->initialized = TRUE;
 
   if (attr->kind == POK_LOCKOBJ_KIND_SEMAPHORE) {
@@ -186,8 +187,30 @@ pok_ret_t pok_lockobj_partition_create(pok_lockobj_id_t *id,
 }
 #endif
 
+pok_ret_t pok_lockobj_apex_event_latch(pok_lockobj_t *obj,
+                                       pok_lockobj_operation_t op) {
+  SPIN_LOCK(obj->eventspin);
+  pok_ret_t rc = POK_ERRNO_EINVAL;
+  if (obj->initialized && obj->kind == POK_LOCKOBJ_KIND_EVENT) {
+    switch (op) {
+    case LOCKOBJ_OPERATION_EVENT_APEX_POLL:
+      rc = obj->apex_event_up ? POK_ERRNO_OK : POK_ERRNO_UNAVAILABLE;
+      break;
+    case LOCKOBJ_OPERATION_EVENT_APEX_SET:
+    case LOCKOBJ_OPERATION_EVENT_APEX_RESET:
+      obj->apex_event_up = op == LOCKOBJ_OPERATION_EVENT_APEX_SET;
+      rc = POK_ERRNO_OK;
+      break;
+    default:
+      break;
+    }
+  }
+  SPIN_UNLOCK(obj->eventspin);
+  return rc;
+}
+
 static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
-                            bool_t absolute,
+                            bool_t absolute, bool_t direct,
                             pok_queueing_discipline_t discipline) {
   SPIN_LOCK(obj->eventspin);
 
@@ -214,6 +237,10 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
     return POK_ERRNO_EINVAL;
   }
 
+  if (direct && obj->apex_event_up) {
+    SPIN_UNLOCK(obj->eventspin);
+    return POK_ERRNO_OK;
+  }
   if (apex && !pok_apex_can_block()) {
     SPIN_UNLOCK(obj->eventspin);
     return POK_ERRNO_MODE;
@@ -223,12 +250,7 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
     return POK_ERRNO_TIMEOUT;
   }
 
-  if (absolute && deadline && POK_GETTICK() >= deadline) {
-    SPIN_UNLOCK(obj->eventspin);
-    return POK_ERRNO_TIMEOUT;
-  }
-
-  if (pok_lockobj_unlock(obj, NULL)) {
+  if (!direct && pok_lockobj_unlock(obj, NULL)) {
     SPIN_UNLOCK(obj->eventspin);
     return POK_ERRNO_UNAVAILABLE;
   }
@@ -249,9 +271,7 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
     POK_CURRENT_THREAD.apex_event_wait = obj;
     POK_CURRENT_THREAD.apex_event_deadline = deadline;
     POK_CURRENT_THREAD.apex_event_signaled = FALSE;
-#ifdef POK_ARCH_SPARC
     POK_CURRENT_THREAD.apex_event_pending = TRUE;
-#endif
   }
 #else
   (void)apex;
@@ -270,20 +290,16 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
   if (apex)
     return POK_ERRNO_OK;
 #endif
+#ifdef POK_CONFIG_SMALL_EVENT_MASK
+  if (direct)
+    return POK_ERRNO_TIMEOUT; /* The saved-frame adapter supplies the result. */
+#endif
   pok_ret_t ret_wait;
   /* Here, we come back after we wait*/
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1
   if (apex) {
-    SPIN_LOCK(obj->eventspin);
-    if (POK_CURRENT_THREAD.apex_event_wait == obj)
-      pok_lockobj_remove_thread(&obj->event_fifo, POK_SCHED_CURRENT_THREAD);
-    ret_wait = POK_CURRENT_THREAD.apex_event_signaled ? POK_ERRNO_OK
-                                                      : POK_ERRNO_TIMEOUT;
-    POK_CURRENT_THREAD.apex_event_wait = NULL;
-    POK_CURRENT_THREAD.apex_event_deadline = 0;
-    POK_CURRENT_THREAD.apex_event_signaled = FALSE;
-    SPIN_UNLOCK(obj->eventspin);
+    ret_wait = pok_lockobj_complete_apex_event_wait(POK_SCHED_CURRENT_THREAD);
   } else
 #endif
       if ((deadline != 0) && (POK_GETTICK() >= deadline)) {
@@ -295,6 +311,8 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
     ret_wait = POK_ERRNO_OK;
   }
 
+  if (direct)
+    return ret_wait;
   pok_ret_t ret_lock = pok_lockobj_lock(obj, NULL);
 
   if (ret_lock != POK_ERRNO_OK)
@@ -304,19 +322,25 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
 }
 
 pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
-  return event_wait(obj, timeout, FALSE, FALSE,
+  return event_wait(obj, timeout, FALSE, FALSE, FALSE,
                     POK_QUEUEING_DISCIPLINE_PRIORITY);
 }
 
 pok_ret_t pok_lockobj_eventwait_apex(pok_lockobj_t *obj, uint64_t timeout) {
-  return event_wait(obj, timeout, TRUE, FALSE,
+  return event_wait(obj, timeout, TRUE, FALSE, FALSE,
+                    POK_QUEUEING_DISCIPLINE_PRIORITY);
+}
+
+pok_ret_t pok_lockobj_eventwait_direct(pok_lockobj_t *obj, uint64_t timeout) {
+  return event_wait(obj, timeout, TRUE, FALSE, TRUE,
                     POK_QUEUEING_DISCIPLINE_PRIORITY);
 }
 
 #if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_eventwait_framed_until(pok_lockobj_t *obj,
                                              uint64_t deadline) {
-  return event_wait(obj, deadline, TRUE, TRUE, POK_QUEUEING_DISCIPLINE_FIFO);
+  return event_wait(obj, deadline, TRUE, TRUE, FALSE,
+                    POK_QUEUEING_DISCIPLINE_FIFO);
 }
 #endif
 
@@ -357,14 +381,21 @@ void pok_lockobj_grant_framed(pok_lockobj_t *obj, uint32_t *grant,
   while (!pok_lockobj_fifo_is_empty(fifo)) {
     uint32_t id = pok_lockobj_get_head(fifo);
     if (discipline == POK_QUEUEING_DISCIPLINE_PRIORITY) {
-      /* The FIFO preserves arrival order for equal current priorities. */
+      /* The ordered traversal supplies arrival rank instead of tickets. */
       uint32_t slot = fifo->head;
+      uint32_t age = POK_CONFIG_NB_THREADS;
+      uint32_t selected_age = age;
       do {
         const uint32_t candidate = fifo->buffer[slot];
         if (pok_threads[candidate].apex_event_wait == obj &&
             (pok_threads[id].apex_event_wait != obj ||
-             pok_threads[candidate].priority > pok_threads[id].priority))
+             pok_apex_framed_waiter_precedes(
+                 TRUE, pok_threads[candidate].priority, age,
+                 pok_threads[id].priority, selected_age))) {
           id = candidate;
+          selected_age = age;
+        }
+        --age;
         slot = (slot + 1) % POK_CONFIG_NB_THREADS;
       } while (slot != fifo->last);
     }
@@ -440,10 +471,12 @@ pok_ret_t pok_lockobj_eventsignal(pok_lockobj_t *obj) {
   return POK_ERRNO_NOTFOUND;
 }
 
-pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj) {
+static bool_t event_grant_all(pok_lockobj_t *obj, bool_t latch) {
   uint32_t tmp;
   bool_t resched = FALSE;
   SPIN_LOCK(obj->eventspin);
+  if (latch)
+    obj->apex_event_up = TRUE;
 
   while (!pok_lockobj_fifo_is_empty(&obj->event_fifo)) {
     tmp = pok_lockobj_get_head(&obj->event_fifo);
@@ -453,10 +486,16 @@ pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj) {
   }
 
   SPIN_UNLOCK(obj->eventspin);
-  if (resched) {
-    pok_threads_schedule_every_proc();
-  }
+  return resched;
+}
 
+bool_t pok_lockobj_event_grant_all(pok_lockobj_t *obj) {
+  return event_grant_all(obj, TRUE);
+}
+
+pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj) {
+  if (event_grant_all(obj, FALSE))
+    pok_threads_schedule_every_proc();
   return POK_ERRNO_OK;
 }
 
@@ -618,22 +657,11 @@ pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
     if (apex_wait)
       return POK_ERRNO_OK;
 #endif
-    SPIN_LOCK(obj->spin);
-
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
-    if (apex_wait) {
-      if (!POK_CURRENT_THREAD.apex_sem_granted &&
-          POK_CURRENT_THREAD.apex_sem_wait == obj)
-        pok_lockobj_remove_thread(&obj->fifo, POK_SCHED_CURRENT_THREAD);
-      const bool_t granted = POK_CURRENT_THREAD.apex_sem_granted;
-      POK_CURRENT_THREAD.apex_sem_wait = NULL;
-      POK_CURRENT_THREAD.apex_sem_deadline = 0;
-      POK_CURRENT_THREAD.apex_sem_granted = FALSE;
-      POK_CURRENT_THREAD.apex_sem_buffer_wait = FALSE;
-      SPIN_UNLOCK(obj->spin);
-      return granted ? POK_ERRNO_OK : POK_ERRNO_TIMEOUT;
-    }
+    if (apex_wait)
+      return pok_lockobj_complete_apex_sem_wait(POK_SCHED_CURRENT_THREAD);
 #endif
+    SPIN_LOCK(obj->spin);
     if ((deadline != 0) && (POK_GETTICK() >= deadline)) {
       pok_lockobj_remove_thread(&obj->fifo, POK_SCHED_CURRENT_THREAD);
       SPIN_UNLOCK(obj->spin);
@@ -786,7 +814,6 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
 
 #ifdef POK_NEEDS_LOCKOBJECTS
 #if POK_CONFIG_NB_PROCESSORS == 1
-#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
 pok_ret_t pok_lockobj_complete_apex_sem_wait(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
   pok_lockobj_t *obj = thread->apex_sem_wait;
@@ -801,10 +828,11 @@ pok_ret_t pok_lockobj_complete_apex_sem_wait(uint32_t id) {
   thread->apex_sem_deadline = 0;
   thread->apex_sem_granted = FALSE;
   thread->apex_sem_buffer_wait = FALSE;
+#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
   thread->apex_sem_pending = FALSE;
+#endif
   return result;
 }
-#endif
 
 void pok_lockobj_stop_buffer_transfer(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
@@ -877,7 +905,6 @@ pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id) {
 
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1
-#ifdef POK_ARCH_SPARC
 pok_ret_t pok_lockobj_complete_apex_event_wait(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
   pok_lockobj_t *obj = thread->apex_event_wait;
@@ -892,14 +919,15 @@ pok_ret_t pok_lockobj_complete_apex_event_wait(uint32_t id) {
   thread->apex_event_deadline = 0;
   thread->apex_event_signaled = FALSE;
   thread->apex_event_pending = FALSE;
+#ifdef POK_ARCH_SPARC
   thread->apex_framed_queue_pending = FALSE;
+#endif
   return result;
 }
-#endif
 
 pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id) {
   pok_thread_t *thread = &pok_threads[id];
-#ifdef POK_ARCH_SPARC
+#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_EVENT_MASK)
   if (!thread->apex_event_pending)
     return POK_ERRNO_MODE;
   /* Discard the result even if the event already removed the waiter. */
@@ -917,6 +945,7 @@ pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id) {
     thread->apex_event_wait = NULL;
     thread->apex_event_deadline = 0;
     thread->apex_event_signaled = FALSE;
+    thread->apex_event_pending = FALSE;
     pok_sched_stop_thread(id);
   }
   SPIN_UNLOCK(obj->eventspin);
@@ -1082,6 +1111,91 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
     return ret;
   }
 
+  case LOCKOBJ_OPERATION_EVENT_APEX_POLL:
+  case LOCKOBJ_OPERATION_EVENT_APEX_RESET:
+    if (attr->obj_kind != POK_LOCKOBJ_KIND_EVENT)
+      return POK_ERRNO_EINVAL;
+    return pok_lockobj_apex_event_latch(&pok_partitions_lockobjs[id],
+                                        attr->operation);
+
+  case LOCKOBJ_OPERATION_EVENT_APEX_WAIT:
+  case LOCKOBJ_OPERATION_EVENT_APEX_WAIT_UNTIL:
+  case LOCKOBJ_OPERATION_EVENT_APEX_SET:
+  case LOCKOBJ_OPERATION_EVENT_APEX_STATUS:
+  case LOCKOBJ_OPERATION_BLACKBOARD_APEX_WAITERS: {
+    pok_lockobj_t *obj = &pok_partitions_lockobjs[id];
+    if (attr->obj_kind != POK_LOCKOBJ_KIND_EVENT || !obj->initialized)
+      return POK_ERRNO_EINVAL;
+    if (attr->operation == LOCKOBJ_OPERATION_EVENT_APEX_WAIT)
+      return pok_lockobj_eventwait_direct(obj, attr->timeout);
+    if (attr->operation == LOCKOBJ_OPERATION_EVENT_APEX_WAIT_UNTIL)
+      return event_wait(obj, attr->timeout, TRUE, TRUE, TRUE,
+                        POK_QUEUEING_DISCIPLINE_PRIORITY);
+    if (attr->operation == LOCKOBJ_OPERATION_EVENT_APEX_SET) {
+      if (pok_lockobj_event_grant_all(obj))
+        pok_threads_schedule_every_proc();
+      return POK_ERRNO_OK;
+    }
+
+    const bool_t blackboard =
+        attr->operation == LOCKOBJ_OPERATION_BLACKBOARD_APEX_WAITERS;
+    if (blackboard && attr->timeout != ~(uint64_t)0) {
+#if POK_CONFIG_NB_PROCESSORS == 1
+      const pok_partition_t *part = &POK_CURRENT_PARTITION;
+      const uint64_t copy_id = attr->timeout;
+      if (copy_id < part->lockobj_index_low ||
+          copy_id >= part->lockobj_index_high)
+        return POK_ERRNO_EINVAL;
+      const pok_lockobj_t *copy = &pok_partitions_lockobjs[copy_id];
+      if (!copy->initialized || copy->kind != POK_LOCKOBJ_KIND_SEMAPHORE)
+        return POK_ERRNO_EINVAL;
+
+      /* A single-core syscall observes both queues at the same tick. */
+      const uint64_t now = POK_GETTICK();
+      uint32_t count = 0;
+      for (uint32_t t = part->thread_index_low; t < part->thread_index_high;
+           ++t) {
+        const pok_thread_t *thread = &pok_threads[t];
+        if ((thread->apex_event_wait == obj &&
+             (!thread->apex_event_deadline ||
+              thread->apex_event_deadline > now)) ||
+            (thread->apex_sem_wait == copy && !thread->apex_sem_granted &&
+             (!thread->apex_sem_deadline || thread->apex_sem_deadline > now)))
+          ++count;
+      }
+      attr->timeout = count;
+      return POK_ERRNO_OK;
+#else
+      return POK_ERRNO_EINVAL;
+#endif
+    }
+
+    SPIN_LOCK(obj->eventspin);
+    const pok_lockobj_fifo_t *fifo = &obj->event_fifo;
+    uint32_t count = 0;
+    const uint64_t now = POK_GETTICK();
+    if (!fifo->is_empty) {
+      uint32_t slot = fifo->head;
+      do {
+        const pok_thread_t *thread = &pok_threads[fifo->buffer[slot]];
+#if POK_CONFIG_NB_PROCESSORS == 1
+        const uint64_t deadline = thread->apex_event_wait == obj
+                                      ? thread->apex_event_deadline
+                                      : thread->wakeup_time;
+#else
+        const uint64_t deadline = thread->wakeup_time;
+#endif
+        if (!deadline || deadline > now)
+          ++count;
+        slot = (slot + 1) % POK_CONFIG_NB_THREADS;
+      } while (slot != fifo->last);
+    }
+    attr->timeout =
+        blackboard ? count : ((uint64_t)count << 1) | obj->apex_event_up;
+    SPIN_UNLOCK(obj->eventspin);
+    return POK_ERRNO_OK;
+  }
+
   case LOCKOBJ_OPERATION_EVENT_APEX_DEADLINE:
   case LOCKOBJ_OPERATION_EVENT_CHECK_APEX_TIMEOUT: {
     if (attr->obj_kind != POK_LOCKOBJ_KIND_EVENT ||
@@ -1100,7 +1214,7 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
     if (attr->obj_kind != POK_LOCKOBJ_KIND_EVENT)
       return POK_ERRNO_EINVAL;
     return event_wait(&pok_partitions_lockobjs[id], attr->timeout, TRUE, TRUE,
-                      POK_QUEUEING_DISCIPLINE_PRIORITY);
+                      FALSE, POK_QUEUEING_DISCIPLINE_PRIORITY);
 
   case LOCKOBJ_OPERATION_EVENT_WAIT_APEX:
     if (attr->obj_kind != POK_LOCKOBJ_KIND_EVENT)

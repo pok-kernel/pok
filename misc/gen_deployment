@@ -375,6 +375,30 @@ def uses_reservation_buffer(partition, nb_processors):
             and not features & {"buffer_legacy_event", "buffer_single_thread_poll"})
 
 
+def uses_blocking_blackboard(partition, nb_processors):
+    """Select the same copy-lock profile for kernel and partition headers.
+
+    >>> uses_blocking_blackboard({"blackboards": 1}, 1)
+    True
+    >>> uses_blocking_blackboard({"blackboards": 1}, 2)
+    False
+    >>> for mode in ("blackboard_single_thread_poll", "blackboard_legacy_event"):
+    ...     assert not uses_blocking_blackboard(
+    ...         {"blackboards": 1, "features": [mode]}, 1)
+    >>> uses_blocking_blackboard({"blackboards": 1, "features": ["blackboard_blocking"]}, 2)
+    True
+    """
+    if not partition.get("blackboards"):
+        return False
+    features = set(partition.get("features") or [])
+    compatibility = {"blackboard_single_thread_poll", "blackboard_legacy_event"}
+    if "blackboard_blocking" in features:
+        if features & compatibility:
+            raise ValueError("conflicting partition blackboard profiles")
+        return True
+    return nb_processors == 1 and not features & compatibility
+
+
 def gen_kernel_deployment_h(fd, config):
     """Generate the kernel deployment header.
 
@@ -385,7 +409,8 @@ def gen_kernel_deployment_h(fd, config):
     >>> config = {"target": {"arch": "riscv", "bsp": "pico2"},
     ...           "partitions": [
     ...               {"name": "a", "threads": {"count": 1}, "size": "32kB",
-    ...                "buffers": 1, "blackboards": 1, "events": 1},
+    ...                "buffers": 1, "blackboards": 1, "events": 1,
+    ...                "features": ["blackboard_legacy_event"]},
     ...               {"name": "b", "threads": {"count": 1}, "size": "32kB",
     ...                "semaphores": 1}],
     ...           "kernel": {"scheduler": {"slots": [
@@ -444,15 +469,15 @@ def gen_kernel_deployment_h(fd, config):
     if any(type(count) is not int or count < 0 or count > 255 for count in blackboards):
         raise ValueError("invalid partition blackboard count")
     blocking_blackboards = [
-        count if enabled else 0 for count, enabled in
-        zip(blackboards, has_feature(config, "partitions.blackboard_blocking"))]
+        count if uses_blocking_blackboard(partition, nb_processors) else 0
+        for count, partition in zip(blackboards, option_value(config, "partitions"))]
     reservation_buffers = [uses_reservation_buffer(partition, nb_processors)
                            for partition in option_value(config, "partitions")]
     blocking_buffer_slots = [3 * count if enabled else 0
                              for count, enabled in zip(buffers, reservation_buffers)]
     buffer_event_slots = [0 if enabled else count
                           for count, enabled in zip(buffers, reservation_buffers)]
-    if any(reservation_buffers):
+    if any(reservation_buffers) or any(blocking_blackboards):
         needs.add("GETTICK")
     lockobjects = add_lists([semaphores, mutexes, events, buffer_event_slots,
                              blackboards, blocking_blackboards, blocking_buffer_slots])
@@ -722,7 +747,7 @@ def gen_partition_deployment_h(fd, config, nb_processors=1):
             if option_value(config, "threads.count") != 1:
                 raise ValueError("blackboard polling without a kernel lock requires exactly one thread")
             needs.add("BLACKBOARD_SINGLE_THREAD_POLL")
-        if has_feature(config, "blackboard_blocking"):
+        if uses_blocking_blackboard(config, nb_processors):
             needs.update(("BLACKBOARD_BLOCKING", "SEMAPHORES"))
         needs.update(("MIDDLEWARE", "BLACKBOARDS", "ARINC653_BLACKBOARD"))
         add(fd, "#define POK_CONFIG_NB_BLACKBOARDS {}".format(blackboards))

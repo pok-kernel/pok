@@ -162,8 +162,9 @@ static void syscall(struct context *ctx, uint32_t pid) {
     return;
 #endif
 #ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
-  case ARM_SAMPLING_SVC:
-    ctx->x[10] = arity == 2 ? sampling_call(base, pid, addr, length) : 3;
+  case POK_SYSCALL_APEX_SAMPLING:
+    ctx->x[10] = arity == 2 ? sampling_call(base, pid, addr, length)
+                            : APEX_SAMPLE_INVALID_PARAM;
     return;
 #endif
   case POK_SYSCALL_CONSWRITE:
@@ -181,43 +182,11 @@ static void syscall(struct context *ctx, uint32_t pid) {
     result = small_dispatch_stop(pid, arity, addr, length);
     break;
 #endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-  case POK_SMALL_EVENT_WAIT_SVC:
-    result = pok_small_event_wait(pid, arity, addr, (uint64_t)length * 1000);
-    break;
-  case POK_SMALL_EVENT_WAIT_NS_SVC:
-    result = pok_small_event_wait_ns(pid, arity, addr, length, REGION_SIZE);
-    break;
-  case POK_SMALL_EVENT_STATUS_SVC:
-    result = pok_small_event_status(pid, arity, addr, length, REGION_SIZE);
-    break;
-  case POK_SMALL_EVENT_WAITER_COUNT_SVC:
-    result =
-        pok_small_event_waiter_count(pid, arity, addr, length, REGION_SIZE);
-    break;
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-  case POK_SMALL_BLACKBOARD_WAITER_COUNT_SVC:
-    result = pok_small_blackboard_waiter_count(pid, arity, addr, length,
-                                               REGION_SIZE);
-    break;
-#endif
-  case POK_SMALL_EVENT_STATE_SVC:
-    result = pok_small_event_state(pid, arity, addr, length);
-    if (result == POK_ERRNO_OK && length == POK_SMALL_EVENT_SET) {
-      ctx->x[10] = result;
-      pok_sched_thread(TRUE);
-      return;
-    }
-    break;
-#endif
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
     defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
   case POK_SYSCALL_LOCKOBJ_OPERATION:
-    result =
-        pok_small_semaphore_operation(pid, arity, addr, length, REGION_SIZE);
+    result = small_dispatch_lockobj_operation(pid, arity, addr, length);
     break;
-#endif
   case POK_SYSCALL_LOCKOBJ_CREATE:
     result = small_dispatch_lockobj_create(pid, arity, addr, length);
     break;
@@ -598,8 +567,9 @@ void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
         pok_lockobj_complete_apex_sem_wait(POK_SCHED_CURRENT_THREAD);
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
-  if (pok_small_event_take_grant(POK_SCHED_CURRENT_THREAD))
-    ((struct context *)new_sp)->x[10] = POK_ERRNO_OK;
+  if (POK_CURRENT_THREAD.apex_event_pending)
+    ((struct context *)new_sp)->x[10] =
+        pok_lockobj_complete_apex_event_wait(POK_SCHED_CURRENT_THREAD);
 #endif
 }
 

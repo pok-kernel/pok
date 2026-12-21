@@ -98,8 +98,8 @@ typedef struct {
   struct pok_lockobj *apex_framed_grant;
 #endif
 
-#ifdef POK_ARCH_SPARC
   bool_t apex_event_pending;
+#ifdef POK_ARCH_SPARC
   bool_t apex_framed_queue_pending;
 #endif
 #endif

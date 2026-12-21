@@ -18,9 +18,8 @@
 #include <core/event.h>
 #include <errno.h>
 #ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+#include <core/apex-event.h>
 #include <core/semaphore.h>
-#include <core/syscall.h>
-#include <pok-small-event-abi.h>
 #endif
 #include <libc/string.h>
 #include <middleware/blackboard.h>
@@ -45,8 +44,8 @@ pok_ret_t pok_blackboard_clear(const pok_blackboard_id_t id) {
 #endif
   pok_blackboards[id].empty = TRUE;
 #ifdef POK_NEEDS_BLACKBOARD_BLOCKING
-  rc = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_STATE_SVC,
-                    pok_blackboards[id].lock, POK_SMALL_EVENT_RESET);
+  rc = pok_event_apex_operation(pok_blackboards[id].lock,
+                                LOCKOBJ_OPERATION_EVENT_APEX_RESET, NULL);
   const pok_ret_t unlock = pok_sem_signal_apex(pok_blackboards[id].copy_lock);
   return rc == POK_ERRNO_OK ? unlock : rc;
 #else

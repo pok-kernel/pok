@@ -31,6 +31,11 @@
 #include <errno.h>
 
 #include <middleware/port.h>
+#include <middleware/sampling.h>
+
+#ifdef POK_NEEDS_PORTS_SAMPLING
+#include "../../libpok/include/arinc653/sampling-request.h"
+#endif
 
 #if defined POK_NEEDS_PORTS_QUEUEING || defined POK_NEEDS_PORTS_SAMPLING ||    \
     defined POK_NEEDS_PORTS_VIRTUAL
@@ -65,6 +70,128 @@ static bool_t apex_port_is_created(pok_port_id_t id) {
       return POK_ERRNO_EINVAL;                                                 \
     }                                                                          \
   } while (0)
+
+#ifdef POK_NEEDS_PORTS_SAMPLING
+/* Translate guest offsets and local middleware port IDs at the trap boundary.
+ */
+static enum apex_sampling_result
+apex_sampling_call(const pok_syscall_info_t *infos, uint32_t op,
+                   uint32_t offset) {
+#define SAMPLE_CHECK_PTR(ptr, size)                                            \
+  do {                                                                         \
+    if (!pok_check_ptr_in_partition(infos->partition, (void *)(ptr), (size)))  \
+      return APEX_SAMPLE_INVALID_PARAM;                                        \
+  } while (0)
+  struct apex_sampling_request req;
+  const uint32_t base = infos->base_addr;
+  SAMPLE_CHECK_PTR(offset, sizeof(req));
+  memcpy(&req, (void *)(base + offset), sizeof(req));
+
+  if (op == SAMPLING_CREATE || op == SAMPLING_ID) {
+    if (op == SAMPLING_CREATE &&
+        pok_partitions[infos->partition].mode == POK_PARTITION_MODE_NORMAL)
+      return APEX_SAMPLE_INVALID_MODE;
+    SAMPLE_CHECK_PTR(req.address, pok_ports_names_max_len + 1);
+    SAMPLE_CHECK_PTR(req.id, sizeof(uint32_t));
+    char *name = (void *)(base + req.address);
+    pok_port_id_t id;
+    if (pok_port_sampling_id(name, &id) != POK_ERRNO_OK ||
+        id >= POK_CONFIG_NB_PORTS || !pok_own_port(infos->partition, id))
+      return APEX_SAMPLE_INVALID_CONFIG;
+
+    if (op == SAMPLING_ID) {
+      if (!apex_port_is_created(id))
+        return APEX_SAMPLE_INVALID_CONFIG;
+      const uint32_t result = id;
+      memcpy((void *)(base + req.id), &result, sizeof(result));
+      return APEX_SAMPLE_OK;
+    }
+
+    if (!pok_apex_sample_config_valid(req.length, POK_PORT_MAX_SIZE,
+                                      req.refresh) ||
+        (req.direction != APEX_SAMPLE_SOURCE &&
+         req.direction != APEX_SAMPLE_DESTINATION))
+      return APEX_SAMPLE_INVALID_CONFIG;
+    const pok_port_direction_t direction = req.direction == APEX_SAMPLE_SOURCE
+                                               ? POK_PORT_DIRECTION_OUT
+                                               : POK_PORT_DIRECTION_IN;
+#ifdef POK_CONFIG_APEX_SAMPLING_PORTS
+    static const struct {
+      pok_port_size_t size;
+      pok_port_direction_t direction;
+    } configured[POK_CONFIG_NB_PORTS] = POK_CONFIG_APEX_SAMPLING_PORTS;
+    if (req.length != configured[id].size ||
+        direction != configured[id].direction)
+      return APEX_SAMPLE_INVALID_CONFIG;
+#endif
+    const pok_ret_t rc =
+        pok_port_sampling_create(name, req.length, direction, req.refresh, &id);
+    if (rc != POK_ERRNO_OK && rc != POK_ERRNO_EXISTS)
+      return APEX_SAMPLE_INVALID_CONFIG;
+    const uint32_t result = id;
+    memcpy((void *)(base + req.id), &result, sizeof(result));
+    return rc == POK_ERRNO_EXISTS ? APEX_SAMPLE_NO_ACTION : APEX_SAMPLE_OK;
+  }
+
+  if (req.id >= POK_CONFIG_NB_PORTS || !pok_own_port(infos->partition, req.id))
+    return APEX_SAMPLE_INVALID_PARAM;
+  const pok_port_t *port = &pok_ports[req.id];
+  if (!port->ready || port->kind != POK_PORT_KIND_SAMPLING)
+    return APEX_SAMPLE_INVALID_PARAM;
+
+  switch (op) {
+  case SAMPLING_WRITE: {
+    const pok_ret_t rc = pok_apex_sample_write_check(
+        port->direction == POK_PORT_DIRECTION_OUT, port->size, req.length);
+    if (rc != POK_ERRNO_OK)
+      return rc == POK_ERRNO_DIRECTION ? APEX_SAMPLE_INVALID_MODE
+             : rc == POK_ERRNO_SIZE    ? APEX_SAMPLE_INVALID_CONFIG
+                                       : APEX_SAMPLE_INVALID_PARAM;
+    SAMPLE_CHECK_PTR(req.address, req.length);
+    return pok_port_sampling_write(req.id, (void *)(base + req.address),
+                                   req.length) == POK_ERRNO_OK
+               ? APEX_SAMPLE_OK
+               : APEX_SAMPLE_INVALID_PARAM;
+  }
+  case SAMPLING_READ: {
+    if (port->direction != POK_PORT_DIRECTION_IN)
+      return APEX_SAMPLE_INVALID_MODE;
+    if (!apex_sampling_read_layout_valid(&req, port->size))
+      return APEX_SAMPLE_INVALID_PARAM;
+    SAMPLE_CHECK_PTR(req.length, sizeof(uint32_t));
+    SAMPLE_CHECK_PTR(req.validity, sizeof(uint32_t));
+    pok_port_size_t length;
+    bool_t valid;
+    const pok_ret_t rc = pok_port_sampling_read(
+        req.id, (void *)(base + req.address), &length, &valid);
+    if (rc != POK_ERRNO_OK && rc != POK_ERRNO_EMPTY)
+      return APEX_SAMPLE_INVALID_PARAM;
+    const uint32_t validity = valid;
+    memcpy((void *)(base + req.length), &length, sizeof(length));
+    memcpy((void *)(base + req.validity), &validity, sizeof(validity));
+    return rc == POK_ERRNO_EMPTY ? APEX_SAMPLE_NO_ACTION : APEX_SAMPLE_OK;
+  }
+  case SAMPLING_STATUS: {
+    if (port->partition != infos->partition)
+      return APEX_SAMPLE_INVALID_PARAM;
+    SAMPLE_CHECK_PTR(req.address, sizeof(struct apex_sampling_status));
+    const struct apex_sampling_status out = {
+        .refresh = port->refresh,
+        .size = port->size,
+        .direction = port->direction == POK_PORT_DIRECTION_OUT
+                         ? APEX_SAMPLE_SOURCE
+                         : APEX_SAMPLE_DESTINATION,
+        .valid = port->last_sample_read_valid,
+    };
+    memcpy((void *)(base + req.address), &out, sizeof(out));
+    return APEX_SAMPLE_OK;
+  }
+  default:
+    return APEX_SAMPLE_INVALID_PARAM;
+  }
+#undef SAMPLE_CHECK_PTR
+}
+#endif
 
 /**
  * \file kernel/core/syscalls.c
@@ -347,59 +474,11 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (pok_port_direction_t)args->arg3, (uint64_t)args->arg4,
         (pok_port_id_t *)(args->arg5 + infos->base_addr));
 
-  case POK_SYSCALL_APEX_SAMPLING_CREATE: {
-    /* PReP and LEON3 expose all five register arguments. */
-    if (args->nargs < 3)
-      return POK_ERRNO_EINVAL;
-    CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);
-    CHECK_PTR((void *)args->arg2, 4 * sizeof(uint32_t));
-    CHECK_PTR((void *)args->arg3, sizeof(pok_port_id_t));
-    char *name = (void *)(args->arg1 + infos->base_addr);
-    uint32_t config[4];
-    memcpy(config, (const void *)(args->arg2 + infos->base_addr),
-           sizeof(config));
-    const uint64_t refresh = ((uint64_t)config[3] << 32) | config[2];
-    if (pok_partitions[infos->partition].mode == POK_PARTITION_MODE_NORMAL)
-      return POK_ERRNO_MODE;
-    if (!config[0] || config[0] > POK_PORT_MAX_SIZE || !refresh ||
-        refresh > (uint64_t)0x7fffffffffffffff ||
-        (config[1] != POK_PORT_DIRECTION_IN &&
-         config[1] != POK_PORT_DIRECTION_OUT))
-      return POK_ERRNO_EINVAL;
-    pok_port_id_t existing;
-    if (pok_port_sampling_id(name, &existing) != POK_ERRNO_OK ||
-        existing >= POK_CONFIG_NB_PORTS ||
-        !pok_own_port(infos->partition, existing))
-      return POK_ERRNO_PORT;
-#ifdef POK_CONFIG_APEX_SAMPLING_PORTS
-    static const struct {
-      pok_port_size_t size;
-      pok_port_direction_t direction;
-    } configured[POK_CONFIG_NB_PORTS] = POK_CONFIG_APEX_SAMPLING_PORTS;
-    if (config[0] != configured[existing].size ||
-        config[1] != configured[existing].direction)
-      return POK_ERRNO_EINVAL;
-#endif
-    return pok_port_sampling_create(
-        name, config[0], config[1], refresh,
-        (pok_port_id_t *)(args->arg3 + infos->base_addr));
-  }
-
-  case POK_SYSCALL_APEX_SAMPLING_WRITE: {
-    if (args->arg1 >= POK_CONFIG_NB_PORTS || !args->arg3 ||
-        !pok_own_port(infos->partition, args->arg1))
-      return POK_ERRNO_EINVAL;
-    const pok_port_t *port = &pok_ports[args->arg1];
-    if (!port->ready || port->kind != POK_PORT_KIND_SAMPLING)
-      return POK_ERRNO_EINVAL;
-    if (port->direction != POK_PORT_DIRECTION_OUT)
-      return POK_ERRNO_DIRECTION;
-    if (args->arg3 > port->size)
-      return POK_ERRNO_SIZE;
-    CHECK_PTR((void *)args->arg2, args->arg3);
-    return pok_port_sampling_write(
-        args->arg1, (const void *)(args->arg2 + infos->base_addr), args->arg3);
-  }
+  case POK_SYSCALL_APEX_SAMPLING:
+    /* PReP and LEON3 report all five register slots. */
+    if (args->nargs < 2)
+      return (pok_ret_t)APEX_SAMPLE_INVALID_PARAM;
+    return (pok_ret_t)apex_sampling_call(infos, args->arg1, args->arg2);
 
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_WRITE:
     CHECK_PTR((void *)args->arg2, args->arg3);
@@ -409,11 +488,7 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (const void *)((void *)args->arg2 + infos->base_addr),
         (const uint8_t)args->arg3);
 
-  case POK_SYSCALL_APEX_SAMPLING_READ:
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_READ:
-    if (syscall_id == POK_SYSCALL_APEX_SAMPLING_READ &&
-        args->arg1 >= POK_CONFIG_NB_PORTS)
-      return POK_ERRNO_EINVAL;
     /* arg2 is checked later in pok_port_sampling_read() once we know access
      * size */
 
@@ -426,21 +501,6 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (pok_port_size_t *)(args->arg3 + infos->base_addr),
         (bool_t *)(args->arg4 + infos->base_addr));
 
-  case POK_SYSCALL_APEX_SAMPLING_ID: {
-    CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);
-    CHECK_PTR((void *)args->arg2, sizeof(pok_port_id_t));
-
-    pok_port_id_t id;
-    const pok_ret_t ret =
-        pok_port_sampling_id((char *)(args->arg1 + infos->base_addr), &id);
-    if (ret != POK_ERRNO_OK)
-      return ret;
-    if (!apex_port_is_created(id))
-      return POK_ERRNO_NOTFOUND;
-    *(pok_port_id_t *)(args->arg2 + infos->base_addr) = id;
-    return POK_ERRNO_OK;
-  }
-
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_ID:
     CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);
 
@@ -449,19 +509,6 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
     return pok_port_sampling_id(
         (char *)(args->arg1 + infos->base_addr),
         (pok_port_id_t *)(args->arg2 + infos->base_addr));
-
-  case POK_SYSCALL_APEX_SAMPLING_STATUS: {
-    if (args->arg1 >= POK_CONFIG_NB_PORTS)
-      return POK_ERRNO_EINVAL;
-    CHECK_PTR((void *)args->arg2, sizeof(pok_port_sampling_status_t));
-    pok_port_sampling_status_t status;
-    const pok_ret_t ret = pok_port_sampling_status(args->arg1, &status);
-    if (ret != POK_ERRNO_OK)
-      return ret;
-    status.validity = pok_ports[args->arg1].last_sample_read_valid;
-    memcpy((void *)(args->arg2 + infos->base_addr), &status, sizeof(status));
-    return POK_ERRNO_OK;
-  }
 
 #ifndef POK_GENERATED_CODE
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_STATUS:

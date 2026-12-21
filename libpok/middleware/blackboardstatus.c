@@ -15,13 +15,8 @@
 #ifdef POK_NEEDS_MIDDLEWARE
 #ifdef POK_NEEDS_BLACKBOARDS
 
-#include <core/lockobj.h>
-#include <core/syscall.h>
+#include <core/apex-event.h>
 #include <errno.h>
-#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
-#include <pok-small-event-abi.h>
-#endif
-#include <libc/string.h>
 #include <middleware/blackboard.h>
 #include <types.h>
 
@@ -53,27 +48,20 @@ pok_ret_t pok_blackboard_status_apex(pok_blackboard_id_t id,
   if (rc != POK_ERRNO_OK)
     return rc;
 
-#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
-  const pok_blackboard_t *board = &pok_blackboards[id];
-  pok_small_blackboard_waiters_t query = {.copy_lock = board->copy_lock};
-  const pok_ret_t result =
-      pok_syscall2((pok_syscall_id_t)POK_SMALL_BLACKBOARD_WAITER_COUNT_SVC,
-                   board->lock, (uint32_t)&query);
-  if (result == POK_ERRNO_OK)
-    *waiting = query.count;
-  return result;
-#elif defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL)
+#ifdef POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL
   *waiting = 0;
   return POK_ERRNO_OK;
 #else
-  pok_lockobj_lockattr_t attr = {
-      .operation = LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT,
-      .obj_kind = POK_LOCKOBJ_KIND_EVENT,
-  };
-  const pok_ret_t result = pok_syscall2(
-      POK_SYSCALL_LOCKOBJ_OPERATION, pok_blackboards[id].lock, (uint32_t)&attr);
+  const pok_blackboard_t *board = &pok_blackboards[id];
+#ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+  uint64_t query = board->copy_lock;
+#else
+  uint64_t query = ~(uint64_t)0; /* This profile has only the display event. */
+#endif
+  const pok_ret_t result = pok_event_apex_operation(
+      board->lock, LOCKOBJ_OPERATION_BLACKBOARD_APEX_WAITERS, &query);
   if (result == POK_ERRNO_OK)
-    *waiting = attr.timeout;
+    *waiting = query;
   return result;
 #endif
 }

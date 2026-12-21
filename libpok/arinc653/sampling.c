@@ -14,16 +14,14 @@
 
 #ifdef POK_NEEDS_ARINC653_SAMPLING
 
+#include <arinc653/sampling-request.h>
 #include <arinc653/sampling.h>
 #include <arinc653/types.h>
-/* Keep the transport-specific ABI below the public APEX entry points. */
-#if defined(__arm__) || defined(POK_ARCH_RISCV)
-#include <arinc653/arm-sampling.h>
 #include <core/syscall.h>
 
-static RETURN_CODE_TYPE call(enum arm_sampling_op op,
-                             struct arm_sampling_request req) {
-  return (RETURN_CODE_TYPE)pok_syscall2((pok_syscall_id_t)ARM_SAMPLING_SVC, op,
+static RETURN_CODE_TYPE call(enum apex_sampling_op op,
+                             struct apex_sampling_request req) {
+  return (RETURN_CODE_TYPE)pok_syscall2(POK_SYSCALL_APEX_SAMPLING, op,
                                         (uint32_t)&req);
 }
 
@@ -32,18 +30,18 @@ static RETURN_CODE_TYPE sampling_create(char *name, MESSAGE_SIZE_TYPE size,
                                         SYSTEM_TIME_TYPE period,
                                         SAMPLING_PORT_ID_TYPE *id) {
   return call(SAMPLING_CREATE,
-              (struct arm_sampling_request){.id = (uint32_t)id,
-                                            .address = (uint32_t)name,
-                                            .length = size,
-                                            .direction = direction,
-                                            .refresh = period});
+              (struct apex_sampling_request){.id = (uint32_t)id,
+                                             .address = (uint32_t)name,
+                                             .length = size,
+                                             .direction = direction,
+                                             .refresh = period});
 }
 
 static RETURN_CODE_TYPE sampling_write(SAMPLING_PORT_ID_TYPE id,
                                        MESSAGE_ADDR_TYPE data,
                                        MESSAGE_SIZE_TYPE length) {
   return call(SAMPLING_WRITE,
-              (struct arm_sampling_request){
+              (struct apex_sampling_request){
                   .id = id, .address = (uint32_t)data, .length = length});
 }
 
@@ -54,26 +52,26 @@ static RETURN_CODE_TYPE sampling_read(SAMPLING_PORT_ID_TYPE id,
   uint32_t validity;
   RETURN_CODE_TYPE rc =
       call(SAMPLING_READ,
-           (struct arm_sampling_request){.id = id,
-                                         .address = (uint32_t)data,
-                                         .length = (uint32_t)length,
-                                         .validity = (uint32_t)&validity});
+           (struct apex_sampling_request){.id = id,
+                                          .address = (uint32_t)data,
+                                          .length = (uint32_t)length,
+                                          .validity = (uint32_t)&validity});
   if (rc == NO_ERROR || rc == NO_ACTION)
     *valid = (VALIDITY_TYPE)validity;
   return rc;
 }
 
 static RETURN_CODE_TYPE sampling_id(char *name, SAMPLING_PORT_ID_TYPE *id) {
-  return call(SAMPLING_ID, (struct arm_sampling_request){
+  return call(SAMPLING_ID, (struct apex_sampling_request){
                                .id = (uint32_t)id, .address = (uint32_t)name});
 }
 
 static RETURN_CODE_TYPE sampling_status(SAMPLING_PORT_ID_TYPE id,
                                         SAMPLING_PORT_STATUS_TYPE *status) {
-  struct arm_sampling_status out;
+  struct apex_sampling_status out;
   RETURN_CODE_TYPE rc =
       call(SAMPLING_STATUS,
-           (struct arm_sampling_request){.id = id, .address = (uint32_t)&out});
+           (struct apex_sampling_request){.id = id, .address = (uint32_t)&out});
   if (rc == NO_ERROR)
     *status = (SAMPLING_PORT_STATUS_TYPE){.REFRESH_PERIOD = out.refresh,
                                           .MAX_MESSAGE_SIZE = out.size,
@@ -81,112 +79,6 @@ static RETURN_CODE_TYPE sampling_status(SAMPLING_PORT_ID_TYPE id,
                                           .LAST_MSG_VALIDITY = out.valid};
   return rc;
 }
-
-#else
-#include <core/partition.h>
-
-#include <middleware/port.h>
-#include <types.h>
-
-static RETURN_CODE_TYPE sampling_return_code(pok_ret_t result) {
-  switch (result) {
-  case POK_ERRNO_OK:
-    return NO_ERROR;
-  case POK_ERRNO_EMPTY:
-  case POK_ERRNO_UNAVAILABLE:
-    return NOT_AVAILABLE;
-  case POK_ERRNO_MODE:
-  case POK_ERRNO_DIRECTION:
-    return INVALID_MODE;
-  default:
-    return INVALID_PARAM;
-  }
-}
-
-static RETURN_CODE_TYPE sampling_create(char *name, MESSAGE_SIZE_TYPE size,
-                                        PORT_DIRECTION_TYPE direction,
-                                        SYSTEM_TIME_TYPE period,
-                                        SAMPLING_PORT_ID_TYPE *id) {
-  pok_partition_mode_t mode;
-  if (pok_current_partition_get_operating_mode(&mode) != POK_ERRNO_OK ||
-      mode == POK_PARTITION_MODE_NORMAL)
-    return INVALID_MODE;
-  if (size <= 0 || period <= 0)
-    return INVALID_CONFIG;
-
-  pok_port_direction_t core_direction;
-  switch (direction) {
-  case SOURCE:
-    core_direction = POK_PORT_DIRECTION_OUT;
-    break;
-  case DESTINATION:
-    core_direction = POK_PORT_DIRECTION_IN;
-    break;
-  default:
-    return INVALID_CONFIG;
-  }
-
-  pok_port_id_t core_id;
-  const uint32_t config[] = {size, core_direction, (uint32_t)period,
-                             (uint64_t)period >> 32};
-  const pok_ret_t ret =
-      pok_syscall3(POK_SYSCALL_APEX_SAMPLING_CREATE, (uint32_t)name,
-                   (uint32_t)config, (uint32_t)&core_id);
-  if (ret == POK_ERRNO_OK || ret == POK_ERRNO_EXISTS)
-    *id = core_id;
-  return ret == POK_ERRNO_EXISTS ? NO_ACTION
-         : ret == POK_ERRNO_OK   ? NO_ERROR
-                                 : INVALID_CONFIG;
-}
-
-static RETURN_CODE_TYPE sampling_write(SAMPLING_PORT_ID_TYPE id,
-                                       MESSAGE_ADDR_TYPE data,
-                                       MESSAGE_SIZE_TYPE length) {
-  const pok_ret_t ret =
-      pok_syscall3(POK_SYSCALL_APEX_SAMPLING_WRITE, id, (uint32_t)data, length);
-  return ret == POK_ERRNO_SIZE ? INVALID_CONFIG : sampling_return_code(ret);
-}
-
-static RETURN_CODE_TYPE sampling_read(SAMPLING_PORT_ID_TYPE id,
-                                      MESSAGE_ADDR_TYPE data,
-                                      MESSAGE_SIZE_TYPE *length,
-                                      VALIDITY_TYPE *valid) {
-  pok_port_size_t core_length;
-  bool_t core_valid;
-  const pok_ret_t ret =
-      pok_syscall4(POK_SYSCALL_APEX_SAMPLING_READ, id, (uint32_t)data,
-                   (uint32_t)&core_length, (uint32_t)&core_valid);
-  if (ret == POK_ERRNO_OK || ret == POK_ERRNO_EMPTY) {
-    *length = core_length;
-    *valid = core_valid ? VALID : INVALID;
-  }
-  return ret == POK_ERRNO_EMPTY ? NO_ACTION : sampling_return_code(ret);
-}
-
-static RETURN_CODE_TYPE sampling_id(char *name, SAMPLING_PORT_ID_TYPE *id) {
-  pok_port_id_t core_id;
-  if (pok_syscall2(POK_SYSCALL_APEX_SAMPLING_ID, (uint32_t)name,
-                   (uint32_t)&core_id) != POK_ERRNO_OK)
-    return INVALID_CONFIG;
-  *id = core_id;
-  return NO_ERROR;
-}
-
-static RETURN_CODE_TYPE sampling_status(SAMPLING_PORT_ID_TYPE id,
-                                        SAMPLING_PORT_STATUS_TYPE *status) {
-  pok_port_sampling_status_t out;
-  const pok_ret_t ret =
-      pok_syscall2(POK_SYSCALL_APEX_SAMPLING_STATUS, id, (uint32_t)&out);
-  if (ret == POK_ERRNO_OK)
-    *status = (SAMPLING_PORT_STATUS_TYPE){
-        .REFRESH_PERIOD = out.refresh,
-        .MAX_MESSAGE_SIZE = out.size,
-        .PORT_DIRECTION =
-            out.direction == POK_PORT_DIRECTION_OUT ? SOURCE : DESTINATION,
-        .LAST_MSG_VALIDITY = out.validity ? VALID : INVALID};
-  return sampling_return_code(ret);
-}
-#endif
 
 void CREATE_SAMPLING_PORT(SAMPLING_PORT_NAME_TYPE name, MESSAGE_SIZE_TYPE size,
                           PORT_DIRECTION_TYPE direction,

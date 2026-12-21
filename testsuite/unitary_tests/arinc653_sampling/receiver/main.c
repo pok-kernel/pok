@@ -50,6 +50,14 @@ static void exchange(void) {
       finish();
     }
   }
+  MESSAGE_SIZE_TYPE overlapping = -1;
+  VALIDITY_TYPE unchanged = VALID;
+  READ_SAMPLING_MESSAGE(id, (MESSAGE_ADDR_TYPE)&overlapping, &overlapping,
+                        &unchanged, &rc);
+  if (rc != INVALID_PARAM || overlapping != -1 || unchanged != VALID) {
+    printf("Unexpected result from sampling read with overlapping outputs\n");
+    finish();
+  }
   WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
   if (rc != INVALID_MODE) {
     printf("Unexpected return code writing a destination port: %d\n", rc);

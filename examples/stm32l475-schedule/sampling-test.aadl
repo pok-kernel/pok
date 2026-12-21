@@ -31,7 +31,7 @@ subcomponents
 properties
     POK::Major_Frame => 10 ms;
     POK::Slots => (5 ms, 5 ms);
-    POK::Slots_Allocation => (reference (display), reference (serial));
+    POK::Slots_Allocation => (reference (serial), reference (display));
 end stm32.iot;
 
 thread parser

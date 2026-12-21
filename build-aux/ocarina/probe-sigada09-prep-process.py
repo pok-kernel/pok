@@ -99,7 +99,7 @@ p.write_text('#include <libc/stdio.h>\n#include <arinc653/partition.h>\n'
       if (rc != INVALID_PARAM) {
         printf("[prep-time] negative delay was not rejected\\n"); for (;;) {}
       }
-      TIMED_WAIT(4294967296000LL, &rc);
+      TIMED_WAIT(0x7fffffffffffffffLL, &rc);
       if (rc != INVALID_PARAM) {
         printf("[prep-time] out-of-range delay was not rejected\\n"); for (;;) {}
       }

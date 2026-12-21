@@ -76,7 +76,7 @@ static void waiter(void) {
 #else
   ready_for_drain = 1;
 #endif
-  send_value(33, INFINITE_TIME_VALUE, &rc);
+  send_value(33, -2, &rc);
 #ifdef POK_APEX_BUFFER_SENDER_STOP_TEST
   finish("stopped sender ran again");
 #else

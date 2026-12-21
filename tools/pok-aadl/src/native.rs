@@ -90,57 +90,6 @@ pub fn generate(
     } else {
         ""
     };
-    fs::write(
-        out.join("kernel.h"),
-        format!(
-            "#pragma once
-#include <core/schedvalues.h>
-#define POK_NEEDS_THREADS 1
-#define POK_NEEDS_PARTITIONS 1
-#define POK_NEEDS_SCHED 1
-#define POK_NEEDS_SCHED_RR 1
-#define POK_NEEDS_GETTICK 1
-#define POK_NEEDS_PORTS_{ipc} 1
-#define POK_CONFIG_NB_PARTITIONS 2
-#define POK_CONFIG_NB_THREADS {kernel_threads}
-{error_config}
-#define POK_CONFIG_PARTITIONS_NTHREADS {{{thread_counts}}}
-#define POK_CONFIG_PARTITIONS_SIZE {{{sizes}}}
-#define POK_CONFIG_PARTITIONS_SCHEDULER {{POK_SCHED_RR,POK_SCHED_RR}}
-#define POK_CONFIG_SCHEDULING_SLOTS {{{slots_csv}}}
-#define POK_CONFIG_SCHEDULING_SLOTS_ALLOCATION {{{alloc}}}
-#define POK_CONFIG_SCHEDULING_NBSLOTS {count}
-#define POK_CONFIG_SCHEDULING_MAJOR_FRAME {major}
-#define POK_CONFIG_STACKS_SIZE 32768
-#define POK_CONFIG_PARTITIONS_PORTS {{0,1}}
-#define POK_CONFIG_NB_PORTS 2
-#define POK_CONFIG_NB_GLOBAL_PORTS 2
-"
-        ),
-    )
-    .unwrap();
-    fs::write(
-        out.join("routing.c"),
-        format!(
-            "#include <types.h>
-#include <middleware/port.h>
-static uint8_t ports0[] = {{0}};
-static uint8_t ports1[] = {{1}};
-uint8_t pok_ports_nb_ports_by_partition[] = {{1,1}};
-uint8_t *pok_ports_by_partition[] = {{ports0,ports1}};
-char *pok_ports_names[] = {{{names_c}}};
-uint32_t pok_ports_names_max_len = {names_max};
-uint8_t pok_ports_identifiers[] = {{0,1}};
-uint8_t pok_ports_nb_destinations[] = {{{dest_counts}}};
-uint8_t *pok_ports_destinations[] = {{{destinations}}};
-uint8_t pok_ports_kind[] = {{POK_PORT_KIND_{ipc},POK_PORT_KIND_{ipc}}};
-uint8_t pok_ports_nodes[] = {{0,0}};
-uint8_t pok_global_ports_to_local_ports[] = {{0,1}};
-uint8_t pok_local_ports_to_global_ports[] = {{0,1}};
-"
-        ),
-    )
-    .unwrap();
     let pkg = &parts[0].package;
     let data_name = &calls[0].1;
     assert!(calls.iter().all(|c| c.1.eq_ignore_ascii_case(data_name)));
@@ -158,7 +107,7 @@ uint8_t pok_local_ports_to_global_ports[] = {{0,1}};
         .value
         .trim()
         .eq_ignore_ascii_case("Array");
-    let layout = if array {
+    let (layout, payload_size) = if array {
         let base = get("Data_Model::Base_Type")
             .value
             .split(['(', ')'])
@@ -186,7 +135,7 @@ uint8_t pok_local_ports_to_global_ports[] = {{0,1}};
             .trim()
             .parse::<usize>()
             .unwrap();
-        format!("typedef uint8_t {typ}[{len}];")
+        (format!("typedef uint8_t {typ}[{len}];"), len.to_string())
     } else {
         assert!(
             get("Data_Model::Data_Representation")
@@ -194,8 +143,71 @@ uint8_t pok_local_ports_to_global_ports[] = {{0,1}};
                 .trim()
                 .eq_ignore_ascii_case("Integer")
         );
-        format!("typedef int {typ};")
+        (format!("typedef int {typ};"), "sizeof(int)".to_string())
     };
+    let sampling_config = if sampling {
+        let entries = (0..parts.len())
+            .map(|i| {
+                let direction = if i == sender { "OUT" } else { "IN" };
+                format!("{{{payload_size},POK_PORT_DIRECTION_{direction}}}")
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        format!("#define POK_CONFIG_APEX_SAMPLING_PORTS {{{entries}}}\n")
+    } else {
+        String::new()
+    };
+    fs::write(
+        out.join("kernel.h"),
+        format!(
+            "#pragma once
+#include <core/schedvalues.h>
+#define POK_NEEDS_THREADS 1
+#define POK_NEEDS_PARTITIONS 1
+#define POK_NEEDS_SCHED 1
+#define POK_NEEDS_SCHED_RR 1
+#define POK_NEEDS_GETTICK 1
+#define POK_NEEDS_PORTS_{ipc} 1
+#define POK_CONFIG_NB_PARTITIONS 2
+#define POK_CONFIG_NB_THREADS {kernel_threads}
+{error_config}
+#define POK_CONFIG_PARTITIONS_NTHREADS {{{thread_counts}}}
+#define POK_CONFIG_PARTITIONS_SIZE {{{sizes}}}
+#define POK_CONFIG_PARTITIONS_SCHEDULER {{POK_SCHED_RR,POK_SCHED_RR}}
+#define POK_CONFIG_SCHEDULING_SLOTS {{{slots_csv}}}
+#define POK_CONFIG_SCHEDULING_SLOTS_ALLOCATION {{{alloc}}}
+#define POK_CONFIG_SCHEDULING_NBSLOTS {count}
+#define POK_CONFIG_SCHEDULING_MAJOR_FRAME {major}
+#define POK_CONFIG_STACKS_SIZE 32768
+#define POK_CONFIG_PARTITIONS_PORTS {{0,1}}
+#define POK_CONFIG_NB_PORTS 2
+#define POK_CONFIG_NB_GLOBAL_PORTS 2
+{sampling_config}"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        out.join("routing.c"),
+        format!(
+            "#include <types.h>
+#include <middleware/port.h>
+static uint8_t ports0[] = {{0}};
+static uint8_t ports1[] = {{1}};
+uint8_t pok_ports_nb_ports_by_partition[] = {{1,1}};
+uint8_t *pok_ports_by_partition[] = {{ports0,ports1}};
+char *pok_ports_names[] = {{{names_c}}};
+uint32_t pok_ports_names_max_len = {names_max};
+uint8_t pok_ports_identifiers[] = {{0,1}};
+uint8_t pok_ports_nb_destinations[] = {{{dest_counts}}};
+uint8_t *pok_ports_destinations[] = {{{destinations}}};
+uint8_t pok_ports_kind[] = {{POK_PORT_KIND_{ipc},POK_PORT_KIND_{ipc}}};
+uint8_t pok_ports_nodes[] = {{0,0}};
+uint8_t pok_global_ports_to_local_ports[] = {{0,1}};
+uint8_t pok_local_ports_to_global_ports[] = {{0,1}};
+"
+        ),
+    )
+    .unwrap();
     for (i, p) in parts.iter().enumerate() {
         let dir = out.join(super::ident(&p.name));
         fs::create_dir(&dir).unwrap();

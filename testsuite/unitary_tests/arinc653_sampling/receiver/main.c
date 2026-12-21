@@ -16,6 +16,9 @@
 #include <core/partition.h>
 #include <core/shutdown.h>
 #include <core/thread.h>
+#ifdef POK_APEX_SAMPLING_EXPIRY_PROBE
+#include <core/time.h>
+#endif
 #include <libc/stdio.h>
 
 static void finish(void) {
@@ -40,6 +43,13 @@ static void exchange(void) {
     finish();
   }
   APEX_BYTE payload[4] = {0};
+  for (MESSAGE_SIZE_TYPE length = 0; length >= -1; --length) {
+    WRITE_SAMPLING_MESSAGE(id, payload, length, &rc);
+    if (rc != INVALID_PARAM) {
+      printf("Unexpected nonpositive sampling write length result: %d\n", rc);
+      finish();
+    }
+  }
   WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
   if (rc != INVALID_MODE) {
     printf("Unexpected return code writing a destination port: %d\n", rc);
@@ -65,6 +75,33 @@ static void exchange(void) {
         printf("Unexpected status for a fresh destination port\n");
         finish();
       }
+#ifdef POK_APEX_SAMPLING_EXPIRY_PROBE
+      pok_time_t now;
+      do {
+        if (pok_time_gettick(&now) != POK_ERRNO_OK) {
+          printf("Unexpected sampling clock result\n");
+          finish();
+        }
+      } while (now <= 1800000000);
+      GET_SAMPLING_PORT_STATUS(id, &status, &rc);
+      if (rc != NO_ERROR || status.LAST_MSG_VALIDITY != VALID) {
+        printf("Unexpected sampling status change before the stale read\n");
+        finish();
+      }
+      READ_SAMPLING_MESSAGE(id, payload, &length, &validity, &rc);
+      if (rc != NO_ERROR || validity != INVALID || length != 2 ||
+          payload[0] != 0x42 || payload[1] != 0x17) {
+        printf("Unexpected expired sampling read\n");
+        finish();
+      }
+      GET_SAMPLING_PORT_STATUS(id, &status, &rc);
+      if (rc != NO_ERROR || status.LAST_MSG_VALIDITY != INVALID) {
+        printf("Unexpected sampling status after the stale read\n");
+        finish();
+      }
+      printf(
+          "[sampling-expiry] last-read validity retained until stale read\n");
+#endif
       printf("Sampling payload received!\n");
       finish();
     }

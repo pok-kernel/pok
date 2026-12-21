@@ -114,8 +114,10 @@ static pok_ret_t fifo_suspend_resume(uint32_t tid, bool_t resume) {
 static unsigned fifo_wait_count(uint32_t owner) {
   const pok_partition_t *part = &pok_partitions[owner];
   unsigned count = 0;
+  const uint64_t now = POK_GETTICK();
   for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t)
-    count += fifo_wait[t].pending;
+    count += fifo_wait[t].pending && !fifo_wait[t].granted &&
+             now < fifo_wait[t].deadline;
   return count;
 }
 
@@ -378,7 +380,9 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
     }
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
     const uint64_t timeout = ((uint64_t)req.direction << 32) | req.depth;
-    if (timeout > (uint64_t)0x7fffffffffffffff && timeout != ~(uint64_t)0)
+    uint64_t deadline = ~(uint64_t)0;
+    if (timeout && timeout != ~(uint64_t)0 &&
+        !pok_apex_time_add(POK_GETTICK(), timeout, &deadline))
       return FIFO_INVALID_PARAM;
     const uint32_t result = fifo_reserved(owner)
                                 ? FIFO_NOT_AVAILABLE
@@ -391,9 +395,6 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
       return FIFO_INVALID_MODE;
     }
     const uint32_t t = POK_SCHED_CURRENT_THREAD;
-    const uint64_t now = POK_GETTICK();
-    const uint64_t deadline =
-        timeout > ~(uint64_t)0 - now ? ~(uint64_t)0 : now + timeout;
     fifo_wait[t].pending = TRUE;
     fifo_wait[t].granted = fifo_wait[t].saved_receive = FALSE;
     fifo_wait[t].op = op;

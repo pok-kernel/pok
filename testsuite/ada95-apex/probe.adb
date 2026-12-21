@@ -35,6 +35,7 @@ package body Probe is
       if RC /= No_Error or else Part.Period /= 11 or else Part.Duration /= 12
         or else Part.Lock_Level /= 14 or else Part.Operating_Mode /= Normal
         or else Part.Start_Condition /= Hm_Partition_Restart
+        or else Part.Num_Assigned_Cores /= 3
       then
          return 2;
       end if;

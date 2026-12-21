@@ -22,9 +22,15 @@ enum {
   POK_SMALL_EVENT_WAIT_SVC = 714,
   POK_SMALL_EVENT_WAIT_NS_SVC = 715,
   POK_SMALL_EVENT_WAITER_COUNT_SVC = 716,
-  POK_SMALL_BLACKBOARD_WAITER_COUNT_SVC = 717
+  POK_SMALL_BLACKBOARD_WAITER_COUNT_SVC = 717,
+  POK_SMALL_EVENT_STATUS_SVC = 718
 };
 enum { POK_SMALL_EVENT_POLL, POK_SMALL_EVENT_SET, POK_SMALL_EVENT_RESET };
+
+typedef struct {
+  uint32_t up;
+  uint32_t count;
+} pok_small_event_status_t;
 
 typedef struct {
   uint32_t copy_lock;

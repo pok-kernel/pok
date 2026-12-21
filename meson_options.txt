@@ -133,6 +133,9 @@ option('apex_buffer_stop_before_publish_probe', type: 'boolean', value: false,
 option('apex_buffer_stop_before_staging_probe', type: 'boolean', value: false,
   description: 'Probe STOP after ring mutation but before staging publication')
 
+option('apex_framed_sender_grant_deadline_probe', type: 'boolean', value: false,
+  description: 'Check a suspended granted sender after its original deadline in the FIFO sender-order fixture')
+
 option('apex_framed_queue_waiter_probe', type: 'boolean', value: false,
   description: 'Build the generic framed FIFO waiter-order probe')
 
@@ -141,3 +144,18 @@ option('leon3_apex_framed_queue', type: 'boolean', value: false,
 
 option('prep_apex_framed_queue', type: 'boolean', value: false,
   description: 'Build the shared framed APEX queue fixture on PowerPC PReP')
+
+option('apex_sampling_expiry_probe', type: 'boolean', value: false,
+  description: 'Verify last-read sampling validity across expiry on reference ports')
+
+option('apex_assigned_cores_probe', type: 'boolean', value: false,
+  description: 'Verify the partition core count on a four-CPU x86 guest')
+
+option('apex_cold_restart_probe', type: 'boolean', value: false,
+  description: 'Exercise explicit COLD_START instead of WARM_START in the reference recovery and small-board numeric fixtures')
+
+option('apex_idle_probe', type: 'boolean', value: false,
+  description: 'Check that APEX IDLE stops only the requesting partition')
+
+option('apex_idle_worker_probe', type: 'boolean', value: false,
+  description: 'Request IDLE from an APEX worker in the opt-in partition idle fixture')

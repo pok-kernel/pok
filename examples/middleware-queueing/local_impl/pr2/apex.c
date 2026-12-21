@@ -17,7 +17,7 @@
 #include <arinc653/queueing.h>
 #include <core/partition.h>
 #include <core/thread.h>
-#ifdef POK_FRAMED_DEADLINE_TEST
+#if defined(POK_FRAMED_DEADLINE_TEST) || defined(POK_FRAMED_CLEAR_GRANT_TEST)
 #include <core/time.h>
 #endif
 #include <libc/stdio.h>
@@ -31,7 +31,9 @@ static QUEUING_PORT_ID_TYPE id;
     !defined(POK_FRAMED_SENDER_ORDER_TEST)
 static bool_t waiter_seen;
 #endif
-#if defined(POK_FRAMED_LIFECYCLE_TEST) || defined(POK_FRAMED_STOP_GRANT_TEST)
+#if defined(POK_FRAMED_LIFECYCLE_TEST) ||                                      \
+    defined(POK_FRAMED_STOP_GRANT_TEST) ||                                     \
+    defined(POK_FRAMED_CLEAR_GRANT_TEST)
 static PROCESS_ID_TYPE receiver;
 #endif
 
@@ -58,7 +60,7 @@ static void receive(void) {
   for (unsigned i = 0; i < sizeof(expected); ++i) {
     APEX_BYTE payload[4];
     MESSAGE_SIZE_TYPE length;
-    RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
+    RECEIVE_QUEUING_MESSAGE(id, -2, payload, &length, &rc);
     smoke_check(rc == NO_ERROR && length == 1 && payload[0] == expected[i],
                 "receive framed sender order");
   }
@@ -77,6 +79,10 @@ static void receive(void) {
 }
 #elif defined(POK_FRAMED_WAITER_ORDER_TEST)
 static volatile bool_t first_received, second_received;
+#ifdef POK_FRAMED_CLEAR_GRANT_TEST
+#define GRANT_TIMEOUT_NS 150000000
+static pok_time_t receive_started;
+#endif
 
 static void finish_waiter_order(void) {
   check_status(0, 0);
@@ -103,7 +109,13 @@ static void receive(void) {
   APEX_BYTE payload[4];
   MESSAGE_SIZE_TYPE length;
   RETURN_CODE_TYPE rc;
+#ifdef POK_FRAMED_CLEAR_GRANT_TEST
+  smoke_check(pok_time_gettick(&receive_started) == POK_ERRNO_OK,
+              "record finite receive start");
+  RECEIVE_QUEUING_MESSAGE(id, GRANT_TIMEOUT_NS, payload, &length, &rc);
+#else
   RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
+#endif
 #ifdef POK_FRAMED_STOP_GRANT_TEST
   smoke_check(FALSE, "stopped granted receiver must not return");
 #endif
@@ -139,6 +151,10 @@ static void observe(void) {
       pok_thread_sleep(1000);
   } while (status.WAITING_PROCESSES == 0);
   check_status(0, 1);
+#ifdef POK_FRAMED_CLEAR_GRANT_TEST
+  SUSPEND(receiver, &rc);
+  smoke_check(rc == NO_ERROR, "suspend receiver before assigning its grant");
+#endif
   APEX_BYTE payload[4];
   MESSAGE_SIZE_TYPE length;
 #if defined(POK_FRAMED_CLEAR_GRANT_TEST) || defined(POK_FRAMED_STOP_GRANT_TEST)
@@ -151,6 +167,8 @@ static void observe(void) {
                 "inspect the reservation before its owner runs");
   } while (status.NB_MESSAGE == 0);
   smoke_check(status.NB_MESSAGE == 2, "both frames present before control");
+  smoke_check(status.WAITING_PROCESSES == 0,
+              "assigned receiver no longer counts as waiting");
   length = -1;
   RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
   smoke_check(rc == NOT_AVAILABLE && length == 0,
@@ -173,15 +191,32 @@ static void observe(void) {
               "STOP preserves the following frame");
   finish_waiter_order();
 #else
+  pok_time_t now;
+  smoke_check(pok_time_gettick(&now) == POK_ERRNO_OK &&
+                  now - receive_started < GRANT_TIMEOUT_NS,
+              "receive grant was assigned before its deadline");
   CLEAR_QUEUING_PORT(id, &rc);
   smoke_check(rc == NO_ERROR, "clear destination with assigned frame");
   GET_QUEUING_PORT_STATUS(id, &status, &rc);
   smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 0,
               "clear discards all unassigned frames");
+  smoke_check(status.WAITING_PROCESSES == 0,
+              "cleared reservation remains excluded from the waiter count");
   length = -1;
   RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
   smoke_check(rc == NOT_AVAILABLE && length == 0,
               "poll after clear cannot take a reserved frame");
+  /* Allow a clock tick between the worker's timestamp and syscall entry. */
+  do {
+    smoke_check(pok_thread_sleep(1000) == POK_ERRNO_OK &&
+                    pok_time_gettick(&now) == POK_ERRNO_OK,
+                "wait past the original receive deadline");
+  } while (now - receive_started < GRANT_TIMEOUT_NS + 10000000);
+  smoke_check(!first_received, "granted receiver stayed suspended");
+  check_status(0, 0);
+  second_received = TRUE;
+  RESUME(receiver, &rc);
+  smoke_check(rc == NO_ERROR, "resume granted receiver after deadline");
 #endif
 #else
   RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
@@ -263,9 +298,11 @@ static void observe(void) {
   smoke_check(rc == NO_ERROR,
               "SUSPEND rejected a blocked framed APEX receiver");
   check_status(0, 1);
+  smoke_check(pok_thread_sleep(8000) == POK_ERRNO_OK,
+              "wait past the suspended receive deadline");
+  check_status(0, 0);
   RESUME(receiver, &rc);
-  smoke_check(rc == NO_ERROR, "resume framed receiver");
-  check_status(0, 1);
+  smoke_check(rc == NO_ERROR, "resume expired framed receiver");
 #endif
   waiter_seen = TRUE;
 #ifdef POK_YAML_FRAMED_STARTUP
@@ -285,6 +322,16 @@ static void observe(void) {
 #endif
 }
 
+static void check_receive_deadline_overflow(void) {
+  APEX_BYTE data[4] = {23, 24, 42, 43};
+  MESSAGE_SIZE_TYPE length = -1;
+  RETURN_CODE_TYPE rc;
+  RECEIVE_QUEUING_MESSAGE(id, 0x7fffffffffffffffLL, data, &length, &rc);
+  smoke_check(rc == INVALID_PARAM && length == -1 && data[0] == 23 &&
+                  data[1] == 24 && data[2] == 42 && data[3] == 43,
+              "framed receive rejects deadline overflow without copying");
+}
+
 static void receive(void) {
   RETURN_CODE_TYPE rc;
   MESSAGE_SIZE_TYPE length;
@@ -300,6 +347,15 @@ static void receive(void) {
   length = -1;
   RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
   smoke_check(rc == NOT_AVAILABLE && length == 0, "empty framed destination");
+  check_receive_deadline_overflow();
+  check_status(0, 0);
+#if defined(POK_FRAMED_SUSPEND_TEST) && !defined(POK_FRAMED_PERIODIC_PEER_TEST)
+  payload[0] = 91;
+  length = -1;
+  RECEIVE_QUEUING_MESSAGE(id, 5000000, payload, &length, &rc);
+  smoke_check(rc == TIMED_OUT && length == 0 && payload[0] == 91,
+              "expired suspended receive returns timeout without copying");
+#endif
 #ifdef POK_FRAMED_RESTART_TEST
   RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
   smoke_check(FALSE, "blocked pre-restart receiver returned");
@@ -316,11 +372,14 @@ static void receive(void) {
   smoke_check(rc == NO_ERROR, "frame ready before deadline must be delivered");
   printf("[local] APEX queue grant survived receiver dispatch delay\n");
 #else
-  RECEIVE_QUEUING_MESSAGE(id, 1000000000, payload, &length, &rc);
+  /* Above UINT32_MAX microseconds; the low 32 bits in ns are only 1. */
+  RECEIVE_QUEUING_MESSAGE(id, 4294967296001LL, payload, &length, &rc);
 #endif
   smoke_check(waiter_seen && rc == NO_ERROR && length == 2 &&
                   payload[0] == 23 && payload[1] == 24,
               "first framed receive wakes waiter");
+  check_status(1, 0);
+  check_receive_deadline_overflow();
   check_status(1, 0);
   RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
   smoke_check(rc == NO_ERROR && length == 3 && payload[0] == 42 &&
@@ -437,7 +496,7 @@ int main(void) {
   receiver = start_framed_worker(receive, "first", 40);
 #elif defined(POK_FRAMED_CLEAR_GRANT_TEST)
   start_framed_worker(observe, "clearer", 42);
-  start_framed_worker(receive, "first", 40);
+  receiver = start_framed_worker(receive, "first", 40);
 #elif defined(POK_FRAMED_RECEIVER_PRIORITY_TEST)
   start_framed_worker(observe, "second", 42);
 #ifdef POK_FRAMED_PRIORITY_TIE_TEST
@@ -468,10 +527,12 @@ int main(void) {
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
               "receiver thread");
 #else
-#if defined(POK_FRAMED_LIFECYCLE_TEST) || defined(POK_FRAMED_STOP_GRANT_TEST)
+#if defined(POK_FRAMED_LIFECYCLE_TEST) ||                                      \
+    defined(POK_FRAMED_STOP_GRANT_TEST) ||                                     \
+    defined(POK_FRAMED_CLEAR_GRANT_TEST)
   PROCESS_ATTRIBUTE_TYPE process = {
       .ENTRY_POINT = receive,
-#ifdef POK_FRAMED_STOP_GRANT_TEST
+#if defined(POK_FRAMED_STOP_GRANT_TEST) || defined(POK_FRAMED_CLEAR_GRANT_TEST)
       .BASE_PRIORITY = 40,
 #else
       .BASE_PRIORITY = 42,
@@ -487,7 +548,7 @@ int main(void) {
   START(receiver, &rc);
   smoke_check(rc == NO_ERROR, "start APEX receiver");
   uint32_t tid;
-#ifdef POK_FRAMED_STOP_GRANT_TEST
+#if defined(POK_FRAMED_STOP_GRANT_TEST) || defined(POK_FRAMED_CLEAR_GRANT_TEST)
   pok_thread_attr_t attr = {.priority = 42, .entry = observe};
 #else
   pok_thread_attr_t attr = {.priority = 40, .entry = observe};

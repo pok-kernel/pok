@@ -51,9 +51,6 @@ def adapt(source, abi):
                      'pragma Import (C, Get_Blackboard_Id, "GET_BLACKBOARD_ID");\n'
                      '   pragma Import (C, Get_Blackboard_Status, "GET_BLACKBOARD_STATUS");')
 
-    # Match the existing libpok C ABI. Part 1-5 core-count support is not
-    # implemented yet; the old C service does not populate that field.
-    source = replace(source, "      Num_Assigned_Cores : Num_Cores_Type;\n", "")
     source = replace(source,
                      """      Failed_Address    : System_Address_Type;
       Failed_Process_Id : APEX.Processes.Process_Id_Type;

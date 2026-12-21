@@ -19,6 +19,9 @@ partitions = []
 foreach name, payload : payloads
   part = spar_output / name
   args = compile_args + ['-DPOK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE=1', '-include', part / 'config.h']
+  if spar_example == 'arinc653-sampling' and name == 'pr2'
+    args += ['-DPOK_NEEDS_ARINC653_SAMPLING=1', '-DPOK_SPAR_APEX_SAMPLING_STATUS_TEST=1']
+  endif
   lib = static_library(scenario + '-' + name + '-pok', libpok_c,
     include_directories: libpok_includes, c_args: args)
   smoke_args = is_ramses_model ? [] : ['-DPOK_' + smoke[spar_example] + '_SMOKE_TEST=1']
@@ -40,6 +43,10 @@ asm_args = ['-include', meson.project_source_root() / 'kernel/include/core/proce
 kernel_args = ['-include', spar_output / 'kernel.h', '-DPOK_NEEDS_SHUTDOWN=1', '-DPOK_NEEDS_DEBUG=1'] + asm_args
 if meson.get_compiler('c').has_argument('-Wno-unused-but-set-variable')
   kernel_args += ['-Wno-unused-but-set-variable']
+endif
+if spar_example == 'arinc653-sampling'
+  # Exercise the legacy generator flag used by the checked-in Ada example.
+  kernel_args += ['-DPOK_GENERATED_CODE=1']
 endif
 if not local_example
   extra_kernel = files(spar_output / 'routing.c')

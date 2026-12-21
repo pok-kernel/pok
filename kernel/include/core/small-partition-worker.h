@@ -49,7 +49,10 @@ static inline bool_t pok_small_worker_can_stop_self(uint8_t pid) {
 }
 
 static inline pok_ret_t pok_small_worker_set_priority(uint8_t pid, uint32_t tid,
-                                                      uint32_t priority) {
+                                                      uint32_t priority,
+                                                      bool_t *reschedule) {
+  if (reschedule)
+    *reschedule = FALSE;
   const pok_partition_t *part = &pok_partitions[pid];
   /* Public APEX priorities are in the range 1 through 63. */
   if (priority < 1 || priority > 63 || tid < part->thread_index_low ||
@@ -59,7 +62,8 @@ static inline pok_ret_t pok_small_worker_set_priority(uint8_t pid, uint32_t tid,
   if (part->mode != POK_PARTITION_MODE_NORMAL ||
       pok_threads[tid].state == POK_STATE_STOPPED)
     return POK_ERRNO_MODE;
-  return pok_thread_set_priority(tid, priority);
+  return reschedule ? pok_thread_update_priority_apex(tid, priority, reschedule)
+                    : pok_thread_set_priority(tid, priority);
 }
 
 #ifdef POK_NEEDS_SMALL_APEX_WORKER

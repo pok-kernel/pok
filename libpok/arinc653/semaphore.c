@@ -22,7 +22,9 @@
 #include <arinc653/semaphore.h>
 #include <arinc653/types.h>
 
+#include <core/lockobj.h>
 #include <core/semaphore.h>
+#include <core/syscall.h>
 #include <libc/string.h>
 #include <types.h>
 
@@ -129,11 +131,6 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
     return;
   }
 
-  if (TIME_OUT < INFINITE_TIME_VALUE) {
-    *RETURN_CODE = INVALID_PARAM;
-    return;
-  }
-
   const pok_sem_id_t core_id =
       pok_arinc653_semaphores_layers[SEMAPHORE_ID].core_id;
   if (TIME_OUT == 0) {
@@ -143,7 +140,7 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
                                                        : INVALID_PARAM;
     return;
   }
-  const uint64_t timeout_ns = TIME_OUT == INFINITE_TIME_VALUE ? 0 : TIME_OUT;
+  const uint64_t timeout_ns = TIME_OUT < 0 ? 0 : TIME_OUT;
   core_ret = pok_sem_wait_apex_ns(core_id, timeout_ns);
 
   *RETURN_CODE = INVALID_PARAM;
@@ -198,15 +195,26 @@ void GET_SEMAPHORE_ID(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
   }
 }
 
-void GET_SEMAPHORE_STATUS(SEMAPHORE_ID_TYPE SEMAPHORE_ID,
-                          SEMAPHORE_STATUS_TYPE *SEMAPHORE_STATUS,
-                          RETURN_CODE_TYPE *RETURN_CODE) {
-  (void)SEMAPHORE_ID;
-  (void)SEMAPHORE_STATUS;
-
+void GET_SEMAPHORE_STATUS(SEMAPHORE_ID_TYPE id, SEMAPHORE_STATUS_TYPE *status,
+                          RETURN_CODE_TYPE *rc) {
   CHECK_SEM_INIT;
-
-  *RETURN_CODE = NO_ERROR;
+  *rc = INVALID_PARAM;
+  if (!valid_semaphore_id(id) || !pok_arinc653_semaphores_layers[id].ready)
+    return;
+  pok_lockobj_lockattr_t attr = {
+      .operation = LOCKOBJ_OPERATION_SEM_STATUS,
+      .obj_kind = POK_LOCKOBJ_KIND_SEMAPHORE,
+  };
+  if (pok_syscall2(POK_SYSCALL_LOCKOBJ_OPERATION,
+                   pok_arinc653_semaphores_layers[id].core_id,
+                   (uint32_t)&attr) != POK_ERRNO_OK)
+    return;
+  *status = (SEMAPHORE_STATUS_TYPE){
+      .CURRENT_VALUE = (uint16_t)attr.timeout,
+      .MAXIMUM_VALUE = (uint16_t)(attr.timeout >> 16),
+      .WAITING_PROCESSES = attr.timeout >> 32,
+  };
+  *rc = NO_ERROR;
 }
 
 #endif

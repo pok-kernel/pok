@@ -172,14 +172,22 @@ static void handle_error(void) {
       status.FAILED_PROCESS_ID != 1 || status.LENGTH != 1 ||
       status.MESSAGE[0] != 'R' || !faulted)
     fail("unexpected restart request");
+#ifdef POK_APEX_COLD_RESTART_PROBE
+  printf("[hm] application error in receiver; requesting cold restart\n");
+#else
   printf("[hm] application error in receiver; requesting warm restart\n");
+#endif
 #else
   // The receiver worker is the first thread after the partition's main thread.
   if (rc != NO_ERROR || status.ERROR_CODE != NUMERIC_ERROR ||
       status.FAILED_PROCESS_ID != 1 || status.LENGTH != 0 || !faulted)
     fail("unexpected error status");
 
+#ifdef POK_APEX_COLD_RESTART_PROBE
+  printf("[hm] numeric error in receiver; requesting cold restart\n");
+#else
   printf("[hm] numeric error in receiver; requesting warm restart\n");
+#endif
 #endif
   SET_EVENT(handler_event, &rc);
   if (rc != NO_ERROR)
@@ -204,8 +212,12 @@ static void handle_error(void) {
       pok_thread_status(queued_waiter, &waiter_status) != POK_ERRNO_OK ||
       waiter_status.state == 0 || waiter_status.state == 1)
     fail("ungranted restart waiter was not blocked");
+#ifdef POK_APEX_COLD_RESTART_PROBE
+  SET_PARTITION_MODE(COLD_START, &rc);
+#else
   SET_PARTITION_MODE(WARM_START, &rc);
-  fail("warm restart returned");
+#endif
+  fail("explicit restart returned");
 }
 
 static void receive_values(void) {
@@ -330,6 +342,11 @@ int main(void) {
   CREATE_SEMAPHORE(queued_name, 0, 1, FIFO, &queued_sem, &rc);
   if (rc != NO_ERROR)
     fail("queued semaphore setup");
+#ifdef POK_APEX_COLD_RESTART_PROBE
+  if (boot.START_CONDITION == PARTITION_RESTART &&
+      boot.OPERATING_MODE != COLD_START)
+    fail("explicit cold restart did not enter COLD_START");
+#endif
   if (boot.START_CONDITION == PARTITION_RESTART) {
     check_recreated_semaphore(restart_sem);
     check_recreated_semaphore(queued_sem);

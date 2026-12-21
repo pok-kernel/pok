@@ -4,17 +4,19 @@ Edition: ARINC 653P1-5 (December 2019). Scope: the configured single-core C
 APEX implementations on x86, PReP, LEON3, STM32L475, Pico 2 Cortex-M33 and
 Pico 2 Hazard3. This is a source and regression audit, not a conformance claim.
 The [service inventory](../testsuite/arinc653/part1-5.json) is a snapshot at
-its recorded revision; the [baseline](apex-baseline.md) describes the
+its recorded revision; its separate `follow_up_audit` section records
+selected later cases by service and target without changing the historical
+x86 CI fixture list. The [baseline](apex-baseline.md) describes the
 cross-target fixtures. Do not treat either as proof of untested edge cases.
 
 | Clause | Case | Evidence or open question |
 | --- | --- | --- |
-| 3.6.2.1.1 / 3.6.2.2.1 | Duplicate creation, creation in NORMAL, invalid direction/discipline | Aligned in the port-creation change. The sampling fixtures check duplicates and invalid direction; the reference sampling fixture also checks creation in NORMAL. The framed-queue fixture checks all these queue cases. Exact generic sampling size versus deployment configuration still needs review. |
+| 3.6.2.1.1 / 3.6.2.2.1 | Duplicate creation, creation in NORMAL, invalid direction/discipline | Aligned in the port-creation change. The sampling fixtures check duplicates and invalid direction; the reference sampling fixture also checks creation in NORMAL. The framed-queue fixture checks all these queue cases. Exact capacity and direction are verified for deployments with sampling metadata; legacy generic deployments without metadata still accept caller-supplied values. |
 | 3.6.2.1.2 | Sampling write length | Oversize returns INVALID_CONFIG, zero returns INVALID_PARAM. The sampling senders check both with unchanged delivery assertions. The generic APEX syscall checks length before narrowing or copying; the native interface is unchanged. |
 | 3.6.2.1.3 | Empty sampling read | Fixtures check NO_ACTION, zero length, INVALID validity and unchanged message buffer. Freshness and delivery are separate checks. |
 | 3.6.2.1.4 / 3.6.2.2.4 | Lookup | Fixtures check INVALID_CONFIG before creation and successful local lookup after creation. Native configured-name lookup is unchanged. |
 | 3.6.2.2.2 / 3.6.2.2.3 | Queuing length and empty/timeout output | The framed-queue fixture checks oversize/zero send rejection and zero receive length on NOT_AVAILABLE/TIMED_OUT. |
-| 3.6.2.2.2 / 3.6.2.2.3 | Blocking eligibility | Both framed backends reject error handlers and tracked ceiling-mutex owners only on the would-block path. STM32 and both Pico 2 handler and warm-restart fixtures explicitly check empty polling and rejection of a blocking receive with zero length. Reference-target queue regressions passed, but do not exercise handler denial or the ceiling-mutex-owner branch. APEX mutex services are absent; legacy non-ceiling mutex ownership is not tracked by this check. |
+| 3.6.2.2.2 / 3.6.2.2.3 | Blocking eligibility | Both framed backends reject error handlers and tracked ceiling-mutex owners only on the would-block path. STM32 and both Pico 2 handler and warm-restart fixtures explicitly check empty polling and rejection of a blocking receive with zero length. The reference warm-restart fixtures also directly verify receiver-side handler denial on x86, PReP, and LEON3: polling returns NOT_AVAILABLE and a timed call that cannot proceed returns INVALID_MODE, both with zero length and no data copy. The checks cover an empty queue with a blocked receiver and a frame reserved for a suspended receiver; the handler leaves their state unchanged. On x86, PReP, and LEON3 the opt-in `arinc653_queue_restart_handler_send` fixture also verifies two immediate timed sends, NOT_AVAILABLE on a full poll, and INVALID_MODE for a timed send on the full source; occupancy stays at two and no waiter is queued. The same send assertions pass on STM32L475 and both Pico 2 modes in `small-apex-queue-handler-send`, with the existing handler and warm-restart fixtures unchanged. STM32L475 and both Pico 2 modes also verify that a timed receive by the handler consumes an available two-byte frame once, returns its actual length, and leaves trailing bytes untouched; subsequent empty polling and timed receives still return NOT_AVAILABLE and INVALID_MODE respectively. The same receive assertions pass on x86, PReP, and LEON3 in the opt-in `arinc653_queue_restart_handler_receive` fixture, with existing restart and send controls unchanged. The ceiling-mutex fixture on x86, PReP, and LEON3 verifies that a mutex owner can send immediately, that full-source and empty-destination polls return NOT_AVAILABLE, and that timed sends and receives which would block return INVALID_MODE without adding a waiter or changing queue occupancy. Rejected receives set length to zero without writing the data buffer. The fixture also verifies immediate timed receives while holding the ceiling mutex after the regular scheduler flush: both distinct frames arrive once, in FIFO order, with the correct length and untouched trailing bytes. The destination ends empty with no waiter. These mutex tests apply to the reference ports with ceiling-mutex support. APEX mutex services are absent; legacy non-ceiling mutex ownership is not tracked by this check. |
 | 3.6.2.2.3 | Receive overflow | Configured local framed delivery applies backpressure instead of accepting and dropping a frame: the generic flush retains it at the source, while the direct FIFO refuses or blocks the send. Part 1-5 §2.3.5.8 permits unicast backpressure. The §3.6.2.2.3 requirement to return a frame with INVALID_CONFIG applies after actual receive-queue overflow; that notification is not implemented or verified for a transport that can drop incoming frames. |
 | 3.6.2.2.1 / 3.6.2.2.2 / 3.6.2.2.3 | Queuing discipline | Both blocking framed creation paths now accept FIFO and PRIORITY. Priority sender order, priority receive order, and FIFO arrival order among equal-priority receivers are verified on all six targets. The direct FIFO now grants in arrival order, verified by a two-receiver fixture that disagrees with thread-ID order on STM32L475 and both Pico 2 ports. A separate two-sender fixture checks FIFO arrival order with a higher-priority later sender on all six targets. The generic path enqueues event waiters by priority and broadcasts on transfer. The opt-in `apex_framed_queue_waiter_probe` reproduced overtaking on x86, PReP, and LEON3: with FIFO scheduling, a later higher-priority waiter received the first frame. Default scheduling happened to pass. The generic backend now queues framed waits in FIFO order and reserves the head frame or source slot before making its owner runnable. The targeted ordering probe and baseline queue transcript passed on all three generic targets. Dedicated generic warm-restart cleanup tests now pass (see below). The source-order fixture verifies that the two blocked senders are served in arrival order, despite the later sender having higher priority. Clear with a receive grant and STOP after a receive grant pass on all six targets. The STOP fixture checks that the receiver becomes dormant and another worker receives both frames in order. FIFO payload order does not verify FIFO waiter order. |
 | 2.3.2.2 / 3.4.2 | Partition restart, framed wait lifetime | The generic backend unlinks old waiters and abandons their grants before reusing process IDs. The warm-restart fixtures verify both a blocked receiver and a cleared frame reserved for a suspended receiver on x86, PReP, and LEON3. The direct FIFO drops old waits and grants on restart; its cold-restart fixture covers an ungranted receiver, not a held grant. |
@@ -134,9 +136,16 @@ frames survive cold restart in the direct-port fixture.
 The generic APEX creation syscall checks exact capacity and direction when
 a deployment supplies `POK_CONFIG_APEX_SAMPLING_PORTS` (indexed by local
 port ID). The reference sampling deployments supply both attributes.
-Legacy deployments without the metadata retain caller-supplied capacity and
-direction; their generator migration is not complete. Native creation
-keeps its existing ABI. The APEX syscall carries the full 64-bit refresh
+POK's native AADL generator emits the table from the payload layout and
+route direction, in local port ID order. Ocarina's kernel port table does
+not supply capacity; its generated native startup passes the size and
+direction to the native API. Generic deployments without APEX metadata
+still accept caller-supplied capacity and direction. Native creation
+keeps its existing ABI. The checked-in sample-ada variant now declares
+four-byte endpoints in the XML and kernel metadata and passes the XML's
+15 ms source and 25 ms destination refresh periods in nanoseconds.
+The Ada 95 i386 ABI probe passed and the XML-to-header mapping was checked;
+the complete legacy sample was not booted. The APEX syscall carries the full 64-bit refresh
 period rather than narrowing it to a native syscall word.
 
 The configured APEX tests passed on x86, PReP, LEON3 and both Pico 2
@@ -155,9 +164,11 @@ port. The empty-read assertion returned, and the guest's return reached a
 privileged idle fallback, producing the misleading MPU instruction fault.
 
 Direct sampling now publishes only after the configured destination is
-open. The source-first STM32 fixture explicitly writes before creation,
-verifies the empty destination with the existing assertion, then verifies
-a later sample and its expiry. Both Pico fixtures passed the same
+open. With a source-first schedule, the STM32 fixture writes before
+creation, verifies the empty destination, then verifies a later sample
+and its expiry. The checked-in AADL fixture currently schedules the
+receiver first but still compiles the source-first sentinel write. See
+the write validation follow-up below for the resulting fixture failure. Both Pico fixtures passed the same
 post-creation delivery and expiry checks. Already-open associations and
 samples are not reset by this change.
 
@@ -172,7 +183,20 @@ still reports current freshness.
 The three generic fixtures check that status remains INVALID before the
 first read and reports VALID after it. STM32L475 and both Pico 2 ports
 also verify that status remains VALID after expiry until the next read
-returns INVALID. The native x86 sampling fixture passed unchanged.
+returns INVALID. The opt-in `-Dapex_sampling_expiry_probe=true` fixture
+now verifies that same sequence on x86, PReP, and LEON3: the sender stops
+writing, the receiver waits beyond the final flush plus its refresh period,
+then checks VALID before the stale read and INVALID afterward. The stale
+read still returns the two original payload bytes. The default x86 transcript
+and the native x86 sampling fixture passed unchanged.
+
+The legacy `POK_GENERATED_CODE` flag no longer suppresses the APEX
+sampling status syscall. It still suppresses the native status syscall.
+The generated SPAR x86 receiver checks exact refresh, size, direction
+and last-read validity after reading a valid sample, with the legacy
+kernel flag enabled. The ordinary x86, PReP and LEON3 sampling fixtures
+passed, as did the native x86 sampling fixture. The legacy Ada sample
+itself was not booted.
 
 ### Sampling refresh period
 
@@ -248,8 +272,7 @@ check caller eligibility before scheduling a wait (including a zero
 TIMED_WAIT), without changing the native sleep API. The recovery
 fixtures assert INVALID_MODE for all three calls on all six targets.
 The conversion unit test also verifies the return-code translation.
-A dedicated ceiling-mutex caller regression and a zero-delay
-same-priority scheduling regression remain open.
+Dedicated ceiling-mutex and zero-delay scheduling coverage is recorded below.
 
 ### Zero-delay TIMED_WAIT
 
@@ -292,11 +315,18 @@ overflow was checked in the unit tests, not by advancing guest clocks.
 
 Part 1-5 §3.4.2.1 requires INVALID_PARAM when the delay is out of range.
 For positive APEX waits, all six targets now check that adding the
-rounded delay to the current time fits the signed nanosecond clock
+delay to the current time fits the signed nanosecond clock
 before blocking. Native sleep and the APEX zero-delay yield are
 unchanged. Host tests verify the exact limit, overflow, and return-code
-translation. Normal timing regressions passed on all six QEMU targets;
-overflow was tested in the host unit tests rather than in a running guest.
+translation. Normal timing regressions and host boundary tests passed. Later QEMU
+coverage also checks overflow directly (see Full-width APEX timed waits).
+
+### REPLENISH service availability
+
+The C APEX implementation of Part 1-5 §3.4.2.4 is a stub: it returns
+`NOT_AVAILABLE` without inspecting the budget or changing process state.
+Builds with `POK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE` omit that wrapper.
+This is a missing service, not verified execution-budget handling.
 
 ### Periodic start from NORMAL
 
@@ -557,6 +587,16 @@ moves it to DORMANT without letting the wait return. All six targets
 verify rejection of an overflowing wake-up deadline. No test waits
 for the long delay to expire.
 
+The broader STM32L475 and Pico 2 scheduling fixtures still call
+TIMED_WAIT with 2^32 microseconds in the only worker that can reach
+their partition A success path, expecting immediate INVALID_PARAM.
+That assumption predates full-width waits: the valid delay now blocks
+the worker for about 72 minutes of guest time. The three dedicated
+timed-sleeper fixtures passed fresh QEMU reruns, including direct
+observation of WAITING, cancellation into DORMANT, and rejection of
+an overflowing deadline. The broader fixtures and their transcript
+verifiers were not modified.
+
 ### WAIT_EVENT caller eligibility
 
 Part 1-5 §3.7.2.4.4 allows immediate success on an UP event and polling
@@ -606,7 +646,7 @@ the output ID, and returns the event's ID after creation (§3.7.2.4.5).
 CREATE_EVENT still uses the configured name table internally.
 The shared fixtures verify these cases on all six QEMU targets,
 including negative, uncreated, and large positive IDs.
-GET_EVENT_STATUS is still a stub and is tracked separately.
+See [APEX event status](#apex-event-status) for GET_EVENT_STATUS coverage.
 
 CREATE_EVENT now translates the kernel's mode rejection to INVALID_MODE
 rather than INVALID_PARAM, and allocation failures to INVALID_CONFIG.
@@ -1398,3 +1438,392 @@ sender publishes nothing and leaves both slots usable; a stopped receiver
 leaves both original frames queued in FIFO order. Each target also passed
 the staged-publication probe and both normal buffer controls, for 12
 reference QEMU checks with unchanged transcript expectations.
+
+### Framed queue timeout bounds
+
+Part 1-5 §§3.6.2.2.2–3.6.2.2.3 require INVALID_PARAM for an
+out-of-range timeout, including overflow in the clock calculation.
+Both framed backends now check finite deadlines against the signed
+APEX clock range before accessing the queue, even when the operation
+could complete immediately. The reference framed wait uses the checked
+absolute deadline within the syscall; native byte-queue waits retain
+their relative timeout path.
+
+The shared fixture checks overflow on a full and a non-full source
+and on an empty and a populated destination. Rejection preserves
+queue status, FIFO delivery, and receive outputs. These checks passed
+on all six targets, as did the small-board deadline and sender-suspend
+controls and the x86 native queue control (13 passing checks total).
+PReP's first run reported a source-status assertion failure; the
+unchanged rerun matched the original transcript.
+
+The shared framed baseline and sender-order fixture also verify a finite
+timeout of 4,294,967,296,001 ns (above the 32-bit microsecond limit, with
+only 1 ns in the low 32 bits). Both calls are observed queued before a
+frame or slot becomes available and then complete normally. This checks
+acceptance, blocking, and delivery, not expiry after the full duration.
+The short-expiry and suspended-deadline controls remain unchanged. All
+18 focused checks passed across the six targets; PReP first reported
+queue-status failures in the baseline fixture, then matched both exact
+transcripts on an unchanged rerun.
+
+### Framed queue waiter count after grant
+
+The direct FIFO no longer counts an assigned send or receive as a queued
+waiter while its syscall is pending. This matches the reference backend,
+which removes the waiter when assigning a grant. Reservation and completion
+behavior are unchanged. The shared clear/STOP fixtures verify that an
+assigned receive stops counting before its owner runs, including after a
+clear. All 15 focused QEMU checks passed across the six targets, including
+the small-board deadline controls. Expired waits without a grant still need
+dedicated status coverage on both backends.
+
+### Framed queue waiter count at expiry
+
+Both backends exclude expired, ungranted waits from WAITING_PROCESSES
+without removing the underlying wait record. A suspended receiver counts
+before its deadline and stops counting afterward, before RESUME. Once
+resumed it returns TIMED_OUT with zero length and no data copy, then can
+receive the ordinary queued traffic. STM32L475 reproduced the stale count
+before the fix. All six targets passed the suspended-receiver regression;
+the small-board clear/grant and periodic-peer controls also passed (12
+focused checks). Sender expiry uses the same accounting but was not
+exercised directly.
+
+The sender-suspend fixture now directly verifies the same expiry boundary
+on all six targets. A full source retains both frames while the sender is
+suspended; after its deadline the waiter count is zero, and only RESUME
+lets the call return TIMED_OUT. A subsequent wait can still be suspended,
+resumed and stopped. The reference fixture leaves a wider margin before
+the scheduler's queue flush; PReP and LEON3 use a larger sender test
+partition for the archived ELF. All nine focused checks passed, including
+the small-board sender STOP controls.
+
+### Framed receive grant held past its deadline
+
+The shared clear-with-grant fixture now suspends a finite-timeout
+receiver before the source publishes. The observer verifies that the
+frame is assigned before the deadline, clears the destination, and
+waits until after the original deadline before resuming the receiver.
+The assigned receiver still gets the original frame exactly once;
+unassigned frames are discarded and the retained grant is not
+available to a fresh poll. All 15 focused QEMU checks passed across
+the six targets, including the STOP and small-board deadline controls.
+Sender grants held past their deadlines were not exercised.
+
+### Framed send grant held past its deadline
+
+With `-Dapex_framed_sender_grant_deadline_probe=true`, the FIFO sender
+order fixture suspends a finite-timeout sender while the source is full.
+A slot becomes available before the deadline, but a competing poll cannot
+take it either before or after expiry. RESUME lets the assigned send
+complete successfully after its original deadline, and the destination
+receives exactly the expected four frames in FIFO order. This opt-in
+case and the unchanged default sender-order case passed on all six QEMU
+targets (12 checks). No production behavior changed.
+
+### Process-name lookup on failure
+
+GET_PROCESS_ID now leaves the caller's output ID unchanged when no
+process has the requested name, as in the error branch of Part 1-5
+§3.3.2.1. The process fixtures verify this before creation and for an
+unknown name after creation; a created name still resolves normally.
+All nine focused QEMU checks passed across the six targets. PReP's
+first run passed the lookup assertions but failed a later periodic
+release check; the unchanged rerun matched the expected transcript.
+
+### Reservation-profile rollout
+
+The reference ceiling-mutex fixture now uses the semaphore-backed
+buffer profile. Its buffer eligibility and mutex handoff assertions
+passed on x86, PReP and LEON3. PReP's first run passed the buffer
+assertion but failed the later blackboard check; an unchanged rerun
+matched the expected transcript.
+
+The reference error-handler fixtures remain on the event-backed profile.
+In the migration trial, finite semaphore-backed waits needed the kernel
+GETTICK syscall. Enabling it made the recovery fixture pass on x86 and
+LEON3, but PReP still failed its blackboard assertion. Restoring the
+original recovery deployment made all three recovery controls pass.
+This is a fixture migration, not a change to the default legacy buffer
+backend or a resolution of its overtaking behavior.
+
+### Recovery buffer rollout and blackboard timeout precedence
+
+On PReP, three of four instrumented recovery boots with reservation-backed
+buffers returned TIMED_OUT instead of INVALID_MODE on an empty blackboard
+read by the error handler. The absolute event wait checked elapsed time
+before checking whether the caller could block. After validating the
+deadline's range, it now checks caller eligibility before expiry, as
+required for the would-block branch of Part 1-5 §3.7.2.3. Polls,
+immediate reads, and native waits are unchanged.
+
+The reference recovery fixtures now use reservation-backed buffers
+with GETTICK enabled for their finite waits. All 12 recovery, mutex,
+reservation, and legacy-buffer checks passed on x86, PReP, and LEON3
+with unchanged transcripts. Four additional PReP boots matched the
+expected recovery transcript. The legacy event-backed buffer path is
+still exercised separately; its overtaking behavior is not resolved.
+
+### Generated single-core APEX buffer default
+
+The YAML generator now selects reservation-backed buffers for single-core
+partitions with `arinc653_buffer`, allocates three lock objects per buffer,
+and enables GETTICK for finite waits. The kernel and guest headers use the
+same profile selection. Explicit `buffer_blocking` still works. Native-only
+and multicore deployments keep their prior default, and
+`buffer_single_thread_poll` remains a separate profile. The legacy retry
+fixture explicitly selects `buffer_legacy_event`; this compatibility path
+still permits overtaking and is not evidence of reservation compliance.
+Handwritten deployments are unchanged.
+
+The generator rejects tables above the kernel's 255-lock-object limit.
+Generator tests and a 255/258-object boundary check passed. The reference
+reservation fixture now verifies the generated default without an explicit
+blocking flag. All 21 QEMU checks passed across the six targets, covering
+reservations, legacy retries, polling, mutex calls, and warm restart.
+
+### Negative process timing attributes represent infinity
+
+Part 1-5 §3.4.1 defines any negative duration as infinite, with -1 as
+the canonical value. This supersedes the earlier CREATE_PROCESS audit
+entry that treated values below -1 as invalid. The APEX wrapper now
+normalizes negative PERIOD and TIME_CAPACITY before native thread
+creation; it still rejects a finite capacity greater than a positive
+finite period. Native thread callers and other APEX timeout services
+are unchanged by this patch.
+
+All six target fixtures created and ran an aperiodic process with
+PERIOD = -2 and TIME_CAPACITY = -3, verified canonical infinite status
+and an infinite deadline, and passed the remaining process controls
+(12 QEMU checks). Other APEX APIs that interpret infinity still need
+review against their service-specific rules.
+
+### Negative infinite event and semaphore waits
+
+Part 1-5 §3.4.1 treats any negative duration as infinite, and
+§§3.7.3.2 and 3.7.4.4 allow infinite waits. WAIT_EVENT and
+WAIT_SEMAPHORE now pass every negative value to the existing
+infinite-wait path. Zero remains a poll, and finite deadline overflow
+is still rejected. This supersedes the earlier semaphore rule that
+rejected values below -1.
+
+All six targets verified that -2 blocks and completes on SET_EVENT
+or SIGNAL_SEMAPHORE. All 15 focused QEMU checks passed, including
+the existing finite timeout and cancellation controls. Native wait
+interfaces are unchanged.
+
+### Negative infinite buffer, blackboard, and queuing waits
+
+The APEX buffer send/receive, blackboard read, and queuing-port
+send/receive wrappers now map every negative timeout to the existing
+infinite-wait sentinel, as specified in Part 1-5 §3.4.1. Zero remains
+a poll, finite deadline validation is unchanged, and native callers
+retain their original interfaces. This supersedes the older buffer
+test that rejected values below -1.
+
+All six targets exercised -2 in the blackboard and framed send/receive
+fixtures. The reference buffer fixtures exercised -2 for immediately
+available sends and receives, including the legacy and reservation
+profiles; the small-board buffer fixtures exercised it in blocking send
+and receive paths. All 24 focused QEMU checks passed with the existing
+transcript verifiers. The x86 local blackboard smoke test also covers
+an empty read that times out, followed by a read with -2 that returns
+the next displayed value and its length. Its expected transcript is
+unchanged.
+
+### SET_PRIORITY while holding a ceiling mutex
+
+For single-core reference targets, the APEX priority service now saves
+the new retained priority on the outermost held ceiling mutex instead
+of rejecting the call. The effective priority remains boosted through
+nested locks, and the final unlock restores the new retained priority.
+Native priority changes and small-board dispatch are unchanged.
+
+The mutex fixture exercises the APEX syscall with two held locks and
+checks the effective priority after each unlock. All nine focused QEMU
+checks passed across the six targets, including the public process
+priority controls. This does not verify same-priority ready-queue
+ordering or multicore mutex behavior.
+
+### SET_PRIORITY ready-queue order
+
+Part 1-5 §3.3.2.4 requires a READY process to move to the back of
+its priority queue, even when assigned the same numerical priority.
+The APEX path now reapplies FIFO order on all six targets and requests
+rescheduling only for runnable targets. The native priority service
+is unchanged.
+
+The process fixtures start two equal-priority peers, reapply the first
+peer's priority, then verify the second runs first. All 12 focused
+QEMU checks passed across the six targets, including ready-peer and
+ceiling-mutex controls. Multicore mutex behavior remains unverified.
+
+### Sampling write validation precedence
+
+Part 1-5 §3.1 does not prescribe the order of error tests. POK now
+rejects zero or negative write lengths at the common APEX boundary,
+including on a destination port. A valid-length write to a destination
+still returns INVALID_MODE. Native calls are unchanged.
+
+The new assertions passed in QEMU on x86, PReP, LEON3 and both Pico 2
+ports. The native x86 sampling control passed. The default generated
+STM32L475 fixture failed on both the patch and its parent. The receiver
+got a valid four-byte zero from the source-first sentinel write, returned
+failure code 5, and hit the MPU on its way to the privileged idle fallback.
+The generated AADL schedule runs the receiver before the sender, so the
+sentinel is published after the destination opens.
+
+An isolated STM32L475 run swapped only the two generated partition windows
+to restore the intended source-first sequence. It passed the unchanged
+verifier, covering the new write assertions as well as pre-creation empty
+read, later delivery, and expiry. The checked-in AADL schedule remains
+unchanged and the default fixture is still failing.
+
+### Partition assigned-core count
+
+GET_PARTITION_STATUS now includes the Part 1-5 NUM_ASSIGNED_CORES field.
+The kernel counts the bits in the calling partition's configured affinity
+mask, not the module's total cores. The C and Ada output records both
+include the new field; callers built against the old record must rebuild.
+
+Direct single-core assertions passed on x86, PReP, and LEON3 in the
+partition fixture and on STM32L475 and both Pico 2 modes in the numeric
+fixture. The Ada 95 i386 ABI probe verified the new field with a distinct
+value. The opt-in x86 QEMU fixture `-Dapex_assigned_cores_probe=true`
+also verifies that a partition assigned CPUs 0 and 2 reports two cores
+in a four-CPU module. The single-core x86 control passed alongside it.
+This checks the reported count, not general multicore APEX behavior.
+The broader small-board scheduling fixtures did not pass the earlier batch;
+their failures are separate from the direct core-count assertions.
+
+### Repeated partition mode requests
+
+Part 1-5 §3.2.2.2 specifies NO_ACTION when NORMAL is requested while
+already in NORMAL. The public wrapper no longer short-circuits other
+implemented same-mode requests. In particular a WARM_START request
+during warm initialization now reaches the kernel's existing restart
+checks. POK's configured handler-only restart policy is unchanged;
+an initializer receives INVALID_MODE rather than a misleading NO_ACTION.
+Explicit COLD_START is covered in the following section.
+
+The reference partition fixtures and the three small-board warm-restart
+fixtures verify the rejection. The small-board fixtures first complete
+the authorized handler restart. Existing transcripts were unchanged,
+and the x86 sparse-affinity control also passed (seven QEMU checks total).
+
+### Explicit cold partition restart
+
+SET_PARTITION_MODE(COLD_START) now delegates to the kernel under the
+same handler-only policy as WARM_START. The reference kernel already
+had a cold restart path; Cortex-M and Hazard3 now track explicit
+restart separately from the warm/cold selector so the next initializer
+gets COLD_START with PARTITION_RESTART, not HM_PARTITION_RESTART.
+
+The opt-in `-Dapex_cold_restart_probe=true` numeric fixture passed
+strict QEMU transcript checks on STM32L475 and both Pico 2 ports.
+Their default warm variants also passed, as did the x86 partition and
+error recovery controls. The same opt-in now exercises the reference
+recovery fixture on x86, PReP, and LEON3. All three matched their cold
+transcripts, including reinitialization in COLD_START with
+PARTITION_RESTART and successful post-restart delivery. The default
+warm transcripts are unchanged.
+
+### IDLE partition mode
+
+Part 1-5 §3.2.2.2 requires an IDLE request to shut down the calling
+partition, not the module. Both syscall paths now set the partition
+to IDLE and invoke the scheduler. Permissions for NORMAL and the
+restart modes are unchanged.
+
+The opt-in `-Dapex_idle_probe=true` fixture passed on all six targets
+in QEMU. The initializer requests IDLE and never returns; a peer
+partition then runs beyond a subsequent idle window. The x86 partition
+mode control also passed. With `-Dapex_idle_worker_probe=true`, an
+ordinary APEX worker first verifies NORMAL, then requests IDLE.
+All six workers stopped without returning, and their peer ran beyond
+a subsequent idle window. The x86 initializer control passed again
+with its original transcript. This does not establish multicore IDLE
+behavior.
+
+On STM32L475 and both Pico 2 ports, the initializer variant now omits
+APEX worker support entirely. IDLE is dispatched independently of that
+feature; NORMAL and restart retain their existing checks. All three
+partition-only runs and all three worker-enabled controls passed in QEMU
+with the same peer-window assertions.
+
+### APEX event status
+
+GET_EVENT_STATUS now implements Part 1-5 §3.7.2.4.6. It reports the
+event latch and queued waiters. The reference wrapper uses the event
+lock and the existing kernel waiter query; the small-board path reads
+both fields in one syscall. An invalid ID returns INVALID_PARAM
+without modifying the status record.
+
+The shared lifecycle fixture verified DOWN and UP, a queued waiter,
+and exclusion of a granted suspended waiter and an expired waiter on
+all six targets. The x86 standalone event control also passed. All
+seven QEMU checks retained their original expected transcripts.
+
+### Resetting an event while processes are waiting
+
+The shared lifecycle fixture verifies Part 1-5 §3.7.2.4.3: RESET_EVENT
+leaves an ungranted waiter queued and does not undo a grant already
+issued to a suspended waiter. In the latter case the event reads DOWN
+with zero queued waiters, and the granted process completes its
+original wait after RESUME. All six QEMU targets matched their
+existing transcripts. No runtime code changed.
+
+### APEX semaphore status
+
+GET_SEMAPHORE_STATUS implements Part 1-5 §3.7.2.3.5. Both dispatch
+paths use the same locked snapshot of the current value, maximum
+value, and waiting-process count. Invalid IDs return INVALID_PARAM
+without modifying the status record.
+
+The lifecycle fixtures on all six QEMU targets verified status with
+an available token and with a queued process, plus output preservation
+for an invalid ID. The expected transcripts are unchanged.
+
+All six QEMU targets also verify that a suspended process with a
+semaphore grant is no longer counted as queued and that its reserved
+token is not counted as available. On x86, PReP, and LEON3 the fixture
+checks that an expired suspended waiter is excluded before RESUME.
+The existing lifecycle transcripts are unchanged.
+
+STM32L475 and both Pico 2 ports now also verify expiry before RESUME.
+The suspended waiter counts before its deadline, is excluded afterward
+without returning or acquiring a token, and returns TIMED_OUT only after
+RESUME. Both the lifecycle and STOP fixtures passed on all three ports;
+their expected transcripts are unchanged.
+
+The STOP fixtures verify that canceling a queued semaphore waiter
+immediately removes it from WAITING_PROCESSES without creating an
+available token. The check runs before any subsequent SIGNAL_SEMAPHORE.
+All six targets passed, including the three small-board lifecycle
+controls (nine QEMU checks). Expected transcripts are unchanged.
+
+The lifecycle fixtures also verify Part 1-5 §3.7.2.3.3 at a positive
+maximum: SIGNAL_SEMAPHORE returns NO_ACTION, and the next status
+snapshot still reports one available token, a maximum of one, and
+zero waiting processes. All six targets passed, including the three
+small-board STOP controls (nine QEMU checks). No runtime code or
+transcript expectations changed.
+
+### Process status entry point and invalid ID
+
+The process fixtures on all six QEMU targets verify that
+GET_PROCESS_STATUS reports the entry point accepted by CREATE_PROCESS.
+In the same running process, an invalid ID returns INVALID_PARAM and
+preserves the checked status fields: process state, entry point and
+deadline. All six expected transcripts are unchanged.
+
+### Zero process period
+
+CREATE_PROCESS rejects a zero period with INVALID_PARAM before
+allocating a process, whether or not its deployment supplies an
+explicit partition period. Zero cannot describe a recurring release
+interval; negative periods still select the aperiodic profile, and
+positive periods retain the existing configured-multiple check.
+All six QEMU process fixtures verified rejection with the output ID
+unchanged, then successfully created their valid processes.

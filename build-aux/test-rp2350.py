@@ -27,9 +27,20 @@ run = subprocess.run(
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
+if "arinc653_idle" in sys.argv[3:]:
+    expected = ["[apex-idle] Requesting IDLE",
+                "[apex-idle] Peer ran beyond a subsequent idle window"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-idle]", "POK fault:", "POK Cortex-M",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode}: expected {expected}, got {observed}")
+    sys.exit(0)
+
 if "small-apex-numeric" in sys.argv[3:]:
+    restart = "cold" if "cold-restart" in sys.argv[3:] else "warm"
     expected = ["[numeric] before divide", "[numeric] divide attributed to worker",
-                "[hm] public warm restart verified"]
+                f"[hm] public {restart} restart verified"]
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[numeric]", "[hm]", "POK fault:", "POK Cortex-M"))]
     if run.returncode != 0 or observed != expected:
@@ -268,8 +279,10 @@ if "buffer" in sys.argv[3:]:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)
 
-if any(mode in sys.argv[3:] for mode in ("sampling", "report", "handler")):
-    if "handler" in sys.argv[3:]:
+if any(mode in sys.argv[3:] for mode in ("sampling", "report", "handler", "handler-send")):
+    if "handler-send" in sys.argv[3:]:
+        expected = ["[hm] framed queue sends from error handler verified"]
+    elif "handler" in sys.argv[3:]:
         expected = ["[hm] application report", "[hm] application error attributed to worker"]
         if "warm-restart" in sys.argv[3:]:
             expected.append("[hm] public warm restart verified")

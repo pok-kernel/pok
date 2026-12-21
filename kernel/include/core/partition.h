@@ -186,6 +186,8 @@ pok_current_partition_get_operating_mode(pok_partition_mode_t *op_mode);
 
 pok_ret_t pok_current_partition_get_lock_level(uint32_t *lock_level);
 
+pok_ret_t pok_current_partition_get_assigned_cores(uint32_t *count);
+
 pok_ret_t pok_current_partition_get_start_condition(
     pok_start_condition_t *start_condition);
 

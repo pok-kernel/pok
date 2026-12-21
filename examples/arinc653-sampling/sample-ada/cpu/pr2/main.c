@@ -56,7 +56,7 @@ int main() {
 
   PROCESS_ATTRIBUTE_TYPE tattr;
   RETURN_CODE_TYPE ret;
-  CREATE_SAMPLING_PORT("pr2_pdatain", sizeof(int), DESTINATION, 25,
+  CREATE_SAMPLING_PORT("pr2_pdatain", sizeof(int), DESTINATION, 25000000,
                        &(pr2_pdatain_id), &(ret));
   /*  This sampling port was mapped from a in dataport contained in the */
   /*  process. It is usedfor inter-partition communication.*/

@@ -15,6 +15,7 @@
 #include "../../apex-blackboard-read-check.h"
 #include "../../apex-buffer-would-block-check.h"
 #include <arinc653/event.h>
+#include <arinc653/queueing.h>
 #include <arinc653/semaphore.h>
 #include <arinc653/time.h>
 #include <core/mutex.h>
@@ -33,6 +34,7 @@ static BUFFER_ID_TYPE buffer;
 char *pok_blackboards_names[] = {"test-board"};
 static BLACKBOARD_ID_TYPE board;
 static pok_mutex_id_t mutex, inner;
+static QUEUING_PORT_ID_TYPE input, output;
 static uint32_t owner_id, waiter_id, witness_id;
 static volatile unsigned int stage;
 
@@ -60,6 +62,34 @@ static unsigned int priority(uint32_t tid) {
 }
 
 static volatile bool_t timed_owner_checked;
+
+static void check_queue_calls_with_mutex(void) {
+  RETURN_CODE_TYPE rc;
+  APEX_BYTE frame[4] = {23, 24, 42, 43};
+  for (unsigned i = 0; i < 2; ++i) {
+    SEND_QUEUING_MESSAGE(output, frame + 2 * i, 2, 1000000, &rc);
+    CHECK(rc == NO_ERROR);
+  }
+  SEND_QUEUING_MESSAGE(output, frame, 2, 0, &rc);
+  CHECK(rc == NOT_AVAILABLE);
+  SEND_QUEUING_MESSAGE(output, frame, 2, 1000000, &rc);
+  CHECK(rc == INVALID_MODE);
+  QUEUING_PORT_STATUS_TYPE status;
+  GET_QUEUING_PORT_STATUS(output, &status, &rc);
+  CHECK(rc == NO_ERROR && status.NB_MESSAGE == 2 &&
+        status.WAITING_PROCESSES == 0);
+
+  MESSAGE_SIZE_TYPE length = -1;
+  RECEIVE_QUEUING_MESSAGE(input, 0, frame, &length, &rc);
+  CHECK(rc == NOT_AVAILABLE && length == 0);
+  length = -1;
+  RECEIVE_QUEUING_MESSAGE(input, 1000000, frame, &length, &rc);
+  CHECK(rc == INVALID_MODE && length == 0);
+  CHECK(frame[0] == 23 && frame[1] == 24 && frame[2] == 42 && frame[3] == 43);
+  GET_QUEUING_PORT_STATUS(input, &status, &rc);
+  CHECK(rc == NO_ERROR && status.NB_MESSAGE == 0 &&
+        status.WAITING_PROCESSES == 0);
+}
 
 static void periodic_owner(void) {
   RETURN_CODE_TYPE rc;
@@ -89,9 +119,39 @@ static void periodic_owner(void) {
   CHECK(rc == NO_ERROR);
   CHECK(check_buffer_would_block(buffer));
   CHECK(apex_blackboard_check_ineligible_reader(board));
+  check_queue_calls_with_mutex();
   CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
   timed_owner_checked = TRUE;
   pok_thread_stop_self();
+}
+
+static void check_immediate_receive_with_mutex(void) {
+  QUEUING_PORT_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+
+  /* Wait outside the mutex for the regular major-frame port flush. */
+  for (unsigned attempt = 0;; ++attempt) {
+    GET_QUEUING_PORT_STATUS(input, &status, &rc);
+    CHECK(rc == NO_ERROR && status.WAITING_PROCESSES == 0);
+    if (status.NB_MESSAGE == 2)
+      break;
+    CHECK(attempt < 250 && pok_thread_sleep(10000) == POK_ERRNO_OK);
+  }
+  CHECK(pok_mutex_lock(mutex) == POK_ERRNO_OK);
+  CHECK(priority(owner_id) == 10);
+  const APEX_BYTE expected[] = {23, 24, 42, 43};
+  for (unsigned i = 0; i < 2; ++i) {
+    APEX_BYTE frame[4] = {0, 0, 91, 92};
+    MESSAGE_SIZE_TYPE length = -1;
+    RECEIVE_QUEUING_MESSAGE(input, 1000000, frame, &length, &rc);
+    CHECK(rc == NO_ERROR && length == 2);
+    CHECK(frame[0] == expected[2 * i] && frame[1] == expected[2 * i + 1]);
+    CHECK(frame[2] == 91 && frame[3] == 92);
+  }
+  GET_QUEUING_PORT_STATUS(input, &status, &rc);
+  CHECK(rc == NO_ERROR && status.NB_MESSAGE == 0 &&
+        status.WAITING_PROCESSES == 0);
+  CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
 }
 
 static void owner(void) {
@@ -102,6 +162,10 @@ static void owner(void) {
   CHECK(pok_mutex_lock(mutex) == POK_ERRNO_EINVAL);
   CHECK(pok_mutex_lock(inner) == POK_ERRNO_OK);
   CHECK(priority(owner_id) == 12);
+  CHECK(pok_thread_set_priority(owner_id, 2) == POK_ERRNO_MODE);
+  CHECK(pok_syscall2(POK_SYSCALL_APEX_SET_PRIORITY, owner_id, 2) ==
+        POK_ERRNO_OK);
+  CHECK(priority(owner_id) == 12);
   CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_EINVAL);
   CHECK(pok_mutex_unlock(inner) == POK_ERRNO_OK);
   CHECK(priority(owner_id) == 10);
@@ -111,7 +175,8 @@ static void owner(void) {
   CHECK(pok_thread_delayed_start(witness_id, 0) == POK_ERRNO_OK);
   CHECK(stage == 0);
   CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
-  CHECK(stage == 1 && priority(owner_id) == 1);
+  CHECK(stage == 1 && priority(owner_id) == 2);
+  CHECK(pok_thread_set_priority(owner_id, 1) == POK_ERRNO_OK);
 
   CHECK(pok_mutex_lock(mutex) == POK_ERRNO_OK);
   CHECK(pok_thread_delayed_start(waiter_id, 0) == POK_ERRNO_OK);
@@ -126,6 +191,7 @@ static void owner(void) {
   stage = 3;
   CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
   CHECK(stage == 4 && priority(owner_id) == 1);
+  check_immediate_receive_with_mutex();
   printf(
       "[ceiling] boost, nesting, preemption, contended handoff and restoration "
       "OK\n");
@@ -147,7 +213,7 @@ static void waiter(void) {
 }
 
 static void witness(void) {
-  CHECK(stage == 0 && priority(owner_id) == 1);
+  CHECK(stage == 0 && priority(owner_id) == 2);
   stage = 1;
   pok_thread_suspend();
 }
@@ -174,6 +240,11 @@ int main(void) {
   CHECK(rc == NO_ERROR);
   BLACKBOARD_NAME_TYPE board_name = "test-board";
   CREATE_BLACKBOARD(board_name, 1, &board, &rc);
+  CHECK(rc == NO_ERROR);
+  QUEUING_PORT_NAME_TYPE input_name = "datain", output_name = "dataout";
+  CREATE_QUEUING_PORT(input_name, 4, 2, DESTINATION, FIFO, &input, &rc);
+  CHECK(rc == NO_ERROR);
+  CREATE_QUEUING_PORT(output_name, 4, 2, SOURCE, FIFO, &output, &rc);
   CHECK(rc == NO_ERROR);
   create(&owner_id, owner, 1);
   create(&waiter_id, waiter, 4);

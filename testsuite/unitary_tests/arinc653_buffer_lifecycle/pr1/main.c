@@ -688,29 +688,25 @@ static void controller(void) {
   APEX_BYTE oversized[sizeof(uint32_t) + 1] = {0};
   SEND_BUFFER(buffer, oversized, sizeof(oversized), 0, &rc);
   check(rc == INVALID_PARAM, "oversized buffer send was accepted");
-  SEND_BUFFER(buffer, oversized, sizeof(uint32_t), -2, &rc);
-  check(rc == INVALID_PARAM, "invalid send timeout was accepted");
   SEND_BUFFER(buffer + 256, oversized, sizeof(uint32_t), 0, &rc);
   check(rc == INVALID_PARAM, "invalid send ID was narrowed");
   check(pok_thread_sleep(1000) == POK_ERRNO_OK, "clock before overflow check");
   SEND_BUFFER(buffer, oversized, sizeof(uint32_t), 0x7fffffffffffffffLL, &rc);
   check(rc == INVALID_PARAM, "overflowing buffer send timeout was accepted");
   uint32_t value = 42;
-  SEND_BUFFER(buffer, (MESSAGE_ADDR_TYPE)&value, sizeof(value), 0, &rc);
-  check(rc == NO_ERROR && !ran, "send dispatched the stopped receiver");
+  SEND_BUFFER(buffer, (MESSAGE_ADDR_TYPE)&value, sizeof(value), -2, &rc);
+  check(rc == NO_ERROR && !ran,
+        "infinite send dispatched the stopped receiver");
   MESSAGE_SIZE_TYPE length = 99;
   value = 0;
   RECEIVE_BUFFER(buffer, 0x7fffffffffffffffLL, (MESSAGE_ADDR_TYPE)&value,
                  &length, &rc);
   check(rc == INVALID_PARAM && length == 99 && value == 0,
         "overflowing receive timeout changed the outputs");
-  RECEIVE_BUFFER(buffer, -2, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
-  check(rc == INVALID_PARAM && length == 99 && value == 0,
-        "invalid receive timeout changed the outputs");
   RECEIVE_BUFFER(buffer + 256, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
   check(rc == INVALID_PARAM && length == 99 && value == 0,
         "invalid receive ID was narrowed");
-  RECEIVE_BUFFER(buffer, 0, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  RECEIVE_BUFFER(buffer, -2, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
   check(rc == NO_ERROR && !ran && length == sizeof(value) && value == 42,
         "stopped peer consumed the pending buffer message");
 

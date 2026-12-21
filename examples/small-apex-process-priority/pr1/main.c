@@ -14,13 +14,21 @@
 
 #include <arinc653/partition.h>
 #include <arinc653/process.h>
+#include <arinc653/time.h>
 #include <core/shutdown.h>
 #include <libc/stdio.h>
 
-static PROCESS_ID_TYPE worker_id, dormant_id;
+static PROCESS_ID_TYPE worker_id, dormant_id, later_id;
+static volatile unsigned order;
 
-static void never_run(void) {
-  printf("[apex-process] FAILED: dormant worker ran\n");
+static void first(void) {
+  order = order * 10 + 1;
+  STOP_SELF();
+}
+
+static void later(void) {
+  order = order * 10 + 2;
+  STOP_SELF();
 }
 
 static void worker(void) {
@@ -41,6 +49,18 @@ static void worker(void) {
   GET_PROCESS_STATUS(worker_id, &status, &rc);
   if (rc != NO_ERROR || status.PROCESS_STATE != RUNNING ||
       status.CURRENT_PRIORITY != 23 || status.ATTRIBUTES.BASE_PRIORITY != 10)
+    return;
+  START(dormant_id, &rc);
+  if (rc != NO_ERROR)
+    return;
+  START(later_id, &rc);
+  if (rc != NO_ERROR)
+    return;
+  SET_PRIORITY(dormant_id, 10, &rc);
+  if (rc != NO_ERROR || order != 0)
+    return;
+  TIMED_WAIT(1000000, &rc);
+  if (rc != NO_ERROR || order != 21)
     return;
   printf("[apex-process] SET_PRIORITY changed current but not base priority\n");
   pok_shutdown();
@@ -63,9 +83,14 @@ int main(void) {
   START(worker_id, &rc);
   if (rc != NO_ERROR)
     return 1;
-  attr.ENTRY_POINT = never_run;
+  attr.ENTRY_POINT = first;
   attr.NAME[0] = 'd';
   CREATE_PROCESS(&attr, &dormant_id, &rc);
+  if (rc != NO_ERROR)
+    return 1;
+  attr.ENTRY_POINT = later;
+  attr.NAME[0] = 'l';
+  CREATE_PROCESS(&attr, &later_id, &rc);
   if (rc != NO_ERROR)
     return 1;
   SET_PARTITION_MODE(NORMAL, &rc);

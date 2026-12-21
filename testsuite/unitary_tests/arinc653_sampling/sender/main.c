@@ -16,6 +16,9 @@
 #include <core/partition.h>
 #include <core/shutdown.h>
 #include <core/thread.h>
+#ifdef POK_APEX_SAMPLING_EXPIRY_PROBE
+#include <core/time.h>
+#endif
 #include <libc/stdio.h>
 
 static void finish(void) {
@@ -58,6 +61,16 @@ static void exchange(void) {
     finish();
   }
   for (;;) {
+#ifdef POK_APEX_SAMPLING_EXPIRY_PROBE
+    pok_time_t now;
+    if (pok_time_gettick(&now) != POK_ERRNO_OK) {
+      printf("Unexpected sampling clock result\n");
+      finish();
+    }
+    if (now >= 500000000)
+      for (;;)
+        ;
+#endif
     WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
     if (rc != NO_ERROR) {
       printf("write %d\n", rc);

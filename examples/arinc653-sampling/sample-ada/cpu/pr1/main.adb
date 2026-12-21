@@ -38,7 +38,7 @@ package body Main is
       Port_Name : Sampling_Port_Name_Type := "pr1_pdataout                  ";
    begin
       Port_Name (13) := ASCII.NUL;
-      Create_Sampling_Port (Port_Name, 4, Source, 15,
+      Create_Sampling_Port (Port_Name, 4, Source, 15_000_000,
                             Pr1_Pdataout_Id, Ret);
       Attr.Period := 1000;
       Attr.Deadline :=  Soft;

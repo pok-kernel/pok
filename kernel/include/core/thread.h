@@ -151,6 +151,9 @@ pok_ret_t pok_thread_delayed_start_apex(uint32_t id, uint64_t ns);
 #endif
 pok_ret_t pok_thread_get_status(const uint32_t id, pok_thread_attr_t *attr);
 pok_ret_t pok_thread_set_priority(const uint32_t id, const uint32_t priority);
+pok_ret_t pok_thread_set_priority_apex(uint32_t id, uint32_t priority);
+pok_ret_t pok_thread_update_priority_apex(uint32_t id, uint32_t priority,
+                                          bool_t *reschedule);
 pok_ret_t pok_thread_resume(const uint32_t id);
 pok_ret_t pok_thread_suspend_target(const uint32_t id);
 pok_ret_t pok_thread_suspend_apex(uint32_t id);

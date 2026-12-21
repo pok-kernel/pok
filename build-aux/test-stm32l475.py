@@ -24,9 +24,20 @@ run = subprocess.run(
     capture_output=True, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
-if scenario == "small-apex-numeric":
+if scenario == "arinc653_idle":
+    expected = ["[apex-idle] Requesting IDLE",
+                "[apex-idle] Peer ran beyond a subsequent idle window"]
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-idle]", "POK fault:", "POK Cortex-M",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode}: expected {expected}, got {observed}")
+    sys.exit(0)
+
+if scenario in ("small-apex-numeric", "small-apex-numeric-cold"):
+    restart = "cold" if scenario == "small-apex-numeric-cold" else "warm"
     expected = ["[numeric] before divide", "[numeric] divide attributed to worker",
-                "[hm] public warm restart verified"]
+                f"[hm] public {restart} restart verified"]
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[numeric]", "[hm]", "POK fault:", "POK Cortex-M"))]
     if run.returncode != 0 or observed != expected:
@@ -270,7 +281,9 @@ if scenario == "small-apex-buffer":
 
 expected = ["[hello] Hello from POK"]
 expected_status = 0
-if scenario in ("small-apex-handler", "small-apex-warm-restart"):
+if scenario == "small-apex-queue-handler-send":
+    expected = ["[hm] framed queue sends from error handler verified"]
+elif scenario in ("small-apex-handler", "small-apex-warm-restart"):
     expected = ["[hm] application report", "[hm] application error attributed to worker"]
     if scenario == "small-apex-warm-restart":
         expected.append("[hm] public warm restart verified")

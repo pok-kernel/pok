@@ -57,8 +57,7 @@ static void waiter(void) {
     expired = TRUE;
     STOP_SELF();
   }
-  const SYSTEM_TIME_TYPE timeout =
-      grant_before_expiry_probe ? 100000000 : 5000000000001LL;
+  const SYSTEM_TIME_TYPE timeout = grant_before_expiry_probe ? 100000000 : -2;
   check(apex_blackboard_read_matches(board, timeout, 42),
         "blackboard reader did not get expected value");
   ran = TRUE;

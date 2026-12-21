@@ -20,7 +20,8 @@
 #endif
 #include <core/partition.h>
 #include <core/thread.h>
-#ifdef POK_FRAMED_DEADLINE_TEST
+#if defined(POK_FRAMED_DEADLINE_TEST) ||                                       \
+    defined(POK_FRAMED_SENDER_GRANT_DEADLINE_TEST)
 #include <core/time.h>
 #endif
 #include <libc/stdio.h>
@@ -31,6 +32,12 @@
 static QUEUING_PORT_ID_TYPE id;
 
 #ifdef POK_FRAMED_SENDER_ORDER_TEST
+#ifdef POK_FRAMED_SENDER_GRANT_DEADLINE_TEST
+#define GRANT_TIMEOUT_NS 150000000
+static PROCESS_ID_TYPE grant_sender;
+static pok_time_t send_started;
+static volatile bool_t send_completed;
+#endif
 static void send_byte(APEX_BYTE value, SYSTEM_TIME_TYPE timeout) {
   RETURN_CODE_TYPE rc;
   SEND_QUEUING_MESSAGE(id, &value, 1, timeout, &rc);
@@ -42,7 +49,15 @@ static void send(void) {
   pok_thread_sleep(40000);
   send_byte(1, 0);
   send_byte(2, 0);
-  send_byte(3, INFINITE_TIME_VALUE);
+#ifdef POK_FRAMED_SENDER_GRANT_DEADLINE_TEST
+  smoke_check(pok_time_gettick(&send_started) == POK_ERRNO_OK,
+              "record finite send start");
+  send_byte(3, GRANT_TIMEOUT_NS);
+  send_completed = TRUE;
+#else
+  /* Above UINT32_MAX microseconds; the low 32 bits in ns are only 1. */
+  send_byte(3, 4294967296001LL);
+#endif
   for (;;)
     pok_thread_sleep(1000000);
 }
@@ -58,7 +73,38 @@ static void observe(void) {
   } while (status.WAITING_PROCESSES == 0);
   smoke_check(status.NB_MESSAGE == 2 && status.WAITING_PROCESSES == 1,
               "first sender parked on a full queue");
-  send_byte(4, INFINITE_TIME_VALUE);
+#ifdef POK_FRAMED_SENDER_GRANT_DEADLINE_TEST
+  SUSPEND(grant_sender, &rc);
+  smoke_check(rc == NO_ERROR, "suspend queued finite sender");
+  do {
+    smoke_check(pok_thread_sleep(1000) == POK_ERRNO_OK,
+                "let receiver free a slot");
+    GET_QUEUING_PORT_STATUS(id, &status, &rc);
+    smoke_check(rc == NO_ERROR && !send_completed,
+                "inspect source while sender is suspended");
+  } while (status.WAITING_PROCESSES != 0);
+
+  pok_time_t now;
+  smoke_check(status.NB_MESSAGE < 2 && pok_time_gettick(&now) == POK_ERRNO_OK &&
+                  now - send_started < GRANT_TIMEOUT_NS,
+              "source slot assigned before deadline");
+  APEX_BYTE value = 99;
+  SEND_QUEUING_MESSAGE(id, &value, 1, 0, &rc);
+  smoke_check(rc == NOT_AVAILABLE, "poll cannot take a reserved source slot");
+  do {
+    smoke_check(pok_thread_sleep(1000) == POK_ERRNO_OK &&
+                    pok_time_gettick(&now) == POK_ERRNO_OK,
+                "wait past original send deadline");
+  } while (now - send_started < GRANT_TIMEOUT_NS + 10000000);
+  smoke_check(!send_completed, "granted sender stayed suspended");
+  SEND_QUEUING_MESSAGE(id, &value, 1, 0, &rc);
+  smoke_check(rc == NOT_AVAILABLE, "reserved slot survived deadline");
+  RESUME(grant_sender, &rc);
+  smoke_check(rc == NO_ERROR, "resume granted sender past deadline");
+  while (!send_completed)
+    pok_thread_sleep(1000);
+#endif
+  send_byte(4, -2);
   for (;;)
     pok_thread_sleep(1000000);
 }
@@ -66,6 +112,9 @@ static void observe(void) {
 #ifdef POK_FRAMED_SENDER_TEST
 static PROCESS_ID_TYPE sender_id;
 static volatile bool_t entering_full_wait;
+#ifdef POK_FRAMED_SENDER_SUSPEND_TEST
+static volatile bool_t expired_send_returned;
+#endif
 static void observe(void) {
   while (!entering_full_wait)
     pok_thread_sleep(1000);
@@ -82,6 +131,22 @@ static void observe(void) {
   smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 2 &&
                   status.WAITING_PROCESSES == 1,
               "suspended sender stays queued");
+  smoke_check(pok_thread_sleep(8000) == POK_ERRNO_OK,
+              "wait past the suspended send deadline");
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 2 &&
+                  status.WAITING_PROCESSES == 0 && !expired_send_returned,
+              "expired suspended sender no longer counts as waiting");
+  RESUME(sender_id, &rc);
+  smoke_check(rc == NO_ERROR, "resume expired framed sender");
+  while (!expired_send_returned)
+    pok_thread_sleep(1000);
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 2 &&
+                  status.WAITING_PROCESSES == 1,
+              "sender queued a fresh wait after its timeout");
+  SUSPEND(sender_id, &rc);
+  smoke_check(rc == NO_ERROR, "suspend the fresh framed send");
   RESUME(sender_id, &rc);
   smoke_check(rc == NO_ERROR, "resume framed sender");
   GET_QUEUING_PORT_STATUS(id, &status, &rc);
@@ -136,7 +201,11 @@ static void send(void) {
   APEX_BYTE first[4] = {23, 24};
   APEX_BYTE second[4] = {42, 43, 44};
   /* Give the receiver one window to block before producing messages. */
+#if defined(POK_FRAMED_SENDER_SUSPEND_TEST) && !defined(POK_YAML_FRAMED_STARTUP)
+  pok_thread_sleep(75000);
+#else
   pok_thread_sleep(40000);
+#endif
   check_count(0);
   MESSAGE_SIZE_TYPE length;
   APEX_BYTE payload[4];
@@ -147,6 +216,8 @@ static void send(void) {
   smoke_check(rc == INVALID_CONFIG, "oversized framed send");
   SEND_QUEUING_MESSAGE(id, oversized, 0, 0, &rc);
   smoke_check(rc == INVALID_PARAM, "zero-length framed send");
+  SEND_QUEUING_MESSAGE(id, first, 2, 0x7fffffffffffffffLL, &rc);
+  smoke_check(rc == INVALID_PARAM, "framed send rejects deadline overflow");
   check_count(0);
 #ifdef POK_FRAMED_DEADLINE_TEST
   pok_time_t published;
@@ -163,6 +234,10 @@ static void send(void) {
   SEND_QUEUING_MESSAGE(id, second, 3, 0, &rc);
   smoke_check(rc == NO_ERROR, "second framed send");
   check_count(2);
+  SEND_QUEUING_MESSAGE(id, first, 2, 0x7fffffffffffffffLL, &rc);
+  smoke_check(rc == INVALID_PARAM,
+              "full framed source rejects deadline overflow");
+  check_count(2);
   SEND_QUEUING_MESSAGE(id, first, 2, 0, &rc);
   smoke_check(rc == NOT_AVAILABLE, "full framed source");
   SEND_QUEUING_MESSAGE(id, first, 2, 1000000, &rc);
@@ -177,6 +252,11 @@ static void send(void) {
 #endif
 #ifdef POK_FRAMED_SENDER_TEST
   entering_full_wait = TRUE;
+#ifdef POK_FRAMED_SENDER_SUSPEND_TEST
+  SEND_QUEUING_MESSAGE(id, first, 2, 5000000, &rc);
+  smoke_check(rc == TIMED_OUT, "expired suspended framed send timed out");
+  expired_send_returned = TRUE;
+#endif
   SEND_QUEUING_MESSAGE(id, first, 2, 1000000000, &rc);
   smoke_check(FALSE, "blocked probe sender returned");
 #endif
@@ -253,7 +333,11 @@ int main(void) {
 #ifdef POK_YAML_FRAMED_STARTUP
 #ifdef POK_FRAMED_SENDER_ORDER_TEST
   start_framed_worker(observe, "second", 42);
+#ifdef POK_FRAMED_SENDER_GRANT_DEADLINE_TEST
+  grant_sender = start_framed_worker(send, "first", 40);
+#else
   start_framed_worker(send, "first", 40);
+#endif
 #elif defined(POK_FRAMED_SENDER_TEST)
   sender_id = start_framed_worker(send, "sender", 42);
   start_framed_worker(observe, "observer", 40);
@@ -268,9 +352,25 @@ int main(void) {
   pok_thread_attr_t attr = {.priority = 42, .entry = observe};
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
               "later sender thread");
+#ifdef POK_FRAMED_SENDER_GRANT_DEADLINE_TEST
+  PROCESS_ATTRIBUTE_TYPE process = {
+      .ENTRY_POINT = send,
+      .BASE_PRIORITY = 40,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .STACK_SIZE = POK_DEFAULT_STACK_SIZE,
+      .DEADLINE = SOFT,
+      .NAME = "first",
+  };
+  CREATE_PROCESS(&process, &grant_sender, &rc);
+  smoke_check(rc == NO_ERROR, "create sender grant owner");
+  START(grant_sender, &rc);
+  smoke_check(rc == NO_ERROR, "start sender grant owner");
+#else
   attr = (pok_thread_attr_t){.priority = 40, .entry = send};
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
               "first sender thread");
+#endif
 #elif defined(POK_FRAMED_SENDER_TEST)
   PROCESS_ATTRIBUTE_TYPE process = {
       .ENTRY_POINT = send,

@@ -205,6 +205,33 @@ static inline bool_t small_event_waiter_is_queued(uint32_t t, uint32_t id,
          (!small_event_timed[t] || thread->wakeup_time > now);
 }
 
+static inline uint32_t small_event_count(const pok_partition_t *part,
+                                         uint32_t id) {
+  uint32_t count = 0;
+  const uint64_t now = POK_GETTICK();
+  for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t)
+    if (small_event_waiter_is_queued(t, id, now))
+      ++count;
+  return count;
+}
+
+static inline pok_ret_t pok_small_event_status(uint8_t pid, uint32_t arity,
+                                               uint32_t id, uint32_t output,
+                                               uint32_t region_size) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  const pok_ret_t state =
+      pok_small_event_state(pid, arity, id, POK_SMALL_EVENT_POLL);
+  if (state != POK_ERRNO_OK && state != POK_ERRNO_UNAVAILABLE)
+    return state;
+  if (!pok_small_worker_output(part->base_addr + region_size, region_size,
+                               output, sizeof(pok_small_event_status_t)))
+    return POK_ERRNO_EINVAL;
+  const pok_small_event_status_t status = {
+      .up = state == POK_ERRNO_OK, .count = small_event_count(part, id)};
+  memcpy((void *)output, &status, sizeof(status));
+  return POK_ERRNO_OK;
+}
+
 static inline pok_ret_t
 pok_small_event_waiter_count(uint8_t pid, uint32_t arity, uint32_t id,
                              uint32_t output, uint32_t region_size) {
@@ -217,11 +244,7 @@ pok_small_event_waiter_count(uint8_t pid, uint32_t arity, uint32_t id,
                                output, sizeof(uint32_t)))
     return POK_ERRNO_EINVAL;
 
-  uint32_t count = 0;
-  const uint64_t now = POK_GETTICK();
-  for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t)
-    if (small_event_waiter_is_queued(t, id, now))
-      ++count;
+  const uint32_t count = small_event_count(part, id);
   memcpy((void *)output, &count, sizeof(count));
   return POK_ERRNO_OK;
 }

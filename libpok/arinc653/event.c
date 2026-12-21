@@ -17,6 +17,8 @@
 #include <arinc653/types.h>
 
 #include <core/event.h> /* For core function */
+#include <core/lockobj.h>
+#include <core/syscall.h>
 
 #include <libc/string.h>
 
@@ -87,7 +89,6 @@ void CREATE_EVENT(EVENT_NAME_TYPE EVENT_NAME, EVENT_ID_TYPE *EVENT_ID,
 }
 
 #if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
-#include <core/syscall.h>
 #include <pok-small-event-abi.h>
 
 static pok_ret_t event_set(pok_arinc653_event_layer_t *event, pok_bool_t up) {
@@ -173,9 +174,7 @@ void WAIT_EVENT(EVENT_ID_TYPE id, SYSTEM_TIME_TYPE timeout,
   if (*rc != NO_ERROR)
     return;
   *rc = INVALID_PARAM;
-  if (timeout < INFINITE_TIME_VALUE)
-    return;
-  const uint64_t delay = timeout == INFINITE_TIME_VALUE ? 0 : timeout;
+  const uint64_t delay = timeout < 0 ? 0 : timeout;
   switch (event_wait(event, timeout == 0, delay)) {
   case POK_ERRNO_OK:
     *rc = NO_ERROR;
@@ -206,11 +205,43 @@ void GET_EVENT_ID(EVENT_NAME_TYPE EVENT_NAME, EVENT_ID_TYPE *EVENT_ID,
   }
 }
 
-void GET_EVENT_STATUS(EVENT_ID_TYPE EVENT_ID, EVENT_STATUS_TYPE *EVENT_STATUS,
-                      RETURN_CODE_TYPE *RETURN_CODE) {
-  (void)EVENT_ID;
-  (void)EVENT_STATUS;
-  (void)RETURN_CODE;
+void GET_EVENT_STATUS(EVENT_ID_TYPE id, EVENT_STATUS_TYPE *status,
+                      RETURN_CODE_TYPE *rc) {
+  pok_arinc653_event_layer_t *event;
+  *rc = event_lookup(id, &event);
+  if (*rc != NO_ERROR)
+    return;
+#if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
+  pok_small_event_status_t snapshot;
+  const pok_ret_t result =
+      pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_STATUS_SVC, event->core_id,
+                   (uint32_t)&snapshot);
+  const bool_t up = result == POK_ERRNO_OK && snapshot.up;
+  const uint32_t count = result == POK_ERRNO_OK ? snapshot.count : 0;
+#else
+  if (pok_event_lock(event->core_id) != POK_ERRNO_OK) {
+    *rc = INVALID_PARAM;
+    return;
+  }
+  pok_lockobj_lockattr_t attr = {
+      .operation = LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT,
+      .obj_kind = POK_LOCKOBJ_KIND_EVENT,
+  };
+  const pok_ret_t result = pok_syscall2(POK_SYSCALL_LOCKOBJ_OPERATION,
+                                        event->core_id, (uint32_t)&attr);
+  const bool_t up = event->up;
+  const uint32_t count = attr.timeout;
+  if (pok_event_unlock(event->core_id) != POK_ERRNO_OK) {
+    *rc = INVALID_PARAM;
+    return;
+  }
+#endif
+  if (result != POK_ERRNO_OK) {
+    *rc = INVALID_PARAM;
+    return;
+  }
+  *status = (EVENT_STATUS_TYPE){.EVENT_STATE = up ? UP : DOWN,
+                                .WAITING_PROCESSES = count};
 }
 
 #endif

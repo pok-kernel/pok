@@ -16,8 +16,9 @@ target:
 
 partitions:
     - name: pr1
-      features: [console, libc, shutdown, arinc653_process, arinc653_partition]
-      threads: {count: 3, features: []}
+      features: [console, libc, shutdown, arinc653_process, arinc653_partition, arinc653_time, timer]
+      scheduler: fifo
+      threads: {count: 4, features: [sleep]}
       size: 32kB
       objects: [main.o]
 

@@ -440,6 +440,11 @@ pok_ret_t pok_partition_set_mode(const uint8_t pid,
     pok_partition_error(pid, POK_ERROR_KIND_ILLEGAL_REQUEST);
     return POK_ERRNO_PARTITION_MODE;
 
+  case POK_PARTITION_MODE_IDLE:
+    pok_partitions[pid].mode = mode;
+    pok_global_sched();
+    break;
+
   case POK_PARTITION_MODE_STOPPED:
 
     /*
@@ -493,17 +498,12 @@ pok_ret_t pok_partition_set_mode(const uint8_t pid,
  * Change the mode of the current partition (the partition being executed)
  */
 pok_ret_t pok_partition_set_mode_current(const pok_partition_mode_t mode) {
-  if ((POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_main) &&
-      (POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)) {
+  if (mode != POK_PARTITION_MODE_IDLE &&
+      POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_main &&
+      POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error) {
     return POK_ERRNO_THREAD;
   }
 
-  /*
-   * Here, we check which thread call this function.
-   * In fact, only two threads can change the partition mode : the init thread
-   * and the error thread. If ANY other thread try to change the partition
-   * mode, this is an error !
-   */
   return (pok_partition_set_mode(POK_SCHED_CURRENT_PARTITION, mode));
 }
 
@@ -548,6 +548,17 @@ pok_current_partition_get_operating_mode(pok_partition_mode_t *op_mode) {
 
 pok_ret_t pok_current_partition_get_lock_level(uint32_t *lock_level) {
   *lock_level = POK_CURRENT_PARTITION.lock_level;
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_current_partition_get_assigned_cores(uint32_t *count) {
+  uint64_t mask = partition_processor_affinity[POK_SCHED_CURRENT_PARTITION];
+  uint32_t cores = 0;
+  while (mask) {
+    mask &= mask - 1;
+    ++cores;
+  }
+  *count = cores;
   return POK_ERRNO_OK;
 }
 

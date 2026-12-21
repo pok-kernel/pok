@@ -28,7 +28,17 @@ static void worker(void) {
     return;
   PROCESS_STATUS_TYPE status;
   GET_PROCESS_STATUS(found, &status, &rc);
-  if (rc != NO_ERROR || status.PROCESS_STATE != RUNNING)
+  if (rc != NO_ERROR || status.PROCESS_STATE != RUNNING ||
+      status.ATTRIBUTES.PERIOD != INFINITE_TIME_VALUE ||
+      status.ATTRIBUTES.TIME_CAPACITY != INFINITE_TIME_VALUE ||
+      status.DEADLINE_TIME != INFINITE_TIME_VALUE)
+    return;
+  if (status.ATTRIBUTES.ENTRY_POINT != worker)
+    return;
+  GET_PROCESS_STATUS(-1, &status, &rc);
+  if (rc != INVALID_PARAM || status.PROCESS_STATE != RUNNING ||
+      status.ATTRIBUTES.ENTRY_POINT != worker ||
+      status.DEADLINE_TIME != INFINITE_TIME_VALUE)
     return;
   uint32_t untouched = 42;
   if (pok_syscall2(POK_SYSCALL_THREAD_ID, (uint32_t)&untouched, 1) !=
@@ -52,12 +62,29 @@ int main(void) {
       .BASE_PRIORITY = 10,
       .DEADLINE = SOFT,
       .STACK_SIZE = 2048,
-      .PERIOD = INFINITE_TIME_VALUE,
-      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .PERIOD = -2,
+      .TIME_CAPACITY = -3,
       .NAME = "identity",
   };
+  GET_PROCESS_ID(&attr.NAME, &found, &rc);
+  if (rc != INVALID_CONFIG || found != -1)
+    return 1;
+  PROCESS_ATTRIBUTE_TYPE bad = attr;
+  bad.PERIOD = 0;
+  bad.TIME_CAPACITY = 0;
+  PROCESS_ID_TYPE rejected = -1;
+  CREATE_PROCESS(&bad, &rejected, &rc);
+  if (rc != INVALID_PARAM || rejected != -1)
+    return 1;
   CREATE_PROCESS(&attr, &worker_id, &rc);
   if (rc != NO_ERROR)
+    return 1;
+  PROCESS_NAME_TYPE missing = "missing";
+  GET_PROCESS_ID(&missing, &found, &rc);
+  if (rc != INVALID_CONFIG || found != -1)
+    return 1;
+  GET_PROCESS_ID(&attr.NAME, &found, &rc);
+  if (rc != NO_ERROR || found != worker_id)
     return 1;
   START(worker_id, &rc);
   if (rc != NO_ERROR)

@@ -37,10 +37,6 @@ pok_ret_t init_channel(void) {
   CREATE_BLACKBOARD(name, sizeof(simple_type), &id, &rc);
   smoke_check(rc == NO_ACTION && id == blackboard_id,
               "APEX duplicate blackboard creation");
-  length = 99;
-  READ_BLACKBOARD(id, -2, payload, &length, &rc);
-  smoke_check(rc == INVALID_PARAM && length == 99,
-              "APEX invalid blackboard delay");
   READ_BLACKBOARD(id, 0, payload, &length, &rc);
   smoke_check(rc == NOT_AVAILABLE, "APEX empty blackboard without waiting");
   return POK_ERRNO_OK;
@@ -117,12 +113,12 @@ void pingme_job(void) {
         READ_BLACKBOARD(blackboard_id, 1000000,
                         (APEX_BYTE *)&data_sink_request_var, &apex_length, &rc);
         smoke_check(rc == TIMED_OUT, "empty blackboard timed read");
-        READ_BLACKBOARD(blackboard_id, 200000000,
-                        (APEX_BYTE *)&data_sink_request_var, &apex_length, &rc);
+        READ_BLACKBOARD(blackboard_id, -2, (APEX_BYTE *)&data_sink_request_var,
+                        &apex_length, &rc);
         smoke_check(rc == NO_ERROR &&
                         apex_length == sizeof(data_sink_request_var) &&
                         data_sink_request_var == 2,
-                    "timed blackboard waiter woke on display");
+                    "infinite blackboard waiter woke on display");
         printf("[local] blackboard timeout and wakeup verified\n");
         pok_shutdown();
       }

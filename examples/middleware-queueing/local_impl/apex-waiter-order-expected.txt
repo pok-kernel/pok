@@ -1,0 +1,2 @@
+[local] APEX queue full-send timeout verified
+[local] APEX queue FIFO receiver arrival order verified

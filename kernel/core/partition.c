@@ -31,6 +31,9 @@
 #include <core/time.h>
 #include <dependencies.h>
 #include <errno.h>
+#if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
+#include <middleware/port.h>
+#endif
 
 #if defined(POK_NEEDS_DEBUG) || defined(POK_NEEDS_INSTRUMENTATION) ||          \
     defined(POK_NEEDS_COVERAGE_INFOS)
@@ -107,6 +110,13 @@ void pok_partition_reinit(const uint8_t pid) {
   /*
    * FIXME: reset queueing/sampling ports too
    */
+#if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
+  pok_port_queueing_framed_restart(pid);
+#endif
+  /* Only processes created by the restarted partition may be scheduled. */
+  for (uint32_t slot = 0; slot < pok_partitions[pid].thread_index; ++slot)
+    pok_threads[pok_partitions[pid].thread_index_low + slot].state =
+        POK_STATE_STOPPED;
   pok_partition_setup_scheduler(pid);
 
   pok_partitions[pid].thread_index = 0;
@@ -379,6 +389,7 @@ pok_ret_t pok_partition_set_mode(const uint8_t pid,
 
     pok_partitions[pid].mode = mode; /* Here, we change the mode */
 
+    pok_partitions[pid].start_condition = PARTITION_RESTART;
     pok_partition_reinit(pid);
 
     pok_global_sched();

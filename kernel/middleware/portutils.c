@@ -21,8 +21,12 @@
 
 #if defined(POK_NEEDS_PORTS_SAMPLING) || defined(POK_NEEDS_PORTS_QUEUEING)
 
+#include <core/partition.h>
+#include <core/sched.h>
+#include <core/thread.h>
 #include <core/time.h>
 #include <libc.h>
+#include <middleware/framed-ring.h>
 #include <middleware/port.h>
 #include <middleware/queue.h>
 #include <types.h>
@@ -50,7 +54,7 @@ pok_port_size_t pok_port_consumed_size(uint8_t pid) {
 
 #ifdef POK_NEEDS_PORTS_SAMPLING
   if (pok_ports[pid].kind == POK_PORT_KIND_SAMPLING)
-    return pok_ports[pid].sample_length;
+    return pok_ports[pid].sample.length;
 #endif
 
   if (pok_ports[pid].off_b < pok_ports[pid].off_e) {
@@ -103,18 +107,10 @@ pok_ret_t pok_port_get(const uint32_t pid, void *data,
 
 #ifdef POK_NEEDS_PORTS_SAMPLING
   case POK_PORT_KIND_SAMPLING:
-    if (pok_ports[pid].empty == TRUE) {
-      return POK_ERRNO_EMPTY;
-    }
-
-    if (size > pok_ports[pid].size) {
-      return POK_ERRNO_SIZE;
-    }
-
-    memcpy(data, &pok_queue.data[pok_ports[pid].index + pok_ports[pid].off_b],
-           size);
-
-    return POK_ERRNO_OK;
+    return pok_sample_copy(
+        &pok_ports[pid].sample, !pok_ports[pid].empty,
+        &pok_queue.data[pok_ports[pid].index + pok_ports[pid].off_b], data,
+        size);
 #endif
 
   default:
@@ -164,20 +160,15 @@ pok_ret_t pok_port_write(const uint8_t pid, const void *data,
 #endif
 
 #ifdef POK_NEEDS_PORTS_SAMPLING
-  case POK_PORT_KIND_SAMPLING:
-
-    if (size > pok_ports[pid].size) {
-      return POK_ERRNO_SIZE;
-    }
-
-    memcpy(&pok_queue.data[pok_ports[pid].index + pok_ports[pid].off_e], data,
-           size);
-
-    pok_ports[pid].empty = FALSE;
-    pok_ports[pid].sample_length = size;
-    pok_ports[pid].last_receive = POK_GETTICK();
-
-    return POK_ERRNO_OK;
+  case POK_PORT_KIND_SAMPLING: {
+    pok_ret_t ret = pok_sample_publish(
+        &pok_ports[pid].sample,
+        &pok_queue.data[pok_ports[pid].index + pok_ports[pid].off_e],
+        pok_ports[pid].size, data, size, POK_GETTICK());
+    if (ret == POK_ERRNO_OK)
+      pok_ports[pid].empty = FALSE;
+    return ret;
+  }
 #endif
 
   default:
@@ -186,57 +177,109 @@ pok_ret_t pok_port_write(const uint8_t pid, const void *data,
 }
 
 #ifdef POK_NEEDS_PORTS_QUEUEING
-static pok_port_size_t framed_slot_size(const pok_port_t *port) {
-  return sizeof(pok_port_size_t) + port->max_message_size;
+#if POK_CONFIG_NB_PROCESSORS == 1
+void pok_port_queueing_framed_grant(pok_port_t *port) {
+  if (port->framed_grant &&
+      pok_threads[port->framed_grant - 1].apex_framed_grant != &port->lock) {
+    port->framed_grant = 0;
+    if (port->framed_cleared_grant) {
+      port->off_b = port->off_e = 0;
+      port->full = FALSE;
+      port->empty = TRUE;
+      port->framed_cleared_grant = FALSE;
+    }
+  }
+  if (!port->framed_grant &&
+      (port->direction == POK_PORT_DIRECTION_OUT ? !port->full : !port->empty))
+    pok_lockobj_grant_framed(&port->lock, &port->framed_grant,
+                             port->discipline);
+}
+
+bool_t pok_port_queueing_framed_reserved(const pok_port_t *port) {
+  return port->framed_grant &&
+         port->framed_grant != POK_SCHED_CURRENT_THREAD + 1;
+}
+
+void pok_port_queueing_framed_release(pok_port_t *port) {
+  if (port->framed_grant == POK_SCHED_CURRENT_THREAD + 1) {
+    port->framed_grant = 0;
+    port->framed_cleared_grant = FALSE;
+    POK_CURRENT_THREAD.apex_framed_grant = NULL;
+  }
+  pok_port_queueing_framed_grant(port);
+}
+
+void pok_port_queueing_framed_cancel(uint32_t tid) {
+  pok_lockobj_t *lock = pok_threads[tid].apex_framed_grant;
+  if (!lock)
+    return;
+  pok_threads[tid].apex_framed_grant = NULL;
+  for (uint32_t p = 0; p < POK_CONFIG_NB_PORTS; ++p)
+    if (&pok_ports[p].lock == lock) {
+      pok_port_queueing_framed_grant(&pok_ports[p]);
+      break;
+    }
+}
+void pok_port_queueing_framed_restart(pok_partition_id_t pid) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  for (uint32_t p = 0; p < POK_CONFIG_NB_PORTS; ++p) {
+    pok_port_t *port = &pok_ports[p];
+    if (port->partition != pid || port->kind != POK_PORT_KIND_QUEUEING ||
+        !port->max_message_size)
+      continue;
+
+    /* Unlink all old waiters before releasing the old grant. Otherwise its
+     * release could wake another process whose lifetime is ending. */
+    for (uint32_t i = 0; i < part->thread_index; ++i)
+      pok_lockobj_forget_framed_wait(&port->lock, part->thread_index_low + i);
+
+    if (port->framed_grant) {
+      pok_threads[port->framed_grant - 1].apex_framed_grant = NULL;
+      pok_port_queueing_framed_grant(port);
+    }
+  }
+}
+#endif
+
+static pok_framed_ring_t framed_cursor(const pok_port_t *port) {
+  return (pok_framed_ring_t){port->off_b, port->off_e, port->full};
 }
 
 pok_port_size_t pok_port_queueing_framed_count(const pok_port_t *port) {
-  if (port->empty)
+  if (port->framed_cleared_grant)
     return 0;
-  if (port->full)
-    return port->max_messages;
-  const pok_port_size_t bytes = port->off_e >= port->off_b
-                                    ? port->off_e - port->off_b
-                                    : port->size - port->off_b + port->off_e;
-  return bytes / framed_slot_size(port);
+  const pok_framed_ring_t ring = framed_cursor(port);
+  return pok_framed_count(&ring, port->size, port->max_message_size);
 }
 
 pok_ret_t pok_port_queueing_framed_write(pok_port_t *port, const void *data,
                                          pok_port_size_t length) {
-  if (length == 0 || length > port->max_message_size)
-    return POK_ERRNO_SIZE;
-  if (port->full)
-    return POK_ERRNO_FULL;
-
-  char *slot = &pok_queue.data[port->index + port->off_e];
-  memcpy(slot, &length, sizeof(length));
-  memcpy(slot + sizeof(length), data, length);
-  port->off_e = (port->off_e + framed_slot_size(port)) % port->size;
-  port->empty = FALSE;
-  port->full = port->off_e == port->off_b;
-  return POK_ERRNO_OK;
+  pok_framed_ring_t ring = framed_cursor(port);
+  const pok_ret_t ret =
+      pok_framed_push(&ring, (uint8_t *)&pok_queue.data[port->index],
+                      port->size, port->max_message_size, data, length);
+  if (ret == POK_ERRNO_OK) {
+    port->off_e = ring.tail;
+    port->empty = FALSE;
+    port->full = ring.full;
+  }
+  return ret;
 }
 
 pok_ret_t pok_port_queueing_framed_peek(const pok_port_t *port, void *data,
                                         pok_port_size_t capacity,
                                         pok_port_size_t *length) {
-  if (port->empty)
-    return POK_ERRNO_EMPTY;
-
-  const char *slot = &pok_queue.data[port->index + port->off_b];
-  pok_port_size_t size;
-  memcpy(&size, slot, sizeof(size));
-  if (size == 0 || size > port->max_message_size || size > capacity)
-    return POK_ERRNO_SIZE;
-  memcpy(data, slot + sizeof(size), size);
-  *length = size;
-  return POK_ERRNO_OK;
+  const pok_framed_ring_t ring = framed_cursor(port);
+  return pok_framed_peek(&ring, (const uint8_t *)&pok_queue.data[port->index],
+                         port->max_message_size, data, capacity, length);
 }
 
 void pok_port_queueing_framed_pop(pok_port_t *port) {
-  port->off_b = (port->off_b + framed_slot_size(port)) % port->size;
-  port->full = FALSE;
-  port->empty = port->off_b == port->off_e;
+  pok_framed_ring_t ring = framed_cursor(port);
+  pok_framed_pop(&ring, port->size, port->max_message_size);
+  port->off_b = ring.head;
+  port->full = ring.full;
+  port->empty = pok_framed_empty(&ring);
 }
 #endif
 

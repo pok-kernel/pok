@@ -117,6 +117,13 @@ static void receive_values(void) {
     if (value != 3 || faulted)
       fail("expected value 3 in a reinitialized receiver");
 
+    PARTITION_STATUS_TYPE partition;
+    RETURN_CODE_TYPE status_rc;
+    GET_PARTITION_STATUS(&partition, &status_rc);
+    if (status_rc != NO_ERROR || partition.OPERATING_MODE != NORMAL ||
+        partition.START_CONDITION != PARTITION_RESTART)
+      fail("reinitialized receiver reported the wrong start condition");
+
     printf("[hm] reinitialized receiver got 3\n");
     application_raised = TRUE;
     APEX_BYTE message[] = {'P', 'O', 'K'};

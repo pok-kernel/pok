@@ -29,7 +29,12 @@
 #endif
 #define POK_CONFIG_NB_PARTITIONS 2
 
+#ifdef POK_FRAMED_STOP_GRANT_LARGE_RECEIVER
+/* The PReP process-control probe's archived receiver ELF exceeds 128 KiB. */
+#define POK_CONFIG_PARTITIONS_SIZE {128 * 1024, 256 * 1024}
+#else
 #define POK_CONFIG_PARTITIONS_SIZE {128 * 1024, 128 * 1024}
+#endif
 #if defined(POK_FRAMED_SENDER_TEST)
 #define POK_CONFIG_PARTITIONS_NTHREADS {3, 3}
 #elif defined(POK_APEX_FRAMED_QUEUE_TEST)
@@ -62,5 +67,9 @@ typedef enum { dataout = 0, datain = 1 } pok_ports_identifiers_t;
 #define POK_CONFIG_NB_GLOBAL_PORTS 2
 #define POK_CONFIG_LOCAL_NODE 0
 #define POK_CONFIG_PARTITIONS_PORTS {0, 1}
+#define POK_CONFIG_APEX_QUEUEING_PORTS                                         \
+  {                                                                            \
+    {4, 2, POK_PORT_DIRECTION_OUT}, { 4, 2, POK_PORT_DIRECTION_IN }            \
+  }
 
 #endif

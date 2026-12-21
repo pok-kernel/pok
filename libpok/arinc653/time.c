@@ -17,11 +17,11 @@
 #include <arinc653/time.h>
 #include <arinc653/types.h>
 
+#include "time-conversion.h"
+
 #include <core/thread.h>
 #include <core/time.h>
 #include <types.h>
-
-unsigned long long __udivdi3(unsigned long long num, unsigned long long den);
 
 #if !defined(POK_ARCH_ARM) || defined(POK_NEEDS_THREAD_SLEEP)
 void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
@@ -31,7 +31,7 @@ void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
     *return_code = INVALID_PARAM;
     return;
   }
-  pok_time_t delay_us = ((pok_time_t)delay_time + 999) / 1000;
+  pok_time_t delay_us = apex_ns_to_us_ceil(delay_time);
   *return_code = (RETURN_CODE_TYPE)pok_thread_sleep(delay_us);
 }
 

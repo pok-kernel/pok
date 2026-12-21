@@ -47,9 +47,8 @@ void pok_port_init(void) {
     pok_ports[i].index = 0;
     pok_ports[i].ready = FALSE;
     pok_ports[i].kind = POK_PORT_KIND_INVALID;
-    pok_ports[i].last_receive = 0;
 #ifdef POK_NEEDS_PORTS_SAMPLING
-    pok_ports[i].sample_length = 0;
+    pok_ports[i].sample = (pok_sample_t){0};
 #endif
     pok_ports[i].must_be_flushed = FALSE;
   }

@@ -140,6 +140,13 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
                              const pok_lockobj_lockattr_t *attr);
 pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, const uint64_t timeout);
 pok_ret_t pok_lockobj_eventwait_apex(pok_lockobj_t *obj, uint64_t timeout);
+#if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
+pok_ret_t pok_lockobj_eventwait_framed(pok_lockobj_t *obj, uint64_t timeout);
+void pok_lockobj_grant_framed(pok_lockobj_t *obj, uint32_t *grant,
+                              pok_queueing_discipline_t discipline);
+void pok_lockobj_forget_framed_wait(pok_lockobj_t *obj, uint32_t id);
+#endif
+
 uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventsignal(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj);

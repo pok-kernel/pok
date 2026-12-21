@@ -30,7 +30,7 @@
 #include <arch/x86/ipi.h>
 #include <core/partition.h>
 
-#ifdef POK_NEEDS_MIDDLEWARE
+#if defined(POK_NEEDS_MIDDLEWARE) || defined(POK_NEEDS_PORTS_QUEUEING)
 #include <middleware/port.h>
 #endif
 
@@ -845,6 +845,9 @@ void pok_sched_stop_self(void) {
 
 void pok_sched_stop_thread(const uint32_t tid) {
   pok_threads[tid].state = POK_STATE_STOPPED;
+#if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
+  pok_port_queueing_framed_cancel(tid);
+#endif
 }
 
 #ifdef POK_NEEDS_DEPRECIATED

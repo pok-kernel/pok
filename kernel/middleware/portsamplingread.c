@@ -21,6 +21,7 @@
 #include <libc.h>
 #include <middleware/port.h>
 #include <middleware/queue.h>
+#include <middleware/sampling.h>
 #include <types.h>
 
 extern pok_port_t pok_ports[POK_CONFIG_NB_PORTS];
@@ -61,22 +62,21 @@ pok_ret_t pok_port_sampling_read(const pok_port_id_t id, void *data,
   ret = pok_lockobj_lock(&pok_ports[id].lock, NULL);
   if (ret != POK_ERRNO_OK)
     return ret;
-  const pok_port_size_t length = pok_ports[id].sample_length;
+  const pok_port_size_t length = pok_ports[id].sample.length;
   ret = pok_port_get(id, data, length);
 
   if (ret == POK_ERRNO_EMPTY) {
+    pok_ports[id].last_sample_read_valid = FALSE;
     pok_lockobj_unlock(&pok_ports[id].lock, NULL);
     *len = 0;
     *valid = 0;
     return POK_ERRNO_EMPTY;
   }
 
-  if ((pok_ports[id].last_receive + pok_ports[id].refresh) < POK_GETTICK()) {
-    *valid = FALSE;
-  } else {
-    *valid = TRUE;
-  }
+  *valid = pok_sample_is_fresh(TRUE, pok_ports[id].sample.timestamp,
+                               pok_ports[id].refresh, POK_GETTICK());
 
+  pok_ports[id].last_sample_read_valid = *valid;
   *len = length;
 
   pok_lockobj_unlock(&pok_ports[id].lock, NULL);

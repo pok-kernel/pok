@@ -19,12 +19,19 @@
 #include <arinc653/arincutils.h>
 #include <arinc653/process.h>
 #include <arinc653/types.h>
+
+#include "time-conversion.h"
+
 #include <core/syscall.h>
 #include <core/thread.h>
 #include <libc/string.h>
 
 uint32_t pok_arinc653_processes[POK_CONFIG_NB_THREADS];
 uint32_t pok_arinc653_processes_nb;
+
+static bool_t process_id_valid(PROCESS_ID_TYPE id) {
+  return id > 0 && (uint32_t)id <= pok_arinc653_processes_nb;
+}
 
 static RETURN_CODE_TYPE process_result(pok_ret_t result) {
   switch (result) {
@@ -77,7 +84,7 @@ void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
   pok_thread_attr_t attr;
   pok_ret_t core_ret;
 
-  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
+  if (!process_id_valid(process_id)) {
     *return_code = INVALID_PARAM;
     return;
   }
@@ -168,7 +175,7 @@ void SET_PRIORITY(PROCESS_ID_TYPE process_id, PRIORITY_TYPE priority,
   pok_thread_attr_t core_attr;
   pok_ret_t core_ret;
 
-  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
+  if (!process_id_valid(process_id)) {
     *return_code = INVALID_PARAM;
     return;
   }
@@ -199,24 +206,23 @@ void SUSPEND_SELF(SYSTEM_TIME_TYPE time_out, RETURN_CODE_TYPE *return_code) {
 
 #endif
 
-void SUSPEND(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
-  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
+static void control_peer(pok_syscall_id_t operation, PROCESS_ID_TYPE id,
+                         RETURN_CODE_TYPE *return_code) {
+  if (!process_id_valid(id)) {
     *return_code = INVALID_PARAM;
     return;
   }
-  pok_ret_t result = pok_syscall2(POK_SYSCALL_THREAD_SUSPEND_TARGET,
-                                  pok_arinc653_processes[process_id], 1);
+  const pok_ret_t result =
+      pok_syscall2(operation, pok_arinc653_processes[id], 1);
   *return_code = result == POK_ERRNO_READY ? NO_ACTION : process_result(result);
 }
 
+void SUSPEND(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
+  control_peer(POK_SYSCALL_THREAD_SUSPEND_TARGET, process_id, return_code);
+}
+
 void RESUME(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
-  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
-    *return_code = INVALID_PARAM;
-    return;
-  }
-  pok_ret_t result = pok_syscall2(POK_SYSCALL_THREAD_RESUME,
-                                  pok_arinc653_processes[process_id], 1);
-  *return_code = result == POK_ERRNO_READY ? NO_ACTION : process_result(result);
+  control_peer(POK_SYSCALL_THREAD_RESUME, process_id, return_code);
 }
 
 void START(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
@@ -224,13 +230,7 @@ void START(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
 }
 
 void STOP(PROCESS_ID_TYPE process_id, RETURN_CODE_TYPE *return_code) {
-  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
-    *return_code = INVALID_PARAM;
-    return;
-  }
-  pok_ret_t result = pok_syscall2(POK_SYSCALL_THREAD_STOP,
-                                  pok_arinc653_processes[process_id], 1);
-  *return_code = result == POK_ERRNO_READY ? NO_ACTION : process_result(result);
+  control_peer(POK_SYSCALL_THREAD_STOP, process_id, return_code);
 }
 
 void DELAYED_START(PROCESS_ID_TYPE process_id, SYSTEM_TIME_TYPE delay_time,
@@ -238,7 +238,7 @@ void DELAYED_START(PROCESS_ID_TYPE process_id, SYSTEM_TIME_TYPE delay_time,
   pok_thread_attr_t attr;
   pok_ret_t core_ret;
 
-  if (process_id <= 0 || (uint32_t)process_id > pok_arinc653_processes_nb) {
+  if (!process_id_valid(process_id)) {
     *return_code = INVALID_PARAM;
     return;
   }
@@ -258,7 +258,7 @@ void DELAYED_START(PROCESS_ID_TYPE process_id, SYSTEM_TIME_TYPE delay_time,
     return;
   }
   /* APEX uses nanoseconds; the native syscall accepts microseconds. */
-  const uint32_t delay_us = ((uint64_t)delay_time + 999) / 1000;
+  const uint32_t delay_us = apex_ns_to_us_ceil(delay_time);
 #if defined(__i386__) || defined(__powerpc__) || defined(__sparc__)
   core_ret =
       pok_syscall2(POK_SYSCALL_APEX_DELAYED_START, core_process_id, delay_us);

@@ -171,7 +171,8 @@ pok_ret_t pok_lockobj_partition_create(pok_lockobj_id_t *id,
 }
 #endif
 
-static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex) {
+static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
+                            pok_queueing_discipline_t discipline) {
   SPIN_LOCK(obj->eventspin);
 
   if (obj->initialized == FALSE) {
@@ -189,13 +190,11 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex) {
     return POK_ERRNO_UNAVAILABLE;
   }
 #ifdef POK_NEEDS_ASSERT
-  pok_ret_t ret =
-      pok_lockobj_enqueue(&obj->event_fifo, POK_SCHED_CURRENT_THREAD,
-                          POK_QUEUEING_DISCIPLINE_PRIORITY);
+  pok_ret_t ret = pok_lockobj_enqueue(&obj->event_fifo,
+                                      POK_SCHED_CURRENT_THREAD, discipline);
   assert(!ret);
 #else
-  pok_lockobj_enqueue(&obj->event_fifo, POK_SCHED_CURRENT_THREAD,
-                      POK_QUEUEING_DISCIPLINE_PRIORITY);
+  pok_lockobj_enqueue(&obj->event_fifo, POK_SCHED_CURRENT_THREAD, discipline);
 #endif
   uint64_t deadline = timeout ? timeout + POK_GETTICK() : 0;
 
@@ -260,12 +259,18 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex) {
 }
 
 pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, uint64_t timeout) {
-  return event_wait(obj, timeout, FALSE);
+  return event_wait(obj, timeout, FALSE, POK_QUEUEING_DISCIPLINE_PRIORITY);
 }
 
 pok_ret_t pok_lockobj_eventwait_apex(pok_lockobj_t *obj, uint64_t timeout) {
-  return event_wait(obj, timeout, TRUE);
+  return event_wait(obj, timeout, TRUE, POK_QUEUEING_DISCIPLINE_PRIORITY);
 }
+
+#if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
+pok_ret_t pok_lockobj_eventwait_framed(pok_lockobj_t *obj, uint64_t timeout) {
+  return event_wait(obj, timeout, TRUE, POK_QUEUEING_DISCIPLINE_FIFO);
+}
+#endif
 
 typedef enum { EVENT_EXPIRED, EVENT_DEFERRED, EVENT_READY } event_wake_t;
 
@@ -293,6 +298,55 @@ static event_wake_t event_wake(pok_lockobj_t *obj, uint32_t id) {
   pok_sched_unlock_thread(id);
   return EVENT_READY;
 }
+
+#if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
+/* The caller serializes access with the single-core framed port operations.
+ * Make the grant visible before marking this thread ready. */
+void pok_lockobj_grant_framed(pok_lockobj_t *obj, uint32_t *grant,
+                              pok_queueing_discipline_t discipline) {
+  SPIN_LOCK(obj->eventspin);
+  pok_lockobj_fifo_t *fifo = &obj->event_fifo;
+  while (!pok_lockobj_fifo_is_empty(fifo)) {
+    uint32_t id = pok_lockobj_get_head(fifo);
+    if (discipline == POK_QUEUEING_DISCIPLINE_PRIORITY) {
+      /* The FIFO preserves arrival order for equal current priorities. */
+      uint32_t slot = fifo->head;
+      do {
+        const uint32_t candidate = fifo->buffer[slot];
+        if (pok_threads[candidate].apex_event_wait == obj &&
+            (pok_threads[id].apex_event_wait != obj ||
+             pok_threads[candidate].priority > pok_threads[id].priority))
+          id = candidate;
+        slot = (slot + 1) % POK_CONFIG_NB_THREADS;
+      } while (slot != fifo->last);
+    }
+    pok_lockobj_remove_thread(fifo, id);
+    if (pok_threads[id].apex_event_wait != obj)
+      continue;
+    *grant = id + 1;
+    pok_threads[id].apex_framed_grant = obj;
+    if (event_wake(obj, id) != EVENT_EXPIRED)
+      break;
+    pok_threads[id].apex_framed_grant = NULL;
+    *grant = 0;
+  }
+  SPIN_UNLOCK(obj->eventspin);
+}
+void pok_lockobj_forget_framed_wait(pok_lockobj_t *obj, uint32_t id) {
+  pok_thread_t *thread = &pok_threads[id];
+  SPIN_LOCK(obj->eventspin);
+  if (thread->apex_event_wait == obj) {
+    pok_lockobj_remove_thread(&obj->event_fifo, id);
+    thread->apex_event_wait = NULL;
+    thread->apex_event_deadline = 0;
+    thread->apex_event_signaled = FALSE;
+#ifdef POK_ARCH_SPARC
+    thread->apex_framed_queue_pending = FALSE;
+#endif
+  }
+  SPIN_UNLOCK(obj->eventspin);
+}
+#endif
 
 uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj) {
   SPIN_LOCK(obj->eventspin);
@@ -767,7 +821,8 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
   case LOCKOBJ_OPERATION_EVENT_WAIT_APEX:
     if (attr->obj_kind != POK_LOCKOBJ_KIND_EVENT)
       return POK_ERRNO_EINVAL;
-    return event_wait(&pok_partitions_lockobjs[id], attr->timeout, TRUE);
+    return pok_lockobj_eventwait_apex(&pok_partitions_lockobjs[id],
+                                      attr->timeout);
 
   case LOCKOBJ_OPERATION_WAIT: {
     ret = pok_lockobj_eventwait(&pok_partitions_lockobjs[id], attr->timeout);

@@ -17,17 +17,19 @@
 
 #ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
 #include "../../../libpok/include/arinc653/arm-sampling.h"
+#include <middleware/sampling.h>
 
 static const struct {
   uint32_t owner[2];
   const char *name[2];
-  uint32_t capacity, refresh_us;
+  uint32_t capacity, refresh_us; /* Legacy deployment metadata. */
 } sampling_channels[] = POK_CONFIG_ARM_SAMPLING_CHANNELS;
 
 static struct {
-  uint64_t time;
-  uint32_t size;
+  pok_sample_t sample;
+  uint64_t refresh[2];
   bool_t open[2];
+  bool_t last_read_valid;
   uint8_t bytes[POK_CONFIG_ARM_SAMPLING_MAX_SIZE];
 } samples[sizeof(sampling_channels) / sizeof(sampling_channels[0])];
 
@@ -43,6 +45,9 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
   if (!contains(base, SLOT_SIZE, addr, sizeof(req)))
     return INVALID_PARAM;
   memcpy(&req, (void *)addr, sizeof(req));
+  if (op == SAMPLING_CREATE &&
+      pok_partitions[owner].mode == POK_PARTITION_MODE_NORMAL)
+    return INVALID_MODE;
 
   unsigned index, end;
 #if defined(POK_ARM_LAB) && defined(POK_CONFIG_ARM_LAB_MODE_OWNER)
@@ -59,7 +64,7 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
           (req.length != 1 || req.direction || req.refresh != 250000000ull))
         return INVALID_CONFIG;
       if (op == SAMPLING_ID && !mode_open)
-        return INVALID_MODE;
+        return INVALID_CONFIG;
       *(uint32_t *)req.id = mode_id;
       if (op == SAMPLING_CREATE && mode_open)
         return NO_SAMPLE;
@@ -98,15 +103,18 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
     if ((req.id & 3) || !sample_writable(base, req.id, 4))
       return INVALID_PARAM;
     if (op == SAMPLING_CREATE &&
-        (req.length != sampling_channels[index].capacity ||
-         req.direction != end ||
-         req.refresh != 1000ull * sampling_channels[index].refresh_us))
+        (!req.refresh || req.refresh > (uint64_t)0x7fffffffffffffff ||
+         req.length != sampling_channels[index].capacity ||
+         req.direction != end))
       return INVALID_CONFIG;
     const bool_t existed = samples[index].open[end];
     if (op == SAMPLING_ID && !existed)
-      return INVALID_MODE;
+      return INVALID_CONFIG;
     *(uint32_t *)req.id = 2 * index + end + 1;
-    samples[index].open[end] = TRUE;
+    if (op == SAMPLING_CREATE && !existed) {
+      samples[index].refresh[end] = req.refresh;
+      samples[index].open[end] = TRUE;
+    }
     return existed && op == SAMPLING_CREATE ? NO_SAMPLE : OK;
   }
   if (!req.id || req.id > 2 * channels)
@@ -116,26 +124,34 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
   if (sampling_channels[index].owner[end] != owner)
     return INVALID_PARAM;
   if (!samples[index].open[end])
-    return INVALID_MODE;
+    return INVALID_PARAM;
 
   const bool_t source = end == 0;
   const uint32_t capacity = sampling_channels[index].capacity;
-  const uint64_t refresh = 1000ull * sampling_channels[index].refresh_us;
+  const uint64_t refresh = samples[index].refresh[end];
   const uint64_t now = POK_GETTICK();
-  const bool_t valid =
-      samples[index].size && now - samples[index].time <= refresh;
+  const bool_t present = samples[index].sample.length != 0;
+  const bool_t valid = pok_sample_is_fresh(
+      present, samples[index].sample.timestamp, refresh, now);
   switch (op) {
   case SAMPLING_WRITE:
     if (!source)
       return INVALID_MODE;
-    if (!req.length || req.length > capacity ||
-        !contains(base, SLOT_SIZE, req.address, req.length))
+    if (!req.length)
       return INVALID_PARAM;
-    memcpy(samples[index].bytes, (void *)req.address, req.length);
-    samples[index].time = now;
-    samples[index].size = req.length;
-    return OK;
-  case SAMPLING_READ:
+    if (req.length > capacity)
+      return INVALID_CONFIG;
+    if (!contains(base, SLOT_SIZE, req.address, req.length))
+      return INVALID_PARAM;
+    /* Before creation the destination has no sample storage association. */
+    if (!samples[index].open[1])
+      return OK;
+    return pok_sample_publish(&samples[index].sample, samples[index].bytes,
+                              capacity, (const void *)req.address, req.length,
+                              now) == POK_ERRNO_OK
+               ? OK
+               : INVALID_PARAM;
+  case SAMPLING_READ: {
     if (source)
       return INVALID_MODE;
     if (((req.length | req.validity) & 3) || req.length == req.validity ||
@@ -146,12 +162,17 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
         (req.validity < req.address + capacity &&
          req.address < req.validity + 4))
       return INVALID_PARAM;
-    memcpy((void *)req.address, samples[index].bytes, samples[index].size);
-    *(uint32_t *)req.length = samples[index].size;
+    const pok_ret_t ret =
+        pok_sample_copy(&samples[index].sample, present, samples[index].bytes,
+                        (void *)req.address, samples[index].sample.length);
+    samples[index].last_read_valid = valid;
+    *(uint32_t *)req.length = samples[index].sample.length;
     *(uint32_t *)req.validity = valid;
-    return samples[index].size ? OK : NO_SAMPLE;
+    return ret == POK_ERRNO_OK ? OK : NO_SAMPLE;
+  }
   case SAMPLING_STATUS: {
-    struct arm_sampling_status out = {refresh, capacity, end, valid, 0};
+    struct arm_sampling_status out = {
+        refresh, capacity, end, !source && samples[index].last_read_valid, 0};
     if (!sample_writable(base, req.address, sizeof(out)))
       return INVALID_PARAM;
     memcpy((void *)req.address, &out, sizeof(out));

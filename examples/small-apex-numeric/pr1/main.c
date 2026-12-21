@@ -67,7 +67,7 @@ int main(void) {
   if (init_rc != NO_ERROR)
     return 1;
   if (partition.OPERATING_MODE == WARM_START &&
-      partition.START_CONDITION == HM_PARTITION_RESTART) {
+      partition.START_CONDITION == PARTITION_RESTART) {
     printf("[hm] public warm restart verified\n");
     pok_shutdown();
     return 1;

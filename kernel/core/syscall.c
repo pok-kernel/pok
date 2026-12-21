@@ -35,6 +35,14 @@
 extern uint32_t pok_ports_names_max_len;
 #endif
 
+#if defined(POK_NEEDS_PORTS_SAMPLING) || defined(POK_NEEDS_PORTS_QUEUEING)
+extern pok_port_t pok_ports[POK_CONFIG_NB_PORTS];
+
+static bool_t apex_port_is_created(pok_port_id_t id) {
+  return id < POK_CONFIG_NB_PORTS && pok_ports[id].ready;
+}
+#endif
+
 // Bellow, POK_NEEDS_PCI is kept for backward compatibility with code generators
 #if (defined POK_NEEDS_RTL8029 || defined POK_NEEDS_PCI)
 #include <drivers/rtl8029.h>
@@ -280,6 +288,60 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (pok_port_direction_t)args->arg3, (uint64_t)args->arg4,
         (pok_port_id_t *)(args->arg5 + infos->base_addr));
 
+  case POK_SYSCALL_APEX_SAMPLING_CREATE: {
+    /* PReP and LEON3 expose all five register arguments. */
+    if (args->nargs < 3)
+      return POK_ERRNO_EINVAL;
+    CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);
+    CHECK_PTR((void *)args->arg2, 4 * sizeof(uint32_t));
+    CHECK_PTR((void *)args->arg3, sizeof(pok_port_id_t));
+    char *name = (void *)(args->arg1 + infos->base_addr);
+    uint32_t config[4];
+    memcpy(config, (const void *)(args->arg2 + infos->base_addr),
+           sizeof(config));
+    const uint64_t refresh = ((uint64_t)config[3] << 32) | config[2];
+    if (pok_partitions[infos->partition].mode == POK_PARTITION_MODE_NORMAL)
+      return POK_ERRNO_MODE;
+    if (!config[0] || config[0] > POK_PORT_MAX_SIZE || !refresh ||
+        refresh > (uint64_t)0x7fffffffffffffff ||
+        (config[1] != POK_PORT_DIRECTION_IN &&
+         config[1] != POK_PORT_DIRECTION_OUT))
+      return POK_ERRNO_EINVAL;
+    pok_port_id_t existing;
+    if (pok_port_sampling_id(name, &existing) != POK_ERRNO_OK ||
+        existing >= POK_CONFIG_NB_PORTS ||
+        !pok_own_port(infos->partition, existing))
+      return POK_ERRNO_PORT;
+#ifdef POK_CONFIG_APEX_SAMPLING_PORTS
+    static const struct {
+      pok_port_size_t size;
+      pok_port_direction_t direction;
+    } configured[POK_CONFIG_NB_PORTS] = POK_CONFIG_APEX_SAMPLING_PORTS;
+    if (config[0] != configured[existing].size ||
+        config[1] != configured[existing].direction)
+      return POK_ERRNO_EINVAL;
+#endif
+    return pok_port_sampling_create(
+        name, config[0], config[1], refresh,
+        (pok_port_id_t *)(args->arg3 + infos->base_addr));
+  }
+
+  case POK_SYSCALL_APEX_SAMPLING_WRITE: {
+    if (args->arg1 >= POK_CONFIG_NB_PORTS || !args->arg3 ||
+        !pok_own_port(infos->partition, args->arg1))
+      return POK_ERRNO_EINVAL;
+    const pok_port_t *port = &pok_ports[args->arg1];
+    if (!port->ready || port->kind != POK_PORT_KIND_SAMPLING)
+      return POK_ERRNO_EINVAL;
+    if (port->direction != POK_PORT_DIRECTION_OUT)
+      return POK_ERRNO_DIRECTION;
+    if (args->arg3 > port->size)
+      return POK_ERRNO_SIZE;
+    CHECK_PTR((void *)args->arg2, args->arg3);
+    return pok_port_sampling_write(
+        args->arg1, (const void *)(args->arg2 + infos->base_addr), args->arg3);
+  }
+
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_WRITE:
     CHECK_PTR((void *)args->arg2, args->arg3);
 
@@ -288,7 +350,11 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (const void *)((void *)args->arg2 + infos->base_addr),
         (const uint8_t)args->arg3);
 
+  case POK_SYSCALL_APEX_SAMPLING_READ:
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_READ:
+    if (syscall_id == POK_SYSCALL_APEX_SAMPLING_READ &&
+        args->arg1 >= POK_CONFIG_NB_PORTS)
+      return POK_ERRNO_EINVAL;
     /* arg2 is checked later in pok_port_sampling_read() once we know access
      * size */
 
@@ -301,6 +367,21 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (pok_port_size_t *)(args->arg3 + infos->base_addr),
         (bool_t *)(args->arg4 + infos->base_addr));
 
+  case POK_SYSCALL_APEX_SAMPLING_ID: {
+    CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);
+    CHECK_PTR((void *)args->arg2, sizeof(pok_port_id_t));
+
+    pok_port_id_t id;
+    const pok_ret_t ret =
+        pok_port_sampling_id((char *)(args->arg1 + infos->base_addr), &id);
+    if (ret != POK_ERRNO_OK)
+      return ret;
+    if (!apex_port_is_created(id))
+      return POK_ERRNO_NOTFOUND;
+    *(pok_port_id_t *)(args->arg2 + infos->base_addr) = id;
+    return POK_ERRNO_OK;
+  }
+
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_ID:
     CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);
 
@@ -311,6 +392,19 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (pok_port_id_t *)(args->arg2 + infos->base_addr));
 
 #ifndef POK_GENERATED_CODE
+  case POK_SYSCALL_APEX_SAMPLING_STATUS: {
+    if (args->arg1 >= POK_CONFIG_NB_PORTS)
+      return POK_ERRNO_EINVAL;
+    CHECK_PTR((void *)args->arg2, sizeof(pok_port_sampling_status_t));
+    pok_port_sampling_status_t status;
+    const pok_ret_t ret = pok_port_sampling_status(args->arg1, &status);
+    if (ret != POK_ERRNO_OK)
+      return ret;
+    status.validity = pok_ports[args->arg1].last_sample_read_valid;
+    memcpy((void *)(args->arg2 + infos->base_addr), &status, sizeof(status));
+    return POK_ERRNO_OK;
+  }
+
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_STATUS:
     CHECK_PTR((void *)args->arg2, sizeof(pok_port_sampling_status_t));
 
@@ -339,11 +433,21 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 
     pok_queueing_framed_config_t config;
     memcpy(&config, (void *)(args->arg2 + infos->base_addr), sizeof(config));
+    if ((config.direction != POK_PORT_DIRECTION_IN &&
+         config.direction != POK_PORT_DIRECTION_OUT) ||
+        (config.discipline != POK_QUEUEING_DISCIPLINE_FIFO &&
+         config.discipline != POK_QUEUEING_DISCIPLINE_PRIORITY))
+      return POK_ERRNO_EINVAL;
     return pok_port_queueing_create_framed(
         (char *)(args->arg1 + infos->base_addr), config.max_message_size,
         config.max_messages, config.direction, config.discipline,
         (pok_port_id_t *)(args->arg3 + infos->base_addr));
   }
+
+  case POK_SYSCALL_MIDDLEWARE_QUEUEING_CLEAR_FRAMED:
+    if (args->arg1 >= POK_CONFIG_NB_PORTS)
+      return POK_ERRNO_EINVAL;
+    return pok_port_queueing_framed_clear(args->arg1);
 
   case POK_SYSCALL_MIDDLEWARE_QUEUEING_STATUS_FRAMED: {
     if (args->arg1 >= POK_CONFIG_NB_PORTS)
@@ -368,7 +472,9 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 
     const uint64_t timeout = ((uint64_t)args->arg5 << 32) | args->arg4;
     if (syscall_id == POK_SYSCALL_MIDDLEWARE_QUEUEING_SEND_FRAMED) {
-      if (!args->arg3 || args->arg3 > capacity)
+      if (!args->arg3)
+        return POK_ERRNO_EINVAL;
+      if (args->arg3 > capacity)
         return POK_ERRNO_SIZE;
       CHECK_PTR((void *)args->arg2, args->arg3);
       return pok_port_queueing_send(
@@ -381,7 +487,7 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
     const pok_ret_t ret = pok_port_queueing_receive(
         port, timeout, capacity, (void *)(args->arg2 + infos->base_addr),
         &length);
-    if (ret == POK_ERRNO_OK)
+    if (ret == POK_ERRNO_OK || ret == POK_ERRNO_MODE)
       memcpy((void *)(args->arg3 + infos->base_addr), &length, sizeof(length));
     return ret;
   }
@@ -404,6 +510,21 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (pok_port_size_t)args->arg3,
         (void *)((void *)args->arg4 + infos->base_addr),
         (pok_port_size_t *)(args->arg5 + infos->base_addr));
+
+  case POK_SYSCALL_APEX_QUEUEING_ID: {
+    CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);
+    CHECK_PTR((void *)args->arg2, sizeof(pok_port_id_t));
+
+    pok_port_id_t id;
+    const pok_ret_t ret =
+        pok_port_queueing_id((char *)(args->arg1 + infos->base_addr), &id);
+    if (ret != POK_ERRNO_OK)
+      return ret;
+    if (!apex_port_is_created(id))
+      return POK_ERRNO_NOTFOUND;
+    *(pok_port_id_t *)(args->arg2 + infos->base_addr) = id;
+    return POK_ERRNO_OK;
+  }
 
   case POK_SYSCALL_MIDDLEWARE_QUEUEING_ID:
     CHECK_PTR((void *)args->arg1, pok_ports_names_max_len + 1);

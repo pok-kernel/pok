@@ -32,6 +32,13 @@ static SAMPLING_PORT_ID_TYPE id;
 
 static void exchange(void) {
   RETURN_CODE_TYPE rc;
+  SAMPLING_PORT_NAME_TYPE name = "datain";
+  SAMPLING_PORT_ID_TYPE late = -1;
+  CREATE_SAMPLING_PORT(name, 4, DESTINATION, 1000000000, &late, &rc);
+  if (rc != INVALID_MODE || late != -1) {
+    printf("Unexpected sampling creation in NORMAL: %d\n", rc);
+    finish();
+  }
   APEX_BYTE payload[4] = {0};
   WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
   if (rc != INVALID_MODE) {
@@ -39,6 +46,12 @@ static void exchange(void) {
     finish();
   }
   for (;;) {
+    SAMPLING_PORT_STATUS_TYPE before;
+    GET_SAMPLING_PORT_STATUS(id, &before, &rc);
+    if (rc != NO_ERROR || before.LAST_MSG_VALIDITY != INVALID) {
+      printf("Sampling validity changed before the first read\n");
+      finish();
+    }
     MESSAGE_SIZE_TYPE length = 0;
     VALIDITY_TYPE validity = INVALID;
     READ_SAMPLING_MESSAGE(id, payload, &length, &validity, &rc);
@@ -63,9 +76,58 @@ int main(void) {
   uint32_t thread;
   pok_thread_attr_t attr = {.priority = 10, .entry = exchange};
   SAMPLING_PORT_NAME_TYPE name = "datain";
+  SAMPLING_PORT_ID_TYPE unopened = -1;
+  GET_SAMPLING_PORT_ID(name, &unopened, &rc);
+  if (rc != INVALID_CONFIG || unopened != -1) {
+    printf("Unexpected sampling setup validation result: %d\n", rc);
+    finish();
+  }
+  CREATE_SAMPLING_PORT(name, 4, (PORT_DIRECTION_TYPE)2, 1000000000, &unopened,
+                       &rc);
+  if (rc != INVALID_CONFIG || unopened != -1) {
+    printf("Unexpected sampling setup validation result: %d\n", rc);
+    finish();
+  }
+  CREATE_SAMPLING_PORT(name, 3, DESTINATION, 1000000000, &unopened, &rc);
+  if (rc != INVALID_CONFIG || unopened != -1) {
+    printf("Sampling configuration mismatch was accepted\n");
+    finish();
+  }
+  CREATE_SAMPLING_PORT(name, 5, DESTINATION, 1000000000, &unopened, &rc);
+  if (rc != INVALID_CONFIG || unopened != -1) {
+    printf("Sampling configuration mismatch was accepted\n");
+    finish();
+  }
+  CREATE_SAMPLING_PORT(name, 4, SOURCE, 1000000000, &unopened, &rc);
+  if (rc != INVALID_CONFIG || unopened != -1) {
+    printf("Sampling configuration mismatch was accepted\n");
+    finish();
+  }
   CREATE_SAMPLING_PORT(name, 4, DESTINATION, 1000000000, &id, &rc);
   if (rc != NO_ERROR) {
     printf("Port creation failed: %d\n", rc);
+    finish();
+  }
+  SAMPLING_PORT_ID_TYPE duplicate = -1;
+  CREATE_SAMPLING_PORT(name, 4, DESTINATION, 1000000000, &duplicate, &rc);
+  if (rc != NO_ACTION || duplicate != id) {
+    printf("Unexpected duplicate sampling creation result: %d\n", rc);
+    finish();
+  }
+  APEX_BYTE empty_payload[4] = {0x5a};
+  MESSAGE_SIZE_TYPE empty_length = -1;
+  VALIDITY_TYPE empty_validity = VALID;
+  READ_SAMPLING_MESSAGE(id + 256, empty_payload, &empty_length, &empty_validity,
+                        &rc);
+  if (rc != INVALID_PARAM || empty_length != -1 || empty_validity != VALID ||
+      empty_payload[0] != 0x5a) {
+    printf("Unexpected sampling read result for out-of-range ID\n");
+    finish();
+  }
+  READ_SAMPLING_MESSAGE(id, empty_payload, &empty_length, &empty_validity, &rc);
+  if (rc != NO_ACTION || empty_length != 0 || empty_validity != INVALID ||
+      empty_payload[0] != 0x5a) {
+    printf("Unexpected empty sampling read result: %d\n", rc);
     finish();
   }
   SAMPLING_PORT_ID_TYPE lookup = -1;

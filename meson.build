@@ -41,6 +41,19 @@ if not cross_arch
     c_args: ['-DPOK_NEEDS_ARINC653_TIME'])
   test('APEX timed wait preserves delay and rejects invalid values', arinc653_time)
 
+  framed_queue_restart = executable('framed-queue-restart-test',
+    'testsuite/unitary_tests/framed-queue-restart.c',
+    'kernel/core/lockobj.c',
+    'kernel/middleware/portutils.c',
+    include_directories: include_directories('kernel/include'),
+    c_args: ['-DPOK_ARCH_X86', '-DPOK_NEEDS_PORTS_QUEUEING',
+      '-DPOK_CONFIG_NB_PROCESSORS=1', '-DPOK_CONFIG_NB_PARTITIONS=2',
+      '-DPOK_CONFIG_NB_PORTS=3', '-DPOK_CONFIG_NB_THREADS=6',
+      '-DPOK_CONFIG_NB_LOCKOBJECTS=0', '-fno-builtin',
+      '-ffunction-sections', '-fdata-sections', '-Wno-pointer-to-int-cast'],
+    link_args: ['-Wl,--gc-sections'])
+  test('Framed queue restart drops old waiters and grants', framed_queue_restart)
+
   string_compare = executable('string-compare-test',
     'testsuite/unitary_tests/string-compare.c',
     'libpok/libc/string/strcmp.c',
@@ -504,8 +517,14 @@ libpok_c = libpok_arch + files(
 )
 
 scenarios = ppc ? ['ppc_hello'] : get_option('pok_tests')
+if not cross_arch and get_option('apex_framed_queue_waiter_probe')
+  scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+endif
 if ppc and get_option('prep_warm_recovery')
   scenarios += ['arinc653_errors', 'arinc653_errors_numeric']
+  if get_option('apex_framed_queue_waiter_probe')
+    scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+  endif
 endif
 if ppc and get_option('prep_apex_time')
   scenarios += ['arinc653_time', 'arinc653_time_rr']
@@ -567,6 +586,9 @@ if sparc
   scenarios = ['sparc_hello'] + (ocarina_output != '' ? [ocarina_scenario] : [])
   if get_option('leon3_warm_recovery')
     scenarios += ['arinc653_errors', 'arinc653_errors_numeric']
+    if get_option('apex_framed_queue_waiter_probe')
+      scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+    endif
   endif
   if get_option('leon3_apex_time')
     scenarios += ['arinc653_time', 'arinc653_time_rr']
@@ -598,6 +620,12 @@ if (ppc and get_option('prep_mutex_ceiling')) or (sparc and get_option('leon3_mu
 endif
 if (ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue'))
   scenarios += ['apex_framed_queueing']
+endif
+if get_option('apex_framed_queue_waiter_probe')
+  if not (not cross_arch or ((ppc or sparc) and scenarios.contains('apex_framed_queueing')))
+    error('The generic waiter probe needs x86 or an enabled PReP/LEON3 framed queue fixture')
+  endif
+  scenarios += ['apex_framed_queueing_waiter_order', 'apex_framed_queueing_receiver_priority', 'apex_framed_queueing_receiver_priority_tie', 'apex_framed_queueing_clear_grant', 'apex_framed_queueing_stop_grant', 'apex_framed_queueing_sender_order', 'apex_framed_queueing_sender_priority']
 endif
 # Fault tests reuse the schedule deployment, with a different probe in B.
 arm_fault_probes = {
@@ -655,7 +683,7 @@ if 'small-apex-report' in scenarios
 endif
 
 if (arm and scenarios.contains('stm32l475-schedule')) or (rp2350_qemu and (scenarios.contains('rp2350-schedule') or scenarios.contains('rp2350-riscv-schedule')))
-  scenarios += ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-deadline-probe']
+  scenarios += ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-restart-populated-probe', 'yaml-framed-queue-deadline-probe', 'yaml-framed-queue-waiter-order-probe', 'yaml-framed-queue-receiver-priority-probe', 'yaml-framed-queue-receiver-priority-tie-probe', 'yaml-framed-queue-clear-grant-probe', 'yaml-framed-queue-stop-grant-probe', 'yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
 endif
 
 standalone_tests = {
@@ -669,6 +697,13 @@ local_middleware_tests = {
   'local_middleware_buffer': 'middleware-buffer',
   'local_middleware_queueing': 'middleware-queueing',
   'apex_framed_queueing': 'middleware-queueing',
+  'apex_framed_queueing_waiter_order': 'middleware-queueing',
+  'apex_framed_queueing_receiver_priority': 'middleware-queueing',
+  'apex_framed_queueing_receiver_priority_tie': 'middleware-queueing',
+  'apex_framed_queueing_clear_grant': 'middleware-queueing',
+  'apex_framed_queueing_stop_grant': 'middleware-queueing',
+  'apex_framed_queueing_sender_order': 'middleware-queueing',
+  'apex_framed_queueing_sender_priority': 'middleware-queueing',
   'apex_framed_queueing_stop': 'middleware-queueing',
   'apex_framed_queueing_suspend': 'middleware-queueing',
   'apex_framed_queueing_sender_stop': 'middleware-queueing',
@@ -698,7 +733,14 @@ foreach scenario : scenarios + example_directories.keys()
   is_example = example_directories.has_key(scenario)
   local_middleware_key = is_example ? 'local_' + scenario.substring(8).replace('-', '_') : scenario
   local_middleware = local_middleware_tests.has_key(local_middleware_key)
-  cross_queue_fixture = scenario == 'apex_framed_queueing' and ((ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue')) or (arm and not rp2350))
+  framed_clear_grant = scenario == 'apex_framed_queueing_clear_grant'
+  framed_stop_grant = scenario == 'apex_framed_queueing_stop_grant'
+  framed_sender_priority = scenario in ['apex_framed_queueing_sender_priority', 'yaml-framed-queue-sender-priority-probe']
+  framed_sender_order = scenario == 'apex_framed_queueing_sender_order' or framed_sender_priority
+  framed_receiver_priority = scenario.startswith('apex_framed_queueing_receiver_priority') or scenario.startswith('yaml-framed-queue-receiver-priority-')
+  framed_priority_tie = scenario.endswith('_tie') or scenario.endswith('-tie-probe')
+  framed_waiter_probe = scenario == 'apex_framed_queueing_waiter_order' or framed_receiver_priority or framed_clear_grant or framed_stop_grant or framed_sender_order
+  cross_queue_fixture = (scenario == 'apex_framed_queueing' or framed_waiter_probe) and ((ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue')) or (arm and not rp2350))
   if local_middleware and cross_arch and not cross_queue_fixture
     error('Handwritten middleware examples require the x86/QEMU target')
   endif
@@ -708,9 +750,9 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'testsuite/unitary_tests/arinc653_time'
   elif is_standalone_test
     directory = standalone_tests[scenario][0]
-  elif scenario in ['arinc653_errors', 'arinc653_errors_numeric']
+  elif scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
     directory = 'examples/arinc653-errors'
-  elif scenario in ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-deadline-probe']
+  elif scenario in ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-restart-populated-probe', 'yaml-framed-queue-deadline-probe', 'yaml-framed-queue-waiter-order-probe', 'yaml-framed-queue-receiver-priority-probe', 'yaml-framed-queue-receiver-priority-tie-probe', 'yaml-framed-queue-clear-grant-probe', 'yaml-framed-queue-stop-grant-probe', 'yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
     directory = 'examples/middleware-queueing/local_impl'
   elif scenario == 'stm32l475-fault-single'
     directory = 'examples/stm32l475-hello'
@@ -774,8 +816,8 @@ foreach scenario : scenarios + example_directories.keys()
     local = example / 'local_impl'
     root = meson.project_source_root()
     framed = scenario.startswith('apex_framed_queueing')
-    framed_sender = scenario.startswith('apex_framed_queueing_sender_')
-    framed_lifecycle = framed and not framed_sender and scenario != 'apex_framed_queueing'
+    framed_sender = scenario.startswith('apex_framed_queueing_sender_') and not framed_sender_order
+    framed_lifecycle = framed and not framed_sender and not framed_waiter_probe and scenario != 'apex_framed_queueing'
     local_ipc = local_middleware_key in ['local_middleware_blackboard', 'local_middleware_buffer']
     partitions = []
     foreach name : (local_ipc ? ['pr1'] : ['pr1', 'pr2'])
@@ -789,6 +831,27 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       if framed
         args += ['-DPOK_NEEDS_ARINC653_QUEUEING=1']
+        if scenario == 'apex_framed_queueing'
+          args += ['-DPOK_FRAMED_CLEAR_TEST=1']
+        elif framed_sender_order
+          args += ['-DPOK_FRAMED_SENDER_ORDER_TEST=1']
+          if framed_sender_priority
+            args += ['-DPOK_FRAMED_SENDER_PRIORITY_TEST=1']
+          endif
+        elif framed_waiter_probe and name == 'pr2'
+          args += ['-DPOK_FRAMED_WAITER_ORDER_TEST=1']
+          if framed_receiver_priority
+            args += ['-DPOK_FRAMED_RECEIVER_PRIORITY_TEST=1']
+            if framed_priority_tie
+              args += ['-DPOK_FRAMED_PRIORITY_TIE_TEST=1']
+            endif
+          endif
+          if framed_clear_grant
+            args += ['-DPOK_FRAMED_CLEAR_GRANT_TEST=1']
+          elif framed_stop_grant
+            args += ['-DPOK_FRAMED_STOP_GRANT_TEST=1', '-DPOK_APEX_FRAMED_QUEUE_TEST=1', '-DPOK_NEEDS_ARINC653_PROCESS=1']
+          endif
+        endif
         if cross_queue_fixture
           args += ['-DPOK_CONFIG_NEEDS_FUNC_MEMSET=1']
         endif
@@ -843,14 +906,30 @@ foreach scenario : scenarios + example_directories.keys()
     if not is_example
       kernel_args += ['-DPOK_NEEDS_SHUTDOWN=1', '-DPOK_LOCAL_MIDDLEWARE_SMOKE=1']
       expected = files(local / (framed ? 'apex-expected.txt' : 'expected.txt'))
+      if framed_waiter_probe
+        expected = files(local / (framed_clear_grant ? 'apex-clear-grant-expected.txt' : 'apex-waiter-order-expected.txt'))
+        if framed_receiver_priority
+          expected = files(local / (framed_priority_tie ? 'apex-receiver-priority-tie-expected.txt' : 'apex-receiver-priority-expected.txt'))
+        elif framed_stop_grant
+          expected = files(local / 'apex-stop-grant-expected.txt')
+        elif framed_sender_order
+          expected = files(local / (framed_sender_priority ? 'apex-sender-priority-expected.txt' : 'apex-sender-order-expected.txt'))
+        endif
+      endif
       receiver_filter = ['[local] ']
       if framed
         kernel_args += ['-DPOK_APEX_FRAMED_QUEUE_TEST=1']
-        if framed_sender
+        if framed_waiter_probe
+          kernel_args += ['-DPOK_NEEDS_SCHED_FIFO=1', '-DPOK_CONFIG_PARTITIONS_SCHEDULER={POK_SCHED_FIFO,POK_SCHED_FIFO}']
+        endif
+        if framed_sender or framed_sender_order
           kernel_args += ['-DPOK_NEEDS_THREAD_ID=1', '-DPOK_FRAMED_SENDER_TEST=1']
         endif
-        if framed_lifecycle
+        if framed_lifecycle or framed_stop_grant
           kernel_args += ['-DPOK_NEEDS_THREAD_ID=1']
+        endif
+        if framed_stop_grant and ppc
+          kernel_args += ['-DPOK_FRAMED_STOP_GRANT_LARGE_RECEIVER=1']
         endif
       endif
     endif
@@ -873,6 +952,15 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if ppc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-prep.yaml'
+    endif
+    if scenario.startswith('arinc653_queue_restart')
+      if ppc
+        config_name = 'config-queue-prep.yaml'
+      elif sparc
+        config_name = 'config-queue-leon3.yaml'
+      else
+        config_name = 'config-queue.yaml'
+      endif
     endif
     if scenario == 'arinc653_time_rr' and (ppc or sparc)
       config_name = ppc ? 'config-rr-prep.yaml' : 'config-rr-leon3.yaml'
@@ -905,7 +993,17 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
-    if scenario.startswith('yaml-framed-queue-sender-')
+    if scenario in ['yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
+      config_name = riscv ? 'config-sender-order-hazard3.yaml' : 'config-sender-order.yaml'
+      if rp2350
+        config_name = 'config-sender-order-pico.yaml'
+      endif
+    elif scenario in ['yaml-framed-queue-clear-grant-probe', 'yaml-framed-queue-stop-grant-probe', 'yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
+      config_name = riscv ? 'config-clear-grant-hazard3.yaml' : 'config-clear-grant.yaml'
+      if rp2350
+        config_name = 'config-clear-grant-pico.yaml'
+      endif
+    elif scenario.startswith('yaml-framed-queue-sender-')
       if riscv
         config_name = 'config-sender-hazard3.yaml'
       else
@@ -956,12 +1054,34 @@ foreach scenario : scenarios + example_directories.keys()
       header = configure_file(input: config, output: target + '.h',
         command: [python, gen_deployment, '--header', '@INPUT@', name], capture: true)
       args = compile_args + ['-include', (meson.current_build_dir() / (target + '.h'))]
-      if scenario in ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-deadline-probe']
+      if scenario in ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-restart-populated-probe', 'yaml-framed-queue-deadline-probe', 'yaml-framed-queue-waiter-order-probe', 'yaml-framed-queue-receiver-priority-probe', 'yaml-framed-queue-receiver-priority-tie-probe', 'yaml-framed-queue-clear-grant-probe', 'yaml-framed-queue-stop-grant-probe', 'yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
         args += ['-DPOK_LOCAL_MIDDLEWARE_SMOKE=1', '-DPOK_YAML_FRAMED_STARTUP=1']
-        if scenario == 'yaml-framed-queue-deadline-probe'
+        if scenario == 'yaml-framed-queue-probe'
+          args += ['-DPOK_FRAMED_CLEAR_TEST=1']
+        elif scenario in ['yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
+          args += ['-DPOK_FRAMED_SENDER_ORDER_TEST=1']
+          if framed_sender_priority
+            args += ['-DPOK_FRAMED_SENDER_PRIORITY_TEST=1']
+          endif
+        elif scenario == 'yaml-framed-queue-stop-grant-probe' and name == 'pr2'
+          args += ['-DPOK_FRAMED_WAITER_ORDER_TEST=1', '-DPOK_FRAMED_STOP_GRANT_TEST=1']
+        elif scenario == 'yaml-framed-queue-clear-grant-probe' and name == 'pr2'
+          args += ['-DPOK_FRAMED_WAITER_ORDER_TEST=1', '-DPOK_FRAMED_CLEAR_GRANT_TEST=1']
+        elif (scenario == 'yaml-framed-queue-waiter-order-probe' or framed_receiver_priority) and name == 'pr2'
+          args += ['-DPOK_FRAMED_WAITER_ORDER_TEST=1']
+          if framed_receiver_priority
+            args += ['-DPOK_FRAMED_RECEIVER_PRIORITY_TEST=1']
+            if framed_priority_tie
+              args += ['-DPOK_FRAMED_PRIORITY_TIE_TEST=1']
+            endif
+          endif
+        elif scenario == 'yaml-framed-queue-deadline-probe'
           args += ['-DPOK_FRAMED_DEADLINE_TEST=1']
-        elif scenario == 'yaml-framed-queue-restart-probe'
+        elif scenario.startswith('yaml-framed-queue-restart-')
           args += ['-DPOK_FRAMED_RESTART_TEST=1']
+          if scenario == 'yaml-framed-queue-restart-populated-probe'
+            args += ['-DPOK_FRAMED_RESTART_POPULATED=1']
+          endif
         elif scenario == 'yaml-framed-queue-stop-probe' and name == 'pr2'
           args += ['-DPOK_FRAMED_LIFECYCLE_TEST=1', '-DPOK_FRAMED_STOP_TEST=1']
         elif scenario == 'yaml-framed-queue-suspend-probe' and name == 'pr2'
@@ -1014,6 +1134,14 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       if scenario in ['standalone_events', 'arinc653_event_lifecycle', 'small-apex-event-broadcast', 'small-apex-event-reference'] or (scenario.startswith('apex-event-') and (name == 'pr1' or rp2350 or riscv))
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
+      endif
+      if scenario.startswith('arinc653_queue_restart')
+        args += ['-DPOK_NEEDS_ARINC653_QUEUEING=1']
+        if scenario == 'arinc653_queue_restart_grant'
+          args += ['-DPOK_QUEUE_RESTART_GRANT=1']
+        elif scenario == 'arinc653_queue_restart_init_send'
+          args += ['-DPOK_QUEUE_INIT_SEND_TEST=1']
+        endif
       endif
       if scenario == 'arinc653_buffer_lifecycle' and name == 'pr1'
         args += ['-DPOK_NEEDS_MIDDLEWARE=1', '-DPOK_NEEDS_BUFFERS=1', '-DPOK_NEEDS_ARINC653_BUFFER=1', '-DPOK_CONFIG_NB_BUFFERS=1',
@@ -1085,6 +1213,9 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       if scenario == 'stm32l475-aadl-schedule'
         source_args += ['-DPOK_AADL_SCHEDULE_TEST']
+        if name == 'pr1' and fields.contains('sampling_test.c')
+          source_args += ['-DPOK_SAMPLING_SOURCE_FIRST_TEST=1']
+        endif
       endif
       if scenario == 'stm32l475-fault-single'
         source_args += ['-DPOK_RESTART_TEST']
@@ -1117,11 +1248,11 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['sched_fifo', 'arinc653_time', 'arinc653_time_rr', 'arinc653_process', 'standalone_events', 'local_middleware_buffer']
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
-    if scenario in ['arinc653_sampling', 'arinc653_errors', 'arinc653_errors_numeric']
+    if scenario in ['arinc653_sampling', 'arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
       extra_kernel = files(directory / 'ports.c')
       extra_kernel_args = ['-include', meson.project_source_root() / directory / 'ports.h']
     endif
-    if scenario in ['arinc653_errors', 'arinc653_errors_numeric']
+    if scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
       receiver_filter = ['[hm] ']
     endif
     if scenario == 'arinc653_partition'
@@ -1134,6 +1265,12 @@ foreach scenario : scenarios + example_directories.keys()
       receiver_filter = ['[apex-time] ']
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
+    if scenario.startswith('arinc653_queue_restart')
+      kernel_args += ['-DPOK_NEEDS_GETTICK=1']
+      if scenario == 'arinc653_queue_restart_grant'
+        kernel_args += ['-DPOK_NEEDS_THREAD_SLEEP=1']
+      endif
+    endif
     if scenario == 'arinc653_blackboard_lifecycle'
       receiver_filter = ['[apex-process] ']
       kernel_args += ['-DPOK_NEEDS_GETTICK=1']
@@ -1165,7 +1302,13 @@ foreach scenario : scenarios + example_directories.keys()
       receiver_filter = [standalone_tests[scenario][2]]
     endif
     if not is_example and not cross_arch
-      expected = files(directory / (scenario.startswith('smp_') ? 'meson-expected.txt' : 'expected.txt'))
+      if scenario == 'arinc653_queue_restart_init_send'
+        expected = files(directory / 'expected-queue-init-send.txt')
+      elif scenario.startswith('arinc653_queue_restart')
+        expected = files(directory / (scenario.endswith('_grant') ? 'expected-queue-grant.txt' : 'expected-queue.txt'))
+      else
+        expected = files(directory / (scenario.startswith('smp_') ? 'meson-expected.txt' : 'expected.txt'))
+      endif
     endif
   endif
 
@@ -1210,7 +1353,7 @@ foreach scenario : scenarios + example_directories.keys()
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = local_middleware or is_standalone_test or scenario in [
-    'arinc653_errors', 'arinc653_time', 'arinc653_time_rr', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
+    'arinc653_errors', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_time', 'arinc653_time_rr', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
   framed_queue_test = scenario.startswith('yaml-framed-queue-')

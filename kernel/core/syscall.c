@@ -264,7 +264,10 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
    * STOPSELF used by the error thread
    */
   case POK_SYSCALL_THREAD_STOPSELF:
-    pok_sched_stop_self();
+    if (args->arg2 == 1)
+      pok_sched_stop_self_apex();
+    else
+      pok_sched_stop_self();
     return POK_ERRNO_OK;
 
   case POK_SYSCALL_PARTITION_SET_MODE:
@@ -312,6 +315,9 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (pok_start_condition_t *)(args->arg1 + infos->base_addr));
 
   case POK_SYSCALL_ERROR_HANDLER_CREATE:
+    if (!POK_CURRENT_PARTITION.thread_error &&
+        (args->arg1 == 0 || args->arg1 > POK_USER_STACK_SIZE))
+      return POK_ERRNO_SIZE;
     return pok_error_thread_create(args->arg1, (void *)(args->arg2));
 
   case POK_SYSCALL_ERROR_RAISE_APPLICATION_ERROR:
@@ -322,9 +328,12 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
     return POK_ERRNO_OK;
 
   case POK_SYSCALL_ERROR_GET:
+    if (args->arg2 > 2)
+      return POK_ERRNO_EINVAL;
     CHECK_PTR((void *)args->arg1, sizeof(pok_error_status_t));
 
-    return pok_error_get((pok_error_status_t *)(args->arg1 + infos->base_addr));
+    return pok_error_get((pok_error_status_t *)(args->arg1 + infos->base_addr),
+                         args->arg2);
 
     /* Middleware syscalls */
 #ifdef POK_NEEDS_PORTS_SAMPLING

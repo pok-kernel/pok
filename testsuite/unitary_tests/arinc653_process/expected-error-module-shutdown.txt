@@ -1,0 +1,3 @@
+[apex-error-fallback] New handler rejected in NORMAL
+[apex-error-fallback] Module HM received original application error payload
+[apex-error-fallback] Module HM taking shutdown action

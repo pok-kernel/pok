@@ -30,6 +30,9 @@ typedef struct {
 
 extern ARINC_ATTRIBUTE arinc_process_attribute[POK_CONFIG_NB_THREADS];
 
+extern uint32_t pok_arinc653_processes_nb;
+PROCESS_ID_TYPE pok_arinc653_process_id_from_thread(uint32_t thread_id);
+
 uint32_t process_name_exist(PROCESS_NAME_TYPE *process_name);
 
 #endif

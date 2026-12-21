@@ -143,8 +143,12 @@ static void handle_error(void) {
   if (rc != INVALID_MODE)
     fail("error handler periodic wait was not rejected");
   GET_ERROR_STATUS(&status, &rc);
-  if (rc == NO_ACTION)
+  if (rc != NO_ERROR)
     fail("handler dispatched without an error");
+  RETURN_CODE_TYPE drained_rc;
+  GET_ERROR_STATUS(&status, &drained_rc);
+  if (drained_rc != NO_ACTION)
+    fail("reported error was not consumed");
 
   if (!application_raised &&
       !apex_blackboard_check_ineligible_reader(handler_board))

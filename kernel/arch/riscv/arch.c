@@ -235,8 +235,7 @@ static void syscall(struct context *ctx, uint32_t pid) {
         POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_main &&
         POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error) {
       pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
-      POK_CURRENT_PARTITION.error_status.failed_addr = 0;
-      pok_sched_stop_thread(POK_SCHED_CURRENT_THREAD);
+      pok_sched_fault_thread(POK_SCHED_CURRENT_THREAD);
       pok_sched_activate_error_thread();
       return;
     }
@@ -244,6 +243,10 @@ static void syscall(struct context *ctx, uint32_t pid) {
 #endif
   case POK_SYSCALL_ERROR_RAISE_APPLICATION_ERROR:
     result = pok_small_handler_raise(pid, arity, addr, length, REGION_SIZE);
+    if (POK_CURRENT_PARTITION.mode == POK_PARTITION_MODE_RESTART) {
+      pok_sched_stop_self();
+      return;
+    }
     break;
   case POK_SYSCALL_ERROR_GET:
     result = pok_small_handler_get(pid, arity, addr, length, REGION_SIZE);
@@ -262,21 +265,26 @@ static void syscall(struct context *ctx, uint32_t pid) {
     result = pok_partition_status_syscall(ctx->x[10], arity, addr,
                                           base + REGION_SIZE, REGION_SIZE);
     break;
+#if defined(POK_NEEDS_SMALL_APEX_WORKER) ||                                    \
+    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
+  case POK_SYSCALL_THREAD_STOPSELF:
+    if (arity != 2 || addr != 0 || length > 1) {
+      result = POK_ERRNO_EINVAL;
+      break;
+    }
+    if (!pok_small_can_stop_self(pid))
+      break;
+    if (length == 1)
+      pok_sched_stop_self_apex();
+    else
+      pok_sched_stop_self();
+    return;
+#endif
 #ifdef POK_NEEDS_SMALL_APEX_WORKER
   case POK_SYSCALL_THREAD_ID:
     if (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid))
       result = pok_small_worker_id(pid, arity, addr, length, REGION_SIZE);
     break;
-  case POK_SYSCALL_THREAD_STOPSELF:
-    if (arity != 2 || addr != 0 || length != 0) {
-      result = POK_ERRNO_EINVAL;
-      break;
-    }
-    if (!(POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)) ||
-        !pok_small_worker_can_stop_self(pid))
-      break;
-    pok_sched_stop_self();
-    return;
   case POK_SYSCALL_THREAD_SET_PRIORITY:
   case POK_SYSCALL_APEX_SET_PRIORITY: {
     bool_t reschedule = FALSE;
@@ -600,7 +608,8 @@ void pok_context_reset(uint32_t size, uint32_t addr) {
   (void)addr;
 }
 
-#ifdef POK_NEEDS_SMALL_APEX_WORKER
+#if defined(POK_NEEDS_SMALL_APEX_WORKER) ||                                    \
+    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
 void pok_space_context_init(uint32_t frame, uint8_t pid, uint32_t entry,
                             uint8_t affinity, uint32_t stack, uint32_t arg1,
                             uint32_t arg2) {

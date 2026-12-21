@@ -32,10 +32,15 @@ extern pok_blackboard_t pok_blackboards[POK_CONFIG_NB_BLACKBOARDS];
 static PROCESS_ID_TYPE second_reader_id;
 static volatile unsigned resume_requested;
 static volatile unsigned completed_reads;
+static volatile uint32_t expected_read = 42;
 
 static void read_grant(unsigned ordinal) {
-  const bool_t matched = apex_blackboard_read_matches(id, 100000000, 42);
-  if (resume_requested != ordinal || !matched) {
+  RETURN_CODE_TYPE rc;
+  MESSAGE_SIZE_TYPE length = -1;
+  uint32_t value = 0;
+  READ_BLACKBOARD(id, 100000000, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  if (resume_requested != ordinal || rc != NO_ERROR ||
+      length != sizeof(value) || value != expected_read) {
     printf(
         "[blackboard] reader returned before its RESUME or with wrong data\n");
     pok_shutdown();
@@ -94,6 +99,51 @@ static bool_t empty_board_has_waiters(WAITING_RANGE_TYPE expected) {
   GET_BLACKBOARD_STATUS(id, &status, &rc);
   return rc == NO_ERROR && status.EMPTY_INDICATOR == EMPTY &&
          status.WAITING_PROCESSES == expected;
+}
+
+static bool_t check_redisplay_grants(void) {
+  const PROCESS_ID_TYPE readers[] = {reader_id, second_reader_id};
+  RETURN_CODE_TYPE rc;
+  BLACKBOARD_STATUS_TYPE queued;
+  completed_reads = 0;
+  resume_requested = 0;
+  expected_read = 42;
+  for (unsigned n = 0; n < 2; ++n) {
+    START(readers[n], &rc);
+    if (rc != NO_ERROR)
+      return FALSE;
+  }
+  /* The first reader runs its existing 20 ms timeout check first. */
+  TIMED_WAIT(25000000, &rc);
+  if (rc != NO_ERROR || !empty_board_has_waiters(2))
+    return FALSE;
+  for (unsigned n = 0; n < 2; ++n) {
+    SUSPEND(readers[n], &rc);
+    if (rc != NO_ERROR)
+      return FALSE;
+  }
+  for (unsigned n = 0; n < 2; ++n) {
+    uint32_t value = n == 0 ? 42 : 73;
+    expected_read = value;
+    DISPLAY_BLACKBOARD(id, (MESSAGE_ADDR_TYPE)&value, sizeof(value), &rc);
+    if (rc != NO_ERROR || completed_reads != n)
+      return FALSE;
+    GET_BLACKBOARD_STATUS(id, &queued, &rc);
+    if (rc != NO_ERROR || queued.WAITING_PROCESSES != 0)
+      return FALSE;
+    CLEAR_BLACKBOARD(id, &rc);
+    if (rc != NO_ERROR || !apex_blackboard_poll_is_empty(id))
+      return FALSE;
+    resume_requested = n + 1;
+    RESUME(readers[n], &rc);
+    if (rc != NO_ERROR)
+      return FALSE;
+    TIMED_WAIT(2000000, &rc);
+    if (rc != NO_ERROR || completed_reads != n + 1)
+      return FALSE;
+  }
+  expected_read = 42;
+  return apex_blackboard_poll_is_empty(id);
 }
 
 static bool_t check_mixed_waiters(void) {
@@ -306,7 +356,11 @@ static void signaler(void) {
         if (rc != NO_ERROR || completed_reads != n + 1)
           goto clear_failed;
       }
-      if (!apex_blackboard_poll_is_empty(id) || !check_copy_lock_waiter())
+      if (!apex_blackboard_poll_is_empty(id) || !check_redisplay_grants()) {
+        printf("[blackboard] redisplay grant check failed\n");
+        goto clear_failed;
+      }
+      if (!check_copy_lock_waiter())
         goto clear_failed;
       if (!check_mixed_waiters()) {
         printf("[blackboard] mixed waiter count check failed\n");

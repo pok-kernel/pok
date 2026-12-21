@@ -90,6 +90,10 @@ INTERRUPT_HANDLER(exception_divide_error) {
 #endif
 
   pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
+  if (POK_CURRENT_PARTITION.thread_error != 0 &&
+      POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error &&
+      POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_main)
+    pok_sched_fault_thread(POK_SCHED_CURRENT_THREAD);
   pok_sched_activate_error_thread();
 }
 

@@ -154,8 +154,14 @@ option('apex_assigned_cores_probe', type: 'boolean', value: false,
 option('apex_cold_restart_probe', type: 'boolean', value: false,
   description: 'Exercise explicit COLD_START instead of WARM_START in the reference recovery and small-board numeric fixtures')
 
+option('apex_module_clock_probe', type: 'boolean', value: false,
+  description: 'Check the module clock from two APEX partitions')
+
 option('apex_idle_probe', type: 'boolean', value: false,
   description: 'Check that APEX IDLE stops only the requesting partition')
 
 option('apex_idle_worker_probe', type: 'boolean', value: false,
   description: 'Request IDLE from an APEX worker in the opt-in partition idle fixture')
+
+option('apex_error_fallback_probe', type: 'boolean', value: false,
+       description: 'Build the APEX application error fallback probe')

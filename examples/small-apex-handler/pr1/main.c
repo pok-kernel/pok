@@ -141,7 +141,10 @@ static void handler(void) {
   if (!check_buffer_would_block(handler_buffer))
     return;
   GET_ERROR_STATUS(&status, &rc);
-  if (rc == NO_ERROR && status.ERROR_CODE == APPLICATION_ERROR &&
+  if (rc != NO_ERROR)
+    return;
+  GET_ERROR_STATUS(&status, &rc);
+  if (rc == NO_ACTION && status.ERROR_CODE == APPLICATION_ERROR &&
       status.FAILED_PROCESS_ID == reporter && status.FAILED_ADDRESS == 0 &&
       status.LENGTH == 3 && status.MESSAGE[0] == 'P' &&
       status.MESSAGE[1] == 'O' && status.MESSAGE[2] == 'K' &&
@@ -261,9 +264,6 @@ int main(void) {
   CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &input_queue, &rc);
   if (rc != NO_ERROR)
     return 1;
-  CREATE_PROCESS(&attr, &reporter, &rc);
-  if (rc != NO_ERROR)
-    return 1;
   EVENT_NAME_TYPE event_name = "handler-event";
   CREATE_EVENT(event_name, &handler_event, &rc);
   if (rc != NO_ERROR)
@@ -281,6 +281,9 @@ int main(void) {
     return 1;
   CREATE_ERROR_HANDLER((SYSTEM_ADDRESS_TYPE)handler, 2048, &rc);
   if (rc != NO_ACTION)
+    return 1;
+  CREATE_PROCESS(&attr, &reporter, &rc);
+  if (rc != NO_ERROR)
     return 1;
   START(reporter, &rc);
   if (rc != NO_ERROR)

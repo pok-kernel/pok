@@ -58,6 +58,14 @@ void GET_PROCESS_ID(PROCESS_NAME_TYPE *process_name,
   *return_code = NO_ERROR;
 }
 
+PROCESS_ID_TYPE pok_arinc653_process_id_from_thread(uint32_t thread_id) {
+  for (uint32_t id = 1; id <= pok_arinc653_processes_nb; ++id) {
+    if (pok_arinc653_processes[id] == thread_id)
+      return id;
+  }
+  return 0;
+}
+
 void GET_MY_ID(PROCESS_ID_TYPE *process_id, RETURN_CODE_TYPE *return_code) {
   pok_ret_t core_ret;
   uint32_t thread_id;
@@ -67,12 +75,10 @@ void GET_MY_ID(PROCESS_ID_TYPE *process_id, RETURN_CODE_TYPE *return_code) {
   if (core_ret != POK_ERRNO_OK)
     return;
 
-  for (uint32_t id = 1; id <= pok_arinc653_processes_nb; ++id) {
-    if (pok_arinc653_processes[id] == thread_id) {
-      *process_id = id;
-      *return_code = NO_ERROR;
-      return;
-    }
+  const PROCESS_ID_TYPE id = pok_arinc653_process_id_from_thread(thread_id);
+  if (id != 0) {
+    *process_id = id;
+    *return_code = NO_ERROR;
   }
 }
 
@@ -94,11 +100,21 @@ void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
     return;
   }
   process_status->DEADLINE_TIME = attr.deadline;
-  /* Native thread status uses 0 for stopped and 1 for runnable.
-   * Its remaining states all represent a blocked or delayed thread. */
-  process_status->PROCESS_STATE = attr.state == 0   ? DORMANT
-                                  : attr.state == 1 ? READY
-                                                    : WAITING;
+  /* Native state numbers are not the public APEX enum. */
+  switch (attr.state) {
+  case 0:
+    process_status->PROCESS_STATE = DORMANT;
+    break;
+  case 1:
+    process_status->PROCESS_STATE = READY;
+    break;
+  case 10: /* POK_STATE_FAULTED */
+    process_status->PROCESS_STATE = FAULTED;
+    break;
+  default:
+    process_status->PROCESS_STATE = WAITING;
+    break;
+  }
   /* The scheduler keeps the executing thread in its runnable state. */
   uint32_t current_thread;
   if (pok_thread_id(&current_thread) == POK_ERRNO_OK &&
@@ -181,7 +197,7 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
   *return_code = process_result(core_ret);
 }
 
-void STOP_SELF() { pok_thread_stop_self(); }
+void STOP_SELF() { pok_syscall2(POK_SYSCALL_THREAD_STOPSELF, 0, 1); }
 
 void SET_PRIORITY(PROCESS_ID_TYPE process_id, PRIORITY_TYPE priority,
                   RETURN_CODE_TYPE *return_code) {

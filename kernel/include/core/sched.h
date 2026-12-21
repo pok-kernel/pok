@@ -37,7 +37,8 @@ typedef enum {
   POK_STATE_SUSPENDED = 6,
   POK_STATE_SUSPENDED_SLEEP = 7,
   POK_STATE_SUSPENDED_SEM = 8,
-  POK_STATE_SUSPENDED_EVENT = 9
+  POK_STATE_SUSPENDED_EVENT = 9,
+  POK_STATE_FAULTED = 10
 } pok_state_t;
 
 void pok_sched_init(void); /* Initialize scheduling stuff */
@@ -94,7 +95,9 @@ void pok_sched_unlock_thread(const uint32_t);
 void pok_sched_lock_current_thread(void);
 void pok_sched_lock_current_thread_timed(const uint64_t time);
 void pok_sched_stop_thread(const uint32_t tid);
+void pok_sched_fault_thread(uint32_t tid);
 void pok_sched_stop_self(void);
+void pok_sched_stop_self_apex(void);
 pok_ret_t pok_sched_end_period();
 pok_ret_t pok_sched_end_period_apex(void);
 bool_t pok_sched_apex_processing_start(uint8_t partition, uint64_t now,

@@ -237,6 +237,25 @@ def add_lists(lists):
     """
     return [sum(l[i] for l in lists) for i in range(len(lists[0]))]
 
+def configured_application_error_routes(partitions):
+    """Return one module-routing flag per partition.
+
+    >>> configured_application_error_routes([{}, {"application_error_hm": "module"},
+    ...                                       {"application_error_hm": "partition"}])
+    [0, 1, 0]
+    >>> configured_application_error_routes([{"application_error_hm": "process"}])
+    Traceback (most recent call last):
+    ...
+    ValueError: application_error_hm must be partition or module
+    """
+    routes = []
+    for partition in partitions:
+        level = partition.get("application_error_hm", "partition")
+        if level not in ("partition", "module"):
+            raise ValueError("application_error_hm must be partition or module")
+        routes.append(int(level == "module"))
+    return routes
+
 def configured_partition_periods(partitions, major_frame):
     """Return configured periods in ns, using zero only for omitted values.
 
@@ -385,9 +404,17 @@ def gen_kernel_deployment_h(fd, config):
     True
     >>> any("POK_CONFIG_PARTITIONS_PERIODS" in line for line in config_lines)
     False
+    >>> "#define POK_NEEDS_GETTICK 1" in config_lines
+    False
+    >>> config["partitions"][1]["features"] = ["arinc653_time"]
+    >>> config["partitions"][1]["application_error_hm"] = "module"
     >>> config["partitions"][0]["period"] = "20ms"
     >>> output = StringIO()
     >>> gen_kernel_deployment_h(output, config)
+    >>> "#define POK_NEEDS_GETTICK 1" in output.getvalue().splitlines()
+    True
+    >>> "#define POK_CONFIG_APPLICATION_ERROR_MODULE_ROUTES {0, 1}" in output.getvalue().splitlines()
+    True
     >>> "#define POK_CONFIG_PARTITIONS_PERIODS {20000000, 0}" in output.getvalue().splitlines()
     True
     >>> "#define POK_CONFIG_PARTITIONS_DURATIONS {10000000, 0}" in output.getvalue().splitlines()
@@ -404,6 +431,9 @@ def gen_kernel_deployment_h(fd, config):
     nb_processors = get_option_or(config, "target.nb_processors_number", 1)
     configs = {"NB_PROCESSORS": nb_processors,"NB_PARTITIONS": len(option_value(config, "partitions")),
                "NB_THREADS": sum_option(config, "partitions.threads.count") + nb_processors + 1}
+    app_error_routes = configured_application_error_routes(option_value(config, "partitions"))
+    if any(app_error_routes):
+        configs["APPLICATION_ERROR_MODULE_ROUTES"] = c_list(app_error_routes)
     semaphores = get_option_or(config, "partitions.semaphores", 0)
     mutexes = get_option_or(config, "partitions.mutexes", 0)
     events = get_option_or(config, "partitions.events", 0)
@@ -435,7 +465,7 @@ def gen_kernel_deployment_h(fd, config):
     for (partopt, need) in [("console", "CONSOLE"), ("timer", "TIME"), ("assert", "DEBUG"),
                             ("assert", "SHUTDOWN"), ("shutdown", "SHUTDOWN"),
                             ("threads.sleep", "THREAD_SLEEP"), ("threads.suspend", "THREAD_SUSPEND"),
-                            ("arinc653_process", "THREAD_ID")]:
+                            ("arinc653_process", "THREAD_ID"), ("arinc653_time", "GETTICK")]:
         if any_has_feature(config, "partitions.{}".format(partopt)):
             needs.add(need)
     for (opt, need) in [("assert", "ASSERT"),("debug", "DEBUG")]:

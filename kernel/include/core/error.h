@@ -49,8 +49,23 @@ typedef struct {
 pok_ret_t pok_partition_error_set_ready(pok_error_status_t *);
 void pok_error_ignore();
 void pok_error_declare(const uint8_t error);
+void pok_error_reset(uint8_t partition);
+const pok_error_status_t *pok_error_pending(uint8_t partition);
+void pok_error_discard(uint8_t partition);
 pok_ret_t pok_error_thread_create(uint32_t stack_size, void *entry);
 void pok_partition_error(uint8_t partition, uint32_t error);
+/* Message is a synchronous, read-only snapshot; do not retain its pointer.
+ * A zero-length error has no message and supplies a null pointer. */
+void pok_partition_application_error(uint8_t partition, const char *message,
+                                     uint32_t length);
+/* Called for higher-level APPLICATION_ERROR fallback, not process delivery. */
+bool_t pok_application_error_targets_module(uint8_t partition);
+void pok_module_application_error(uint8_t partition, const char *message,
+                                  uint32_t length);
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+/* Queue a restart for the current partition from its kernel HM callback. */
+bool_t pok_small_hm_request_restart(uint8_t pid, bool_t warm);
+#endif
 void pok_kernel_error(uint32_t error);
 void pok_error_partition_callback(uint32_t partition);
 void pok_error_kernel_callback();
@@ -58,7 +73,7 @@ void pok_error_kernel_callback();
 pok_ret_t pok_error_handler_create(void *entry, uint32_t stack_size);
 
 void pok_error_raise_application_error(char *msg, uint32_t msg_size);
-pok_ret_t pok_error_get(pok_error_status_t *status);
+pok_ret_t pok_error_get(pok_error_status_t *status, uint32_t request);
 #define POK_ERROR_CURRENT_PARTITION(error)                                     \
   pok_partition_error(pok_current_partition, error);
 

@@ -21,6 +21,14 @@ extern int apex_abi_probe(void);
 
 _Static_assert(sizeof(APEX_INTEGER) == 4, "Expected ILP32");
 _Static_assert(sizeof(RETURN_CODE_TYPE) == 4, "Expected 32-bit C enums");
+_Static_assert(__builtin_offsetof(ERROR_STATUS_TYPE, FAILED_ADDRESS) == 0 &&
+                   __builtin_offsetof(ERROR_STATUS_TYPE, FAILED_PROCESS_ID) ==
+                       4 &&
+                   __builtin_offsetof(ERROR_STATUS_TYPE, ERROR_CODE) == 8 &&
+                   __builtin_offsetof(ERROR_STATUS_TYPE, LENGTH) == 12 &&
+                   __builtin_offsetof(ERROR_STATUS_TYPE, MESSAGE) == 16 &&
+                   sizeof(ERROR_STATUS_TYPE) == 144,
+               "Part 1-5 C error-status layout on i386");
 
 _Noreturn void _start(void) {
   int rc = apex_abi_probe();
@@ -46,6 +54,7 @@ void GET_ERROR_STATUS(ERROR_STATUS_TYPE *s, RETURN_CODE_TYPE *rc) {
   s->FAILED_PROCESS_ID = 17;
   s->FAILED_ADDRESS = (SYSTEM_ADDRESS_TYPE)0x1234;
   s->MESSAGE[0] = 42;
+  s->MESSAGE[127] = 24; /* ABI sentinel at the end of the record. */
   *rc = NO_ERROR;
 }
 

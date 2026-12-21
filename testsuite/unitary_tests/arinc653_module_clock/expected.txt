@@ -1,0 +1,2 @@
+[apex-clock] First partition read the module clock
+[apex-clock] Second partition read the same module clock

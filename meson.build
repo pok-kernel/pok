@@ -60,6 +60,23 @@ if not cross_arch
     link_args: ['-Wl,--gc-sections'])
   test('Framed queue restart drops old waiters and grants', framed_queue_restart)
 
+  apex_error_routing = executable('apex-error-routing-test',
+    'testsuite/unitary_tests/apex-error-routing.c',
+    'kernel/core/error.c',
+    include_directories: include_directories('kernel/include', 'abi'),
+    c_args: ['-DPOK_ARCH_X86', '-DPOK_CONFIG_NB_PROCESSORS=1',
+      '-DPOK_CONFIG_NB_PARTITIONS=2', '-DPOK_CONFIG_NB_THREADS=6',
+      '-DPOK_USE_GENERATED_PARTITION_ERROR_HANDLER', '-fno-builtin',
+      '-ffunction-sections', '-fdata-sections'],
+    link_args: ['-Wl,--gc-sections'])
+  test('APEX application error routes to process handler or partition HM', apex_error_routing)
+
+  apex_process_error_fifo = executable('apex-process-error-fifo-test',
+    'testsuite/unitary_tests/apex-process-error-fifo.c',
+    include_directories: include_directories('kernel/include'),
+    c_args: ['-DPOK_ARCH_X86', '-DPOK_CONFIG_NB_PROCESSORS=1'])
+  test('APEX process error FIFO preserves arrival order', apex_process_error_fifo)
+
   string_compare = executable('string-compare-test',
     'testsuite/unitary_tests/string-compare.c',
     'libpok/libc/string/strcmp.c',
@@ -686,8 +703,18 @@ endforeach
 if scenarios.contains('small-apex-report') or ((rp2350 or riscv) and get_option('rp2350_event_bench'))
   scenarios += ['small-apex-event-broadcast', 'small-apex-event-reference']
 endif
+small_numeric_scenarios = ['small-apex-numeric']
+if get_option('apex_error_fallback_probe')
+  small_numeric_scenarios += ['small-apex-numeric-periodic',
+    'small-apex-numeric-process-restart', 'small-apex-numeric-process-restart-periodic']
+  if riscv
+    small_numeric_scenarios += ['small-apex-numeric-resume', 'small-apex-numeric-resume-periodic']
+  elif arm
+    small_numeric_scenarios += ['small-apex-numeric-retry', 'small-apex-numeric-retry-periodic']
+  endif
+endif
 if (arm or riscv) and scenarios.contains('small-apex-report')
-  scenarios += ['small-apex-numeric', 'small-apex-queue-handler-send']
+  scenarios += small_numeric_scenarios + ['small-apex-queue-handler-send']
 endif
 if scenarios.contains('small-apex-report')
   scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
@@ -699,6 +726,10 @@ endif
 
 if (arm and scenarios.contains('stm32l475-schedule')) or (rp2350_qemu and (scenarios.contains('rp2350-schedule') or scenarios.contains('rp2350-riscv-schedule')))
   scenarios += ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-periodic-peer-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-restart-populated-probe', 'yaml-framed-queue-deadline-probe', 'yaml-framed-queue-waiter-order-probe', 'yaml-framed-queue-receiver-priority-probe', 'yaml-framed-queue-receiver-priority-tie-probe', 'yaml-framed-queue-clear-grant-probe', 'yaml-framed-queue-stop-grant-probe', 'yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
+endif
+
+if get_option('apex_module_clock_probe')
+  scenarios += ['arinc653_module_clock']
 endif
 
 if get_option('apex_idle_probe') or get_option('apex_idle_worker_probe')
@@ -748,6 +779,22 @@ foreach example : get_option('pok_examples')
   endif
   example_directories += {'example-' + example: 'examples' / example}
 endforeach
+error_fallback_scenarios = ['arinc653_error_fallback', 'arinc653_error_backlog', 'arinc653_error_backlog_overflow', 'arinc653_error_backlog_restart', 'arinc653_error_backlog_cold_restart', 'arinc653_error_create_normal',
+  'arinc653_error_unread', 'arinc653_error_module_fallback',
+  'arinc653_error_module_handler', 'arinc653_error_module_shutdown']
+error_hm_restart_scenarios = ['arinc653_error_hm_restart', 'arinc653_error_hm_cold_restart']
+error_fallback_scenarios += error_hm_restart_scenarios
+faulted_scenarios = []
+fault_retry_scenarios = ['arinc653_error_fault_retry', 'arinc653_error_fault_retry_aperiodic']
+if get_option('apex_error_fallback_probe')
+  scenarios += error_fallback_scenarios
+  if not small_partitions
+    faulted_scenarios = ['arinc653_error_faulted', 'arinc653_error_faulted_aperiodic'] + fault_retry_scenarios
+    error_fallback_scenarios += faulted_scenarios
+    scenarios += faulted_scenarios
+  endif
+endif
+
 if 'arinc653_process' in scenarios
   scenarios += ['arinc653_process_start_overflow', 'arinc653_process_start_overflow_periodic']
 endif
@@ -773,11 +820,15 @@ foreach scenario : scenarios + example_directories.keys()
   endif
   directory = example_directories.get(scenario, 'testsuite/unitary_tests' / scenario)
   is_standalone_test = standalone_tests.has_key(scenario)
-  if scenario == 'arinc653_time_rr'
+  if scenario == 'arinc653_module_clock'
+    directory = 'testsuite/unitary_tests/arinc653_module_clock'
+  elif scenario == 'arinc653_time_rr'
     directory = 'testsuite/unitary_tests/arinc653_time'
   elif scenario.startswith('small-apex-start-overflow')
     directory = 'examples/small-apex-delayed-start'
-  elif scenario.startswith('arinc653_process_start_overflow')
+  elif scenario in small_numeric_scenarios or (scenario in error_fallback_scenarios and small_partitions)
+    directory = 'examples/small-apex-numeric'
+  elif scenario.startswith('arinc653_process_start_overflow') or scenario in error_fallback_scenarios
     directory = 'testsuite/unitary_tests/arinc653_process'
   elif scenario == 'arinc653_buffer_reservations'
     directory = 'testsuite/unitary_tests/arinc653_buffer_lifecycle'
@@ -995,10 +1046,10 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_buffer_reservations'
       config_name = 'config-reservations.yaml'
     endif
-    if sparc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_process_start_overflow', 'arinc653_process_start_overflow_periodic', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
+    if sparc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_process_start_overflow', 'arinc653_process_start_overflow_periodic', 'arinc653_error_fallback', 'arinc653_error_backlog', 'arinc653_error_backlog_overflow', 'arinc653_error_backlog_restart', 'arinc653_error_backlog_cold_restart', 'arinc653_error_create_normal', 'arinc653_error_unread', 'arinc653_error_hm_restart', 'arinc653_error_hm_cold_restart', 'arinc653_error_module_fallback', 'arinc653_error_module_handler', 'arinc653_error_module_shutdown', 'arinc653_error_faulted', 'arinc653_error_faulted_aperiodic', 'arinc653_error_fault_retry', 'arinc653_error_fault_retry_aperiodic', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-leon3.yaml'
     endif
-    if ppc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_process_start_overflow', 'arinc653_process_start_overflow_periodic', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
+    if ppc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_process_start_overflow', 'arinc653_process_start_overflow_periodic', 'arinc653_error_fallback', 'arinc653_error_backlog', 'arinc653_error_backlog_overflow', 'arinc653_error_backlog_restart', 'arinc653_error_backlog_cold_restart', 'arinc653_error_create_normal', 'arinc653_error_unread', 'arinc653_error_hm_restart', 'arinc653_error_hm_cold_restart', 'arinc653_error_module_fallback', 'arinc653_error_module_handler', 'arinc653_error_module_shutdown', 'arinc653_error_faulted', 'arinc653_error_faulted_aperiodic', 'arinc653_error_fault_retry', 'arinc653_error_fault_retry_aperiodic', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-prep.yaml'
     endif
     if scenario.startswith('arinc653_queue_restart')
@@ -1029,7 +1080,7 @@ foreach scenario : scenarios + example_directories.keys()
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
     endif
-    if scenario == 'arinc653_idle'
+    if scenario in ['arinc653_idle', 'arinc653_module_clock']
       if ppc
         config_name = 'config-prep.yaml'
       elif sparc
@@ -1041,11 +1092,11 @@ foreach scenario : scenarios + example_directories.keys()
       elif arm
         config_name = 'config-stm.yaml'
       endif
-      if small_partitions and get_option('apex_idle_worker_probe')
+      if scenario == 'arinc653_idle' and small_partitions and get_option('apex_idle_worker_probe')
         config_name = config_name.substring(0, -5) + '-worker.yaml'
       endif
     endif
-    if scenario == 'small-apex-numeric' and (rp2350 or riscv)
+    if scenario in (small_numeric_scenarios + error_fallback_scenarios) and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
     if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-process-priority', 'small-apex-stop-self', 'small-apex-ready-peer', 'small-apex-timed-sleeper', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop'] and (rp2350 or riscv)
@@ -1096,6 +1147,9 @@ foreach scenario : scenarios + example_directories.keys()
         config_name = 'config-send.yaml'
       endif
     endif
+    if scenario == 'arinc653_error_module_fallback'
+      config_name = config_name.substring(0, -5) + '-hm-module.yaml'
+    endif
     config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
@@ -1111,10 +1165,10 @@ foreach scenario : scenarios + example_directories.keys()
     partitions = []
     slot = 0
     partition_source_dir = riscv ? 'examples/rp2350-schedule' : directory
-    if scenario == 'arinc653_idle' or scenario.startswith('yaml-framed-queue-')
+    if scenario in ['arinc653_idle', 'arinc653_module_clock'] or scenario.startswith('yaml-framed-queue-')
       partition_source_dir = directory
     endif
-    if scenario in ['small-apex-event-broadcast', 'small-apex-event-reference', 'small-apex-numeric', 'small-apex-queue-handler-send']
+    if scenario in (['small-apex-event-broadcast', 'small-apex-event-reference', 'small-apex-queue-handler-send'] + small_numeric_scenarios)
       partition_source_dir = directory
     endif
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
@@ -1209,8 +1263,20 @@ foreach scenario : scenarios + example_directories.keys()
       elif scenario.startswith('apex-event-suspend-')
         args += ['-DPOK_APEX_EVENT_SUSPEND_TEST=1']
       endif
-      if scenario in ['small-apex-warm-restart', 'small-apex-numeric']
+      if scenario in (['small-apex-warm-restart'] + small_numeric_scenarios)
         args += ['-DPOK_APEX_WARM_RESTART_TEST=1']
+        if scenario.endswith('-periodic')
+          args += ['-DPOK_APEX_NUMERIC_PERIODIC_PROBE=1']
+        endif
+        if scenario.startswith('small-apex-numeric-resume')
+          args += ['-DPOK_APEX_NUMERIC_RESUME_PROBE=1']
+        endif
+        if scenario.startswith('small-apex-numeric-retry')
+          args += ['-DPOK_APEX_NUMERIC_RETRY_PROBE=1']
+        endif
+        if scenario.startswith('small-apex-numeric-process-restart')
+          args += ['-DPOK_APEX_NUMERIC_PROCESS_RESTART_PROBE=1']
+        endif
         if scenario == 'small-apex-numeric' and get_option('apex_cold_restart_probe')
           args += ['-DPOK_APEX_COLD_RESTART_PROBE=1']
         endif
@@ -1292,6 +1358,41 @@ foreach scenario : scenarios + example_directories.keys()
           args += ['-DPOK_APEX_PERIODIC_START_OVERFLOW=1']
         endif
       endif
+      if scenario in error_fallback_scenarios
+        args += ['-DPOK_NEEDS_ARINC653_ERROR=1']
+        if scenario in ['arinc653_error_backlog', 'arinc653_error_backlog_overflow', 'arinc653_error_backlog_restart', 'arinc653_error_backlog_cold_restart']
+          args += ['-DPOK_APEX_ERROR_BACKLOG_PROBE=1']
+          if scenario != 'arinc653_error_backlog'
+            args += ['-DPOK_APEX_ERROR_BACKLOG_OVERFLOW_PROBE=1']
+          endif
+          if scenario.endswith('_restart')
+            args += ['-DPOK_APEX_ERROR_BACKLOG_RESTART_PROBE=1']
+          endif
+          if scenario == 'arinc653_error_backlog_cold_restart'
+            args += ['-DPOK_APEX_ERROR_BACKLOG_COLD_RESTART_PROBE=1']
+          endif
+        elif scenario in ['arinc653_error_module_fallback', 'arinc653_error_module_shutdown']
+          args += ['-DPOK_APEX_ERROR_MODULE_PROBE=1']
+          if scenario == 'arinc653_error_module_shutdown'
+            args += ['-DPOK_APEX_ERROR_MODULE_SHUTDOWN_PROBE=1']
+          endif
+        elif scenario in faulted_scenarios
+          args += ['-DPOK_APEX_ERROR_FAULTED_PROBE=1']
+          if scenario.endswith('_aperiodic')
+            args += ['-DPOK_APEX_ERROR_FAULTED_APERIODIC_PROBE=1']
+          endif
+          if scenario in fault_retry_scenarios
+            args += ['-DPOK_APEX_ERROR_FAULT_RETRY_PROBE=1']
+          endif
+        elif scenario == 'arinc653_error_unread'
+          args += ['-DPOK_APEX_ERROR_UNREAD_PROBE=1']
+        elif scenario in error_hm_restart_scenarios
+          args += ['-DPOK_APEX_ERROR_HM_RESTART_PROBE=1']
+          if scenario == 'arinc653_error_hm_cold_restart'
+            args += ['-DPOK_APEX_ERROR_HM_COLD_RESTART_PROBE=1']
+          endif
+        endif
+      endif
       lib = static_library(target + '-pok', libpok_c, header,
         include_directories: libpok_includes, c_args: args)
       sources = []
@@ -1328,6 +1429,9 @@ foreach scenario : scenarios + example_directories.keys()
       endforeach
       if scenario.startswith('arinc653_process_start_overflow')
         sources = files(directory / name / 'startup-overflow.c')
+      elif scenario in error_fallback_scenarios
+        sources = files('testsuite/unitary_tests/arinc653_process/pr1' /
+          (scenario in (['arinc653_error_create_normal', 'arinc653_error_module_fallback', 'arinc653_error_module_shutdown'] + error_hm_restart_scenarios) ? 'error-create-normal.c' : 'error-fallback.c'))
       endif
       # Legacy Make invoked the compiler from the partition directory, so
       # diagnostics using __FILE__ (notably assert) printed just the filename.
@@ -1406,7 +1510,7 @@ foreach scenario : scenarios + example_directories.keys()
       endif
     endforeach
 
-    if scenario in ['arinc653_idle', 'sched_fifo', 'arinc653_time', 'arinc653_time_rr', 'arinc653_process', 'standalone_events', 'local_middleware_buffer']
+    if scenario in ['arinc653_idle', 'sched_fifo', 'arinc653_process', 'standalone_events', 'local_middleware_buffer']
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
     if scenario in ['arinc653_sampling', 'arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_queue_restart_handler_send', 'arinc653_queue_restart_handler_receive']
@@ -1423,6 +1527,35 @@ foreach scenario : scenarios + example_directories.keys()
       extra_kernel = files('testsuite/unitary_tests/arinc653_process/startup-overflow-hm.c')
       extra_kernel_args += ['-DPOK_USE_GENERATED_PARTITION_ERROR_HANDLER=1', '-DPOK_NEEDS_GETTICK=1']
       receiver_filter = ['[apex-start-overflow] ']
+    endif
+    if scenario in error_fallback_scenarios
+      extra_kernel = files('testsuite/unitary_tests/arinc653_process/error-fallback-hm.c')
+      extra_kernel_args += ['-DPOK_USE_GENERATED_PARTITION_ERROR_HANDLER=1']
+      if scenario in ['arinc653_error_backlog', 'arinc653_error_backlog_overflow', 'arinc653_error_backlog_restart', 'arinc653_error_backlog_cold_restart']
+        extra_kernel_args += ['-DPOK_APEX_ERROR_BACKLOG_PROBE=1']
+        if scenario != 'arinc653_error_backlog'
+          extra_kernel_args += ['-DPOK_APEX_ERROR_BACKLOG_OVERFLOW_PROBE=1']
+        endif
+        if scenario.endswith('_restart')
+          extra_kernel_args += ['-DPOK_APEX_ERROR_BACKLOG_RESTART_PROBE=1']
+        endif
+        if scenario == 'arinc653_error_backlog_cold_restart'
+          extra_kernel_args += ['-DPOK_APEX_ERROR_BACKLOG_COLD_RESTART_PROBE=1']
+        endif
+      elif scenario in ['arinc653_error_module_fallback', 'arinc653_error_module_shutdown']
+        extra_kernel_args += ['-DPOK_APEX_ERROR_MODULE_PROBE=1']
+        if scenario == 'arinc653_error_module_shutdown'
+          extra_kernel_args += ['-DPOK_APEX_ERROR_MODULE_SHUTDOWN_PROBE=1', '-DPOK_NEEDS_SHUTDOWN=1']
+        endif
+      elif scenario == 'arinc653_error_module_handler'
+        extra_kernel_args += ['-DPOK_APEX_ERROR_MODULE_HANDLER_PROBE=1']
+      elif scenario in error_hm_restart_scenarios
+        extra_kernel_args += ['-DPOK_APEX_ERROR_HM_RESTART_PROBE=1']
+        if scenario == 'arinc653_error_hm_cold_restart'
+          extra_kernel_args += ['-DPOK_APEX_ERROR_HM_COLD_RESTART_PROBE=1']
+        endif
+      endif
+      receiver_filter = ['[apex-error-fallback] ']
     endif
     if scenario == 'arinc653_partition'
       receiver_filter = ['[apex-mode] ']
@@ -1479,7 +1612,10 @@ foreach scenario : scenarios + example_directories.keys()
       receiver_filter = [standalone_tests[scenario][2]]
     endif
     if not is_example and not cross_arch
-      if scenario == 'arinc653_idle'
+      if scenario == 'arinc653_module_clock'
+        receiver_filter = ['[apex-clock] ']
+        expected = files(directory / 'expected.txt')
+      elif scenario == 'arinc653_idle'
         receiver_filter = ['[apex-idle] ']
         expected = files(directory / 'expected.txt')
       elif scenario == 'arinc653_errors' and get_option('apex_cold_restart_probe')
@@ -1489,6 +1625,32 @@ foreach scenario : scenarios + example_directories.keys()
         receiver_filter = ['[sampling-expiry] ']
       elif scenario.startswith('arinc653_process_start_overflow')
         expected = files(directory / 'expected-startup-overflow.txt')
+      elif scenario in error_hm_restart_scenarios
+        expected = files(directory /
+          (scenario == 'arinc653_error_hm_cold_restart' ? 'expected-error-hm-cold-restart.txt' : 'expected-error-hm-restart.txt'))
+      elif scenario == 'arinc653_error_module_handler'
+        expected = files(directory / 'expected-error-module-handler.txt')
+      elif scenario == 'arinc653_error_module_shutdown'
+        expected = files(directory / 'expected-error-module-shutdown.txt')
+      elif scenario == 'arinc653_error_module_fallback'
+        expected = files(directory / 'expected-error-module-fallback.txt')
+      elif scenario in fault_retry_scenarios
+        expected = files(directory / 'expected-error-fault-retry.txt')
+      elif scenario in ['arinc653_error_faulted', 'arinc653_error_faulted_aperiodic']
+        expected = files(directory / 'expected-error-faulted.txt')
+      elif scenario == 'arinc653_error_backlog'
+        expected = files(directory / 'expected-error-backlog.txt')
+      elif scenario == 'arinc653_error_backlog_overflow'
+        expected = files(directory / 'expected-error-backlog-overflow.txt')
+      elif scenario == 'arinc653_error_backlog_restart'
+        expected = files(directory / 'expected-error-backlog-restart.txt')
+      elif scenario == 'arinc653_error_backlog_cold_restart'
+        expected = files(directory / 'expected-error-backlog-cold-restart.txt')
+      elif scenario == 'arinc653_error_unread'
+        expected = files(directory / 'expected-error-unread.txt')
+      elif scenario in error_fallback_scenarios
+        expected = files(directory /
+          (scenario == 'arinc653_error_create_normal' ? 'expected-error-create-normal.txt' : 'expected-error-fallback.txt'))
       elif scenario == 'arinc653_queue_restart_init_send'
         expected = files(directory / 'expected-queue-init-send.txt')
       elif scenario == 'arinc653_queue_restart_handler_send'
@@ -1568,6 +1730,8 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario.startswith('small-apex-start-overflow')
       runner_mode += ['start-overflow']
+    elif scenario in error_fallback_scenarios
+      runner_mode += [scenario]
     elif scenario in ['small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay']
       runner_mode += [scenario]
     elif scenario == 'small-apex-process-priority'
@@ -1586,11 +1750,11 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['handler-send']
     elif scenario == 'small-apex-handler'
       runner_mode += ['handler']
-    elif scenario == 'arinc653_idle'
+    elif scenario in ['arinc653_idle', 'arinc653_module_clock']
       runner_mode += [scenario]
-    elif scenario == 'small-apex-numeric'
+    elif scenario in small_numeric_scenarios
       runner_mode += [scenario]
-      if get_option('apex_cold_restart_probe')
+      if scenario == 'small-apex-numeric' and get_option('apex_cold_restart_probe')
         runner_mode += ['cold-restart']
       endif
     elif scenario == 'small-apex-warm-restart'

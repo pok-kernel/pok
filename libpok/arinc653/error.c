@@ -13,6 +13,10 @@
  */
 
 #ifdef POK_NEEDS_ARINC653_ERROR
+#ifdef POK_NEEDS_ARINC653_PROCESS
+#include <arinc653/arincutils.h>
+#define POK_APEX_ERROR_PROCESS_REGISTRY
+#endif
 #include <arinc653/error.h>
 #include <arinc653/types.h>
 #include <core/error.h>
@@ -137,7 +141,15 @@ void GET_ERROR_STATUS(ERROR_STATUS_TYPE *ERROR_STATUS,
   pok_error_status_t core_status;
   pok_ret_t core_ret;
 
-  core_ret = pok_error_get(&core_status);
+  /* APEX consumes the pending error; the native getter only observes it. */
+  /* Preserve partition-relative IDs for legacy native-only deployments. */
+#ifdef POK_APEX_ERROR_PROCESS_REGISTRY
+  const bool_t translate_id = pok_arinc653_processes_nb != 0;
+#else
+  const bool_t translate_id = FALSE;
+#endif
+  core_ret = pok_syscall2(POK_SYSCALL_ERROR_GET, (uint32_t)&core_status,
+                          translate_id ? 2 : 1);
 
   if (core_ret != POK_ERRNO_OK) {
     if (core_ret == POK_ERRNO_UNAVAILABLE)
@@ -155,7 +167,13 @@ void GET_ERROR_STATUS(ERROR_STATUS_TYPE *ERROR_STATUS,
     length = MAX_ERROR_MESSAGE_SIZE;
   ERROR_STATUS->LENGTH = length;
   memcpy(ERROR_STATUS->MESSAGE, core_status.msg, length);
-  ERROR_STATUS->FAILED_PROCESS_ID = core_status.failed_thread;
+#ifdef POK_APEX_ERROR_PROCESS_REGISTRY
+  if (translate_id)
+    ERROR_STATUS->FAILED_PROCESS_ID =
+        pok_arinc653_process_id_from_thread(core_status.failed_thread);
+  else
+#endif
+    ERROR_STATUS->FAILED_PROCESS_ID = core_status.failed_thread;
   ERROR_STATUS->FAILED_ADDRESS = (SYSTEM_ADDRESS_TYPE)core_status.failed_addr;
   *RETURN_CODE = NO_ERROR;
 }

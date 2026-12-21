@@ -1827,3 +1827,615 @@ interval; negative periods still select the aperiodic profile, and
 positive periods retain the existing configured-multiple check.
 All six QEMU process fixtures verified rejection with the output ID
 unchanged, then successfully created their valid processes.
+
+### Consuming APEX error status
+
+Part 1-5 §3.8.2.3 removes a reported error from the pending process
+error list. GET_ERROR_STATUS now consumes POK's pending error on a
+successful read. A second call by the handler returns NO_ACTION and
+preserves the status record when no other error is pending. The native
+getter still only observes the record.
+
+The reference error fixture and the STM32L475 and Pico 2 handler and
+warm-restart fixtures verify the second call and then check the original
+error data. All 12 focused QEMU checks passed with the existing
+transcripts. POK still stores a single pending record; FIFO ordering of
+multiple errors and redispatch of the handler with a backlog are not
+established by these tests.
+
+### Application errors escalated to partition health monitoring
+
+Part 1-5 §3.8.2.4 routes application errors raised by the error handler
+itself, or raised when no process error handler exists, to higher-level
+health monitoring. The shared kernel path now calls POK's partition
+health-monitor hook in both cases without creating or replacing a
+process error record. The small-board dispatch still requires the
+existing APEX handler feature and preserves message validation.
+
+A host unit test links the actual shared kernel path and verifies both
+fallback cases and ordinary process-handler routing. Nine QEMU controls
+on the six targets passed with their existing transcripts; those controls
+exercise ordinary process-handler delivery and warm recovery, not
+fallback recovery itself. The existing partition hook accepts the error
+code but not the original message. Message delivery to higher-level
+health monitoring, module-level policy dispatch, and end-to-end fallback
+recovery remain open.
+
+The opt-in `-Dapex_error_fallback_probe=true` fixture
+(`arinc653_error_fallback`) verifies the callback from guest code on x86,
+PReP and LEON3. The initializer raises an error before creating a process
+handler. A worker then raises a normal process error, and the handler
+raises a second application error itself. The test callback receives
+`APPLICATION_ERROR` in both fallback cases. It returns without taking a
+recovery action; the handler resumes and sees `NO_ACTION` rather than a
+recursive process error. STM32L475 and both Pico 2 modes now run the
+same guest and callback using the numeric-recovery deployment. All
+nine focused board-emulator runs passed, including the unchanged
+numeric and handler controls. The probe verifies callback routing on
+all six targets, not a recovery action taken by the callback.
+
+An initial x86 probe with the handler created before the reporter found
+that the status call succeeded but did not report the expected APEX
+process ID. In that layout the handler consumes a native thread slot but
+not a public APEX process ID, and the wrapper copies the native partition
+thread index directly. The fallback fixture allocates the reporter
+first to isolate routing. Translation when native and public IDs differ
+needs its own fix and regression.
+
+### Failed process identity in APEX error status
+
+GET_ERROR_STATUS translates the faulting native thread ID through the
+same registry as GET_MY_ID when the partition has registered APEX
+processes. An unregistered thread in such a partition has no public
+process ID and is reported as zero. The native getter and legacy APEX
+error-only deployments keep their partition-relative thread indices.
+
+The reference fallback fixture and the STM32L475 and Pico 2 handler
+fixtures now create the error handler before the reporter. This consumes
+a native thread slot without consuming a public process ID. All six
+targets verified that GET_ERROR_STATUS reports the ID returned by
+CREATE_PROCESS. Ten focused QEMU checks passed, including the x86
+legacy recovery control, with unchanged transcripts.
+
+### Duplicate error handler creation in NORMAL
+
+Part 1-5 §3.8.2.2 lists the already-created check before the operating-mode
+check. CREATE_ERROR_HANDLER now returns NO_ACTION for a duplicate in
+NORMAL, rather than INVALID_MODE. A worker in NORMAL requests a different
+entry point, then raises an application error; the original handler
+still receives it. Ten focused QEMU checks passed across all six targets
+with the existing transcripts unchanged. Stack-size validation and
+creation in NORMAL when no handler exists are separate audit cases.
+
+### Error handler stack-size bounds
+
+Part 1-5 §3.8.2.2 requires INVALID_CONFIG for a stack size outside the
+supported range. Reference ports now check for zero and requests larger
+than the fixed stack slot before allocating a handler. The small boards
+retain their existing per-partition stack-size check. Duplicate
+creation still takes precedence, and stack allocation is unchanged.
+
+All six targets rejected zero and a 16 MiB request, subsequently created
+a valid handler, and dispatched it. Ten focused QEMU checks passed with
+unchanged transcripts. Creation in NORMAL with no existing handler
+remains a separate audit case.
+
+### New error handler creation in NORMAL
+
+The opt-in `arinc653_error_create_normal` probe checks §3.8.2.2 with
+a valid stack request, a free thread slot and no existing handler. An
+ordinary process in NORMAL gets INVALID_MODE. A subsequent application
+error reaches the partition health monitor with no process handler
+installed, confirming that the rejected call did not create one.
+
+The probe and the existing fallback control both passed on all six QEMU
+targets (12 checks). No kernel or existing expected transcript changed.
+
+### Application error input bounds
+
+Part 1-5 §3.8.2.4 rejects a negative or oversized message length and
+any code other than APPLICATION_ERROR. The shared NORMAL-mode probe
+verifies INVALID_PARAM for all three cases and confirms that none
+invokes partition health monitoring. A zero-length APPLICATION_ERROR
+with a valid message address returns NO_ERROR and invokes the
+partition hook exactly once. The existing fallback probe continues
+to check delivery of a nonempty payload to a process error handler.
+
+Ten focused QEMU checks passed across the six targets with existing
+transcripts unchanged. No production code changed. This does not
+test a null message address or message forwarding by the partition
+health-monitor hook.
+
+### APEX health-monitor message capacity
+
+Part 1-5 Appendix B defines the C MAX_ERROR_MESSAGE_SIZE as 128. POK
+previously exposed only 64 bytes despite its larger native error
+record. The public C constant and ERROR_STATUS_TYPE now use 128 bytes;
+the native record and the vendored Ada array are unchanged. Rebuild C
+callers of GET_ERROR_STATUS because the public output record is larger.
+
+All six QEMU targets accepted a 128-byte REPORT_APPLICATION_MESSAGE,
+rejected negative and oversized report lengths, and delivered a
+128-byte application error to the process handler with both endpoint
+bytes intact. Fourteen focused QEMU checks passed, including existing
+controls. The Ada 95 i386 ABI probe verified the final array element
+across the C/Ada boundary; it did not test a 128-valued Ada LENGTH.
+Report delivery still uses POK's plain-text console backend.
+
+### Public error-status field order
+
+Part 1-5 Appendix E orders the C fields as FAILED_ADDRESS,
+FAILED_PROCESS_ID, ERROR_CODE, LENGTH, and MESSAGE. POK now uses that
+order and no longer rewrites the vendored Ada record to match the
+previous C layout. Native kernel error records are unchanged.
+
+The i386 Ada 95 ABI probe checks the C offsets and reads all scalar
+fields and both ends of the message array from Ada. Ten focused QEMU
+checks passed across the six targets with existing transcripts.
+Rebuild callers of GET_ERROR_STATUS and regenerate previously adapted
+Ada bindings; the public field offsets changed.
+
+### Error handler STOP_SELF after reading its error
+
+Part 1-5 §3.8.2.2 specifies STOP_SELF to finish an error handler. The
+STM32L475 and Pico 2 dispatchers now admit the configured handler while
+preserving the ordinary worker and initializer eligibility checks.
+The shared fallback fixture reads the error, checks that a subsequent
+read finds no recursive error, and calls STOP_SELF. The reporter must
+resume and the handler must not return from STOP_SELF.
+
+Ten focused QEMU checks passed across the six targets, including the
+ordinary worker STOP_SELF controls on the small boards. Dispatch in a
+handler-only configuration still needs direct coverage. The next
+section records the separate unread-error case.
+
+### Error handler STOP_SELF with an unread error
+
+Part 1-5 §3.8.2.3 treats handler completion without a GET_ERROR_STATUS
+call as a partition-level ILLEGAL_REQUEST. For POK's configured
+single-pending-error path, APEX STOP_SELF now clears the unread record
+and calls the partition health-monitor hook. If the hook returns, the
+handler stops and the reporting process can resume. Native STOP_SELF
+is unchanged.
+
+The opt-in `arinc653_error_unread` probe checks exactly one
+ILLEGAL_REQUEST callback and verifies that the handler never returns
+from STOP_SELF. Both it and the normal read-before-stop control passed
+on all six targets. Sixteen focused QEMU checks passed, including the
+existing worker and recovery controls. The callback in this fixture
+returns rather than attempting recovery. Multiple queued errors and
+redispatch after partial consumption remain separate cases.
+
+### Sequential error-handler activation
+
+A second application error must start a stopped handler at its entry
+point rather than resume its previous STOP_SELF call. The strengthened
+fallback probe reproduced the latter behavior on x86 before the fix.
+Activation now rebuilds the stopped handler's saved initial context in
+place, without allocating a new thread or resetting an active handler.
+
+The reporter raises two sequential errors. The handler enters twice,
+consumes both reports and stops after each one. The reporter resumes
+after each completion. Sixteen focused QEMU checks passed across all
+six targets, including the unread-error and existing recovery controls,
+with unchanged transcripts. This does not test redispatch with multiple
+errors already pending at STOP_SELF.
+
+### Health-monitoring inventory scope
+
+The post-baseline inventory links the health-monitoring evidence above
+without changing the historical x86 fixture list. The public C
+`CONFIGURE_ERROR_HANDLER` service (Part 1-5 §3.8.2.5) is absent.
+Sequential handler entry and single-record consumption are verified;
+they do not establish FIFO behavior for multiple pending errors,
+redispatch with a backlog, or handler concurrency across cores.
+
+### Partition health-monitor warm-restart action
+
+The opt-in `arinc653_error_hm_restart` probe configures a test partition
+health-monitor callback to take a warm-restart action on APPLICATION_ERROR
+raised in NORMAL without a process error handler. On x86, PReP, and LEON3,
+the old reporter never resumes and a fresh initializer verifies
+WARM_START and HM_PARTITION_RESTART. The x86 returning-callback control
+also passed. No production recovery policy was changed.
+
+STM32L475 and both Pico 2 modes now run the same probe through their
+deferred restart path. The kernel callback queues the restart and the
+syscall dispatcher leaves the old reporter stopped. The fresh initializer
+verifies the same warm mode and HM cause. All nine small-board checks
+passed, including returning-callback and explicit warm-restart controls.
+
+The opt-in `arinc653_error_hm_cold_restart` variant selects a cold
+restart through the same callback. The old reporter never resumes and
+the fresh initializer verifies COLD_START with HM_PARTITION_RESTART.
+The cold and unchanged warm probes passed on all six QEMU targets
+(12 checks). This verifies configured restart actions, not the default
+policy or any additional cold-versus-warm memory semantics. Module-level
+HM policy remains open.
+
+### Application-error payload at the partition HM hook
+
+The kernel now offers `pok_partition_application_error` to configured
+partition health monitors. It passes a bounded, synchronous copy of the
+application payload; an empty payload is represented by a null pointer
+and zero length. The default implementation dispatches to the existing
+code-only hook, so existing callbacks need not change. The new hook
+must not retain the pointer.
+
+The six-target probe checks a one-byte payload without a process error
+handler, a binary payload with an embedded zero raised by the handler,
+and an empty payload in the warm-restart case. Sixteen focused QEMU
+checks passed with the existing transcripts. A host test verified the
+default adapter still calls the code-only hook.
+
+### Configured application-error routing to module HM
+
+For higher-level application-error fallback, the kernel consults the
+optional `pok_application_error_targets_module` policy hook. The
+default selects partition HM; a module selection calls
+`pok_module_application_error` instead, with the same synchronous
+message snapshot. If not overridden, the module callback calls the
+existing code-only kernel error hook. Process-handler delivery is
+unchanged.
+
+The opt-in module probe selects module HM for a NORMAL-mode application
+error without a process handler. All six targets verify exactly one
+module callback with the original binary payload and no partition
+callback. The six default partition-route controls and the legacy-hook
+host test also passed. This is a callback policy interface, not generated
+Multi-Partition HM tables. The configured shutdown action is covered below.
+
+The opt-in `arinc653_error_module_handler` variant selects module HM
+only when the process handler raises the error. The initializer's
+earlier error still goes to partition HM. Ordinary worker errors still
+reach the process handler; its own binary application error reaches
+only the module callback, exactly once. The handler then sees NO_ACTION
+rather than a recursive process error and finishes. All twelve QEMU
+checks passed across the six targets, including the default partition
+route controls. No production code changed.
+
+### Configured module HM shutdown action
+
+The opt-in `arinc653_error_module_shutdown` probe configures the module
+callback to validate the payload and take the port's shutdown action.
+The reporter must not resume. QEMU exits cleanly on x86, STM32L475, and
+both Pico 2 modes; PReP and LEON3 emit the action marker and halt in place
+until their runner times out. Both the shutdown and returning-callback
+probes passed on all six targets (12 checks). No production code changed.
+This does not verify a module reset or generated health-monitor policy tables.
+
+### YAML application-error fallback policy
+
+A generated deployment can set `application_error_hm: module` on a
+partition to route higher-level application-error fallback to module
+health monitoring. The default (or explicit `partition`) selects
+partition health monitoring. Other values are rejected. This setting
+does not affect delivery to an existing process error handler. Custom
+kernel policy overrides remain available.
+
+Generator tests verify partition ordering, defaults, and invalid input.
+A legacy kernel header was byte-for-byte unchanged. The module
+fallback probe now uses the generated route table on all six targets,
+without overriding the selector. Each generated kernel header contains
+the module route and each probe receives the original message only at
+the module callback. Sixteen QEMU checks passed, including unchanged
+default partition-route controls and the x86 and small-board shutdown
+controls. This field does not implement general Multi-Partition HM tables.
+
+### Public process identity in initializer and handler contexts
+
+Part 1-5 §3.3.2.14 requires INVALID_MODE from GET_MY_ID when the caller
+has no process identifier. The shared error fixtures verify that both
+the initializer and the process error handler receive INVALID_MODE
+without changing the output ID. The ordinary reporting worker receives
+the same public ID that CREATE_PROCESS returned, even though handler
+registration reserved an earlier native thread slot.
+
+The normal and unread-error probes passed on all six QEMU targets
+(12 checks) with unchanged transcripts. No runtime change was needed.
+
+### Error-status caller context and FAULTED representation
+
+Part 1-5 §3.8.2.3 requires INVALID_CONFIG when GET_ERROR_STATUS is
+called outside the process error handler. The initializer and ordinary
+reporting worker now exercise that case and verify that the address,
+process ID, error code, length, and message sentinel remain unchanged.
+The normal and unread-error probes passed on all six QEMU targets
+(12 checks), with unchanged transcripts.
+
+The public C header now defines FAULTED = 4, matching Appendix E and
+the Ada enumeration, without changing existing state values. This is
+only the public representation. The configured numeric-error paths
+still use the kernel's stopped state for the faulting worker. Reporting
+FAULTED at runtime and making STOP, SUSPEND, RESUME and start operations
+distinguish it from DORMANT remain open.
+
+### Runtime FAULTED state for configured numeric errors
+
+The configured numeric-error paths now put a faulting worker in a
+non-runnable kernel FAULTED state before dispatching its process error
+handler. The APEX status wrapper translates that state to public
+FAULTED. SUSPEND rejects the state, START takes no action until it
+becomes DORMANT, and STOP makes it DORMANT. The APEX RESUME paths accept
+FAULTED without applying the ordinary periodic-process exclusion.
+
+STM32L475 and both Pico 2 modes directly verified FAULTED, START and
+SUSPEND rejection, STOP to DORMANT, and subsequent warm recovery.
+The x86, PReP, and LEON3 numeric-recovery controls passed; they do not
+directly assert the public FAULTED status. Ten focused QEMU checks
+passed with their original transcripts. Direct RESUME coverage,
+including periodic processes, and other fault classes remain open.
+
+The opt-in `arinc653_error_faulted` reference-port probe creates its
+reporter through APEX. After a numeric error, the handler checks the
+public reporter ID and FAULTED status. START returns NO_ACTION, SUSPEND
+returns INVALID_MODE, and STOP changes the worker to DORMANT. The
+x86, PReP, and LEON3 probes and their unchanged application-error
+controls all passed in QEMU (six checks). Together with the small-board
+numeric fixture, this covers those state transitions on all six ports.
+Direct RESUME coverage and other fault classes remain open.
+
+### RESUME of a faulted process
+
+Part 1-5 §3.3.2.7 permits RESUME for a FAULTED process even if it is
+periodic. The reference probes now create a periodic reporter and verify
+that RESUME returns NO_ERROR and changes its state to READY. The
+STM32L475 and Pico 2 numeric fixtures verify the same transition for
+their aperiodic reporters. The handler then stops the reporter and
+verifies DORMANT, without letting it resume the faulting instruction.
+
+Ten focused QEMU checks passed across the six targets with existing
+transcripts. This verifies eligibility and state, not execution after
+resumption. The opposite process types on each backend and other fault
+classes remain unverified.
+
+The opt-in `small-apex-numeric-periodic` fixture now verifies the
+periodic exception on STM32L475 and both Pico 2 modes. Each handler
+observes a 20 ms periodic reporter in FAULTED, resumes it to READY,
+and stops it before it can retry the faulting instruction. The
+aperiodic controls also passed (six QEMU checks). No kernel code or
+expected output changed.
+
+The opt-in `arinc653_error_faulted_aperiodic` fixture covers the
+aperiodic case on x86, PReP, and LEON3 using the same assertions as the
+periodic probe. All six reference QEMU runs passed with the existing
+transcript. Both process types now have direct FAULTED-to-READY coverage
+on all six targets. The handler stops the resumed worker before it
+executes again; resumed execution and other fault classes remain open.
+
+### Fresh process entry after stopping a faulted worker
+
+The periodic and aperiodic reference probes now require the handler to
+STOP the numeric-error reporter, verify DORMANT, START it, and finish via
+STOP_SELF. The reporter must enter its entry point again with the same
+public ID. Returning from the original faulting operation is a failure.
+Both variants passed on x86, PReP, and LEON3 (six QEMU checks) with the
+existing transcript. No kernel changes were needed. This is a fresh
+START, not execution directly after RESUME.
+
+On STM32L475 and both Pico 2 modes the fresh-entry probe initially
+failed: the small-board dispatcher rejected START from the handler.
+The APEX delayed-start syscall used by START now admits that caller
+in NORMAL while retaining the existing native guard. The periodic and
+aperiodic process-restart variants verify a fresh entry with the same
+public ID. All twelve small-board QEMU checks passed, including the
+unchanged warm partition-restart controls.
+
+### Saved-context execution after RESUME
+
+The opt-in Hazard3 `small-apex-numeric-resume` and
+`small-apex-numeric-resume-periodic` probes issue the configured software
+divide syscall directly. The error handler observes FAULTED, calls
+RESUME, checks READY, and stops itself without stopping or starting the
+reporter. The reporter continues after the syscall with the same public
+ID. Calling the syscall directly avoids the compiler helper's deliberate
+trap if it returns. Both QEMU probes and both fresh-entry controls
+passed. This verifies saved-context execution after a software numeric
+fault on Hazard3, not successful retry of a hardware faulting instruction
+or execution after RESUME on the other five ports.
+
+On STM32L475 and Pico 2 Cortex-M33, the opt-in
+`small-apex-numeric-retry` and `small-apex-numeric-retry-periodic`
+probes initially hit a kernel fault after the handler resumed the
+worker. UsageFault entry had not saved a resumable worker context.
+Configured divide recovery now validates the worker stack and saves
+the exception context; other fault paths still discard it. Both
+process types on each target retried the same divide and dispatched
+the handler again without re-entering the worker. The handler then
+stopped the process. This does not demonstrate successful division.
+
+All ten numeric QEMU checks passed, including the process and
+partition restart controls. The STM32 single-partition fault control
+and Pico Cortex-M33 handler control also passed. The separate STM32
+usage-fault control timed out on both the patch and parent 56391990.
+The reference-port coverage is recorded below.
+
+The opt-in `arinc653_error_fault_retry` and
+`arinc653_error_fault_retry_aperiodic` probes now verify saved-context
+execution on x86, PReP and LEON3. The second numeric fault must come
+from the same worker without re-entering its entry point. The PReP
+probes originally stalled: after being resumed, the saved kernel
+continuation fell into the program-exception fallback loop. The
+recognized numeric trap now returns through the existing exception
+exit; unrecognized program exceptions still take the fallback path.
+Both probes and both fresh-start controls passed on all three ports
+(12 QEMU checks). Saved-context execution after RESUME is now verified
+on all six targets for the configured numeric-fault paths, not for
+other fault classes or successful completion of the faulting divide.
+
+### Shared process-error record creation
+
+Kernel-detected and application-raised process errors now use one
+record writer. It initializes the thread, address and payload before
+publishing the error kind; Cortex-M and Hazard3 no longer modify the
+record after declaring a numeric fault. The host routing test, x86
+application-error control and configured numeric-fault probes on all
+six QEMU targets passed.
+
+This still uses one pending record per partition. Part 1-5 §3.8.2.3
+requires FIFO consumption and a fresh handler entry if errors remain
+after the handler completes. Completion without calling
+GET_ERROR_STATUS is a separate ILLEGAL_REQUEST case; it must not be
+inferred solely from a nonempty backlog.
+
+### Tracking GET_ERROR_STATUS per handler invocation
+
+APEX GET_ERROR_STATUS now marks the current invocation as having
+called it, even when it returns NO_ACTION. A native peek does not
+mark it. The scheduler clears the marker on fresh handler activation,
+and partition initialization and restart clear it too. Completing
+without a read still reports ILLEGAL_REQUEST for an unread pending
+error. Pending storage remains one record; the marker is independent
+of that storage so a future nonempty FIFO will not imply an unread
+handler invocation.
+
+The host routing test covers the native peek, consuming read, and
+empty APEX read. The unread and normal-completion probes passed on
+all six QEMU targets, along with the x86 application-error control.
+
+### Pending process-error FIFO groundwork
+
+The bounded internal FIFO is host-tested for mixed numeric and binary
+application reports, non-consuming peek, FIFO dequeue across wrap,
+full-queue rejection without overwriting existing reports, and reset.
+The routing host test still passes. The four-slot primitive is not yet
+wired into partition runtime state or enabled in any deployment.
+Overflow routing and backlog redispatch are not verified. In particular,
+a STOP_SELF on x86 or PReP must switch away from the handler before its
+saved initial context can be rebuilt.
+
+### Runtime process-error FIFO and handler redispatch
+
+Single-core partitions now retain four pending reports in arrival
+order. APEX GET_ERROR_STATUS consumes the oldest report; the native
+getter peeks. Partition restart resets the queue. A full push leaves
+the queued reports intact and notifies partition HM with POK's
+partition-handler error kind. This is POK's bounded overflow policy.
+Multicore retains the existing single-record path.
+
+On STOP_SELF with reports still pending, an APEX handler switches to
+idle before the next election rebuilds its initial context. Completion
+without calling GET_ERROR_STATUS still reports ILLEGAL_REQUEST for
+the unread report. The opt-in arinc653_error_backlog probe seeds two
+kernel reports through its test callback while the handler runs. The
+guest consumes them in arrival order in two fresh invocations, and
+the reporter does not run until the backlog is empty. The probe and
+unread-error control passed on all six QEMU targets (12 checks); the
+host FIFO and routing checks and the x86 application-error control
+also passed. Overflow recovery, restart with queued reports, and
+delivery from independent reporters remain unverified.
+
+### Process-error FIFO overflow notification
+
+The opt-in arinc653_error_backlog_overflow probe fills all four slots
+and injects a fifth report. On all six QEMU targets, partition HM
+receives exactly one partition-handler notification and returns.
+The handler then consumes the original four reports in FIFO order in
+fresh invocations; the rejected fifth report is not delivered, and
+the reporter resumes only after the queue is empty. All 12 checks
+passed, including the unchanged backlog controls. This verifies
+notification and preservation, not a recovery action taken by the
+overflow callback or partition restart with reports still queued.
+
+### Warm restart with a full process-error FIFO
+
+The opt-in arinc653_error_backlog_restart probe uses a configured
+partition HM callback to take a warm restart on the fifth report.
+On all six QEMU targets the old handler and reporter did not resume.
+The fresh initializer observed WARM_START and HM_PARTITION_RESTART;
+a new reporter delivered one application error, and the next
+GET_ERROR_STATUS returned NO_ACTION, confirming the four old queued
+reports were gone. The returning-overflow controls passed on all six
+targets, and the existing application-error HM warm-restart controls
+also passed on x86, PReP, and LEON3 (15 focused QEMU checks). No
+production policy changed. Independent reporters and cold restart
+with a full FIFO are not covered by this probe.
+
+### Cold restart with a full process-error FIFO
+
+The opt-in arinc653_error_backlog_cold_restart variant selects cold
+recovery from the same full-FIFO notification. On all six QEMU
+targets the old handler and reporter did not resume, the fresh
+initializer observed COLD_START and HM_PARTITION_RESTART, and the
+new handler consumed only the newly raised application error before
+GET_ERROR_STATUS returned NO_ACTION. All twelve focused checks
+passed, including the unchanged warm transcripts. No production
+policy changed. The seeded backlog still does not verify errors
+arriving from independent reporters.
+
+### FIFO attribution from distinct reporters
+
+The host routing test drives the real application and numeric error
+writers with two distinct native reporter IDs before dispatch. The
+handler consumes all three reports in arrival order with their
+original IDs, message lengths and binary contents despite the sender
+reusing its buffer. A rejected non-handler read and reset of a
+different partition do not affect those reports. Both host tests
+passed. The harness stubs scheduler activation, so this is not
+end-to-end QEMU scheduling evidence for two independent reporters;
+the six-target backlog probe uses kernel-injected reports instead.
+
+### GET_TIME in YAML deployments
+
+Part 1-5 §3.4.2.3 reads the system clock shared by the module.
+The YAML guest generator emitted the APEX time API for arinc653_time,
+but its kernel output did not enable GETTICK unless another feature
+required it. The timing fixtures masked that mismatch with a Meson
+override. The kernel generator now emits GETTICK when any partition
+enables arinc653_time, and the FIFO/RR timing fixtures use that output
+without the override. Generator doctests cover enabling the API
+without requesting a timer, and all six reference fixture headers
+emit GETTICK. Both scheduling variants pass on x86, PReP, and LEON3,
+including the existing comparison with native clock readings.
+Cortex-M and Hazard3 already expose their checked GETTICK path;
+their runtime dispatch is unchanged. This check is not a two-partition
+comparison of the shared clock.
+
+### Module clock across two partitions
+
+The opt-in arinc653_module_clock fixture enables arinc653_time in
+both partitions without the Meson clock override. In the first
+40 ms slot, partition 1 samples the clock after 15 ms. At its first
+entry, partition 2 must already see module time in its own 40–80 ms
+slot, rather than a clock reset at its entry. Each public sample
+also has to fall between native clock reads in that partition.
+Both markers appeared in order on all six QEMU targets. The
+existing IDLE fixture and production timing code are unchanged.
+
+### Blackboard redisplay before a granted reader resumes
+
+The x86, PReP, and LEON3 lifecycle fixture now runs a second
+two-reader pass for Part 1-5 §3.7.2.2.3. After the first display
+grants both readers, the controller clears the board and resumes
+one reader. That reader gets the first value. The controller then
+displays a different value and clears again while the second reader
+is suspended. Fresh polling still reports an empty board, but the
+second reader gets the last written value on RESUME. All three
+QEMU runs passed with unchanged transcripts. The original
+same-display case still runs. This particular redisplay sequence
+has not yet run on STM32L475 or either Pico 2 port.
+
+The STM32L475 and both Pico 2 suspend fixtures now run the same
+redisplay sequence in a second pass. Both readers first receive a
+grant for 42 while suspended. Only the first reader resumes before
+the controller displays 73 and clears the board again. The second
+reader gets 73 on its own RESUME, and fresh polls see an empty
+board. All nine small-board QEMU checks passed, including the
+blocking and STOP controls. Redisplay coverage now spans all six
+targets; no production code or expected transcripts changed.
+
+### Nonpositive APEX buffer sends and handler-only small deployments
+
+The shared capacity fixture now checks SEND_BUFFER with lengths
+zero and negative one on both empty and full buffers. Both calls
+return INVALID_PARAM, preserve occupancy and waiter counts, and
+leave the valid 512-message FIFO sequence intact. The reference
+legacy and reservation-backed variants matched their transcripts,
+and all three small-board polling variants passed.
+
+The small-board polling configuration exposed a build failure:
+it enables APEX error handlers but not ordinary APEX workers.
+The handler restart code needs an initial context in this profile
+as well. The architecture declaration, thread field, and context
+initialization now share that feature guard. The three polling
+fixtures and three handler backlog controls passed with the fix.

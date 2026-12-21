@@ -10,14 +10,20 @@
 --
 --                                      Copyright (c) 2007-2025 POK team
 
+with Ada.Unchecked_Conversion;
 with APEX; use APEX;
 with APEX.Health_Monitoring; use APEX.Health_Monitoring;
 with APEX.Partitions; use APEX.Partitions;
+with APEX.Processes;
 with APEX.Sampling_Ports; use APEX.Sampling_Ports;
 with APEX.Timing; use APEX.Timing;
 with System.Storage_Elements; use System.Storage_Elements;
 
 package body Probe is
+   use type Interfaces.C.int;
+   function Process_Id_Value is new Ada.Unchecked_Conversion
+     (APEX.Processes.Process_Id_Type, Interfaces.C.int);
+
    function Run return Interfaces.C.int is
       RC : Return_Code_Type;
       Clock : System_Time_Type;
@@ -41,8 +47,9 @@ package body Probe is
       end if;
       Get_Error_Status (Fault, RC);
       if RC /= No_Error or else Fault.Error_Code /= Memory_Violation
+        or else Process_Id_Value (Fault.Failed_Process_Id) /= 17
         or else Fault.Length /= 1 or else To_Integer (Fault.Failed_Address) /= 16#1234#
-        or else Fault.Message (0) /= 42
+        or else Fault.Message (0) /= 42 or else Fault.Message (127) /= 24
       then
          return 3;
       end if;

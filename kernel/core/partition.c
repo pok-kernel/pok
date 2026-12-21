@@ -148,10 +148,7 @@ void pok_partition_reinit(const uint8_t pid) {
                    // just for init
 
   pok_partitions[pid].thread_error = 0;
-  pok_partitions[pid].error_status.failed_thread = 0;
-  pok_partitions[pid].error_status.failed_addr = 0;
-  pok_partitions[pid].error_status.error_kind = POK_ERROR_KIND_INVALID;
-  pok_partitions[pid].error_status.msg_size = 0;
+  pok_error_reset(pid);
 
   pok_loader_load_partition(
       pid, pok_partitions[pid].base_addr - pok_partitions[pid].base_vaddr,
@@ -278,10 +275,7 @@ pok_ret_t pok_partition_init() {
 #endif
 
     pok_partitions[i].thread_error = 0;
-    pok_partitions[i].error_status.failed_thread = 0;
-    pok_partitions[i].error_status.failed_addr = 0;
-    pok_partitions[i].error_status.error_kind = POK_ERROR_KIND_INVALID;
-    pok_partitions[i].error_status.msg_size = 0;
+    pok_error_reset(i);
 
     pok_loader_load_partition(i, base_addr - base_vaddr, &program_entry);
     /*

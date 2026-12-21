@@ -273,6 +273,29 @@ path.write_text(text + f"\nuint32_t pok_ports_names_max_len = {max(map(len, name
 PYTHON
 fi
 
+if [[ $example == exceptions-handled ]]; then
+  # The registered handler starts dormant. Handle the first error on entry
+  # rather than stopping the newly dispatched handler before it can read it.
+  python3 - <<'PYTHON'
+from pathlib import Path
+
+for part in ("pr1", "pr2"):
+    path = Path("generated-code/cpu") / part / "main.c"
+    text = path.read_text()
+    old = "    pok_thread_stop_self ();"
+    read = "    pok_error_get (&(error_status));"
+    lines = text.splitlines(keepends=True)
+    matches = [
+        i for i in range(len(lines) - 1)
+        if lines[i].rstrip() == old and lines[i + 1].rstrip() == read
+    ]
+    if len(matches) != 1:
+        raise SystemExit(f"Unexpected Ocarina recovery handler: {path}")
+    del lines[matches[0]]
+    path.write_text("".join(lines))
+PYTHON
+fi
+
 case "$example" in
   esterel|lustre-academic|simulink)
     python3 "$src/build-aux/ocarina/adapt-language-example.py" "$example" "generated-code/${nodes[0]}"

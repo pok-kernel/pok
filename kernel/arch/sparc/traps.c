@@ -69,6 +69,7 @@ void trap_handler(unsigned int pc, unsigned int npc, unsigned int psr,
       POK_CURRENT_PARTITION.thread_error != 0 &&
       POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error) {
     pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
+    pok_sched_fault_thread(POK_SCHED_CURRENT_THREAD);
     pok_sched_activate_error_thread();
   } else if (pok_sparc_isr[trap_nb] != NULL) {
     pok_sparc_isr[trap_nb]();

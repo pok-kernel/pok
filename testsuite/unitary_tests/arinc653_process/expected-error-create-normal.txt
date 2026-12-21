@@ -1,0 +1,2 @@
+[apex-error-fallback] New handler rejected in NORMAL
+[apex-error-fallback] Partition HM received error without process handler

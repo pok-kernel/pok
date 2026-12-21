@@ -237,7 +237,8 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].entry = attr->entry;
   pok_threads[id].init_stack_addr = stack_vaddr;
 #if defined(__i386__) || defined(__powerpc__) || defined(__sparc__) ||         \
-    defined(POK_NEEDS_SMALL_APEX_WORKER)
+    defined(POK_NEEDS_SMALL_APEX_WORKER) ||                                    \
+    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
   pok_threads[id].initial_context = pok_threads[id].sp;
 #endif
   *thread_id = id;
@@ -593,6 +594,8 @@ pok_ret_t pok_thread_resume_apex(uint32_t id) {
       id >= POK_CURRENT_PARTITION.thread_index_high ||
       id == POK_SCHED_CURRENT_THREAD)
     return POK_ERRNO_PARAM;
+  if (pok_threads[id].state == POK_STATE_FAULTED)
+    return pok_thread_resume(id);
   if (pok_threads[id].state == POK_STATE_STOPPED ||
       (pok_threads[id].period != 0 &&
        pok_threads[id].period != INFINITE_TIME_VALUE))
@@ -635,6 +638,10 @@ pok_ret_t pok_thread_stop_apex(uint32_t id) {
     return POK_ERRNO_PARAM;
   if (pok_threads[id].state == POK_STATE_STOPPED)
     return POK_ERRNO_READY;
+  if (pok_threads[id].state == POK_STATE_FAULTED) {
+    pok_sched_stop_thread(id);
+    return POK_ERRNO_OK;
+  }
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
   if (pok_threads[id].apex_sem_wait &&
       ((pok_threads[id].apex_sem_buffer_wait &&

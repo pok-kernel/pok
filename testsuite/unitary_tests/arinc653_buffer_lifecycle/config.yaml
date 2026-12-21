@@ -17,8 +17,8 @@ target:
 
 partitions:
     - name: pr1
-      features: [arinc653_process, arinc653_time, timer, console, libc, shutdown]
-      events: 1
+      features: [arinc653_process, arinc653_buffer, arinc653_time, timer, console, libc, shutdown]
+      buffers: 3
       scheduler: fifo
       threads:
           count: 5

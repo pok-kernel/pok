@@ -115,6 +115,24 @@ option('prep_apex_buffer', type: 'boolean', value: false,
 option('leon3_mutex_ceiling', type: 'boolean', value: false,
   description: 'Build the priority-ceiling mutex fixture on SPARC LEON3')
 
+option('apex_buffer_copy_waiter_probe', type: 'boolean', value: false,
+  description: 'Check the APEX buffer copy-lock waiter count')
+
+option('apex_buffer_stop_while_copy_waiting_probe', type: 'boolean', value: false,
+  description: 'Probe STOP while a sender has a slot but is waiting for the copy lock')
+
+option('apex_buffer_stop_before_copy_probe', type: 'boolean', value: false,
+  description: 'Probe STOP after buffer acquisition but before copying')
+
+option('apex_buffer_stop_after_publish_probe', type: 'boolean', value: false,
+  description: 'Check STOP immediately after paired buffer publication and copy-lock release')
+
+option('apex_buffer_stop_before_publish_probe', type: 'boolean', value: false,
+  description: 'Probe STOP after ring mutation but before buffer publication')
+
+option('apex_buffer_stop_before_staging_probe', type: 'boolean', value: false,
+  description: 'Probe STOP after ring mutation but before staging publication')
+
 option('apex_framed_queue_waiter_probe', type: 'boolean', value: false,
   description: 'Build the generic framed FIFO waiter-order probe')
 

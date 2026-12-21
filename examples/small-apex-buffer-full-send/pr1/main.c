@@ -67,7 +67,15 @@ static void waiter(void) {
   GET_TIME(&ended, &rc);
   if (rc != NO_ERROR || ended - started < 2000000)
     finish("finite send returned before its deadline");
+#ifdef POK_APEX_BUFFER_SUSPEND_TEST
   ready_for_drain = 1;
+  send_value(99, 20000000, &rc);
+  if (!resume_requested || rc != TIMED_OUT)
+    finish("suspended finite sender did not time out after RESUME");
+  ready_for_drain = 2;
+#else
+  ready_for_drain = 1;
+#endif
   send_value(33, INFINITE_TIME_VALUE, &rc);
 #ifdef POK_APEX_BUFFER_SENDER_STOP_TEST
   finish("stopped sender ran again");
@@ -93,6 +101,17 @@ static void waiter(void) {
 #endif
 }
 
+static void check_sender_waiters(MESSAGE_RANGE_TYPE count) {
+  BUFFER_STATUS_TYPE status = {.WAITING_PROCESSES = -1};
+  RETURN_CODE_TYPE rc;
+  GET_BUFFER_STATUS(buffer, &status, &rc);
+  if (rc != NO_ERROR || status.WAITING_PROCESSES != count) {
+    printf("[buffer] sender waiter count: expected %d, got %d (rc %d)\n",
+           (int)count, (int)status.WAITING_PROCESSES, (int)rc);
+    finish("buffer status reports the wrong sender waiter count");
+  }
+}
+
 static void signaler(void) {
   RETURN_CODE_TYPE rc;
   for (int i = 0; i < 20; ++i) {
@@ -104,18 +123,67 @@ static void signaler(void) {
       GET_PROCESS_STATUS(sender_id, &status, &rc);
       if (rc != NO_ERROR || status.PROCESS_STATE != WAITING)
         finish("sender was not waiting before drain");
+      check_sender_waiters(1);
+#ifdef POK_APEX_BUFFER_SUSPEND_TEST
+      if (ready_for_drain == 1) {
+        SUSPEND(sender_id, &rc);
+        if (rc != NO_ERROR)
+          finish("SUSPEND rejected finite sender");
+        check_sender_waiters(1);
+        TIMED_WAIT(30000000, &rc);
+        if (rc != NO_ERROR || ready_for_drain != 1)
+          finish("finite sender ran before RESUME");
+        GET_PROCESS_STATUS(sender_id, &status, &rc);
+        if (rc != NO_ERROR || status.PROCESS_STATE != WAITING)
+          finish("expired sender did not stay suspended");
+        check_sender_waiters(0);
+        resume_requested = 1;
+        RESUME(sender_id, &rc);
+        if (rc != NO_ERROR)
+          finish("RESUME rejected expired sender");
+        TIMED_WAIT(1000000, &rc);
+        if (rc != NO_ERROR || ready_for_drain != 2)
+          finish("expired sender did not reach its next wait");
+        resume_requested = 0;
+        continue;
+      }
+#endif
 #ifdef POK_APEX_BUFFER_SENDER_STOP_TEST
+#ifdef POK_APEX_BUFFER_STOP_GRANT_PROBE
+      SUSPEND(sender_id, &rc);
+      if (rc != NO_ERROR)
+        finish("could not suspend buffer waiter before grant");
+      check_sender_waiters(1);
+#else
       STOP(sender_id, &rc);
       if (rc != NO_ERROR)
         finish("STOP rejected blocked sender");
+      check_sender_waiters(0);
+#endif
 #elif defined(POK_APEX_BUFFER_SUSPEND_TEST)
       SUSPEND(sender_id, &rc);
       if (rc != NO_ERROR)
         finish("SUSPEND rejected blocked sender");
+      check_sender_waiters(1);
 #endif
       if (receive_value() != 11)
         finish("full FIFO lost its oldest message");
+      check_sender_waiters(0);
 #ifdef POK_APEX_BUFFER_SENDER_STOP_TEST
+#ifdef POK_APEX_BUFFER_STOP_GRANT_PROBE
+      send_value(44, 0, &rc);
+      if (rc != NOT_AVAILABLE)
+        finish("later sender took a reserved slot");
+      STOP(sender_id, &rc);
+      if (rc != NO_ERROR)
+        finish("STOP rejected granted sender");
+      send_value(44, 0, &rc);
+      if (rc != NO_ERROR || receive_value() != 22 || receive_value() != 44)
+        finish("STOP lost a reserved slot");
+      send_value(22, 0, &rc);
+      if (rc != NO_ERROR)
+        finish("could not restore queue for baseline checks");
+#endif
       TIMED_WAIT(2000000, &rc);
       if (rc != NO_ERROR)
         finish("post-STOP wait failed");
@@ -132,7 +200,11 @@ static void signaler(void) {
       send_value(44, 0, &rc);
       if (rc != NO_ERROR || receive_value() != 44)
         finish("cancelled sender leaked a slot");
+#ifdef POK_APEX_BUFFER_STOP_GRANT_PROBE
+      finish("stopped sender grant reclaimed");
+#else
       finish("stopped sender cancellation verified");
+#endif
 #elif defined(POK_APEX_BUFFER_SUSPEND_TEST)
       TIMED_WAIT(2000000, &rc);
       if (rc != NO_ERROR)

@@ -182,8 +182,21 @@ static void syscall(struct context *ctx, uint32_t pid) {
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
   case POK_SMALL_EVENT_WAIT_SVC:
-    result = pok_small_event_wait(pid, arity, addr, length);
+    result = pok_small_event_wait(pid, arity, addr, (uint64_t)length * 1000);
     break;
+  case POK_SMALL_EVENT_WAIT_NS_SVC:
+    result = pok_small_event_wait_ns(pid, arity, addr, length, REGION_SIZE);
+    break;
+  case POK_SMALL_EVENT_WAITER_COUNT_SVC:
+    result =
+        pok_small_event_waiter_count(pid, arity, addr, length, REGION_SIZE);
+    break;
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+  case POK_SMALL_BLACKBOARD_WAITER_COUNT_SVC:
+    result = pok_small_blackboard_waiter_count(pid, arity, addr, length,
+                                               REGION_SIZE);
+    break;
+#endif
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(pid, arity, addr, length);
     if (result == POK_ERRNO_OK && length == POK_SMALL_EVENT_SET) {

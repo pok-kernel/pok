@@ -22,8 +22,6 @@
 #include <arinc653/semaphore.h>
 #include <arinc653/types.h>
 
-#include "time-conversion.h"
-
 #include <core/semaphore.h>
 #include <libc/string.h>
 #include <types.h>
@@ -52,6 +50,17 @@ static pok_bool_t valid_semaphore_id(SEMAPHORE_ID_TYPE id) {
   return id >= 0 && (uint32_t)id < POK_CONFIG_ARINC653_NB_SEMAPHORES;
 }
 
+static pok_bool_t configured_semaphore_id(const char *name,
+                                          SEMAPHORE_ID_TYPE *id) {
+  for (uint16_t i = 0; i < POK_CONFIG_ARINC653_NB_SEMAPHORES; ++i) {
+    if (strcmp(pok_arinc653_semaphores_names[i], name) == 0) {
+      *id = i;
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
 void CREATE_SEMAPHORE(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
                       SEMAPHORE_VALUE_TYPE CURRENT_VALUE,
                       SEMAPHORE_VALUE_TYPE MAXIMUM_VALUE,
@@ -59,7 +68,7 @@ void CREATE_SEMAPHORE(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
                       SEMAPHORE_ID_TYPE *SEMAPHORE_ID,
                       RETURN_CODE_TYPE *RETURN_CODE) {
 
-  RETURN_CODE_TYPE return_code_name;
+  SEMAPHORE_ID_TYPE id;
   pok_sem_id_t sem_id;
   pok_ret_t core_ret;
 
@@ -67,24 +76,16 @@ void CREATE_SEMAPHORE(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
 
   *RETURN_CODE = INVALID_CONFIG;
 
-  GET_SEMAPHORE_ID(SEMAPHORE_NAME, SEMAPHORE_ID, &return_code_name);
-
-  if (return_code_name == INVALID_CONFIG) {
-    *RETURN_CODE = INVALID_CONFIG;
+  if (!configured_semaphore_id(SEMAPHORE_NAME, &id))
     return;
-  }
 
-  if (!valid_semaphore_id(*SEMAPHORE_ID)) {
-    *RETURN_CODE = INVALID_CONFIG;
-    return;
-  }
-
-  if (pok_arinc653_semaphores_layers[*SEMAPHORE_ID].ready) {
+  if (pok_arinc653_semaphores_layers[id].ready) {
+    *SEMAPHORE_ID = id;
     *RETURN_CODE = NO_ACTION;
     return;
   }
 
-  if (CURRENT_VALUE < 0 || MAXIMUM_VALUE <= 0 ||
+  if (CURRENT_VALUE < 0 || MAXIMUM_VALUE < 0 ||
       MAXIMUM_VALUE > MAX_SEMAPHORE_VALUE || CURRENT_VALUE > MAXIMUM_VALUE) {
     *RETURN_CODE = INVALID_PARAM;
     return;
@@ -105,13 +106,14 @@ void CREATE_SEMAPHORE(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
   core_ret = pok_sem_create(&sem_id, CURRENT_VALUE, MAXIMUM_VALUE, discipline);
 
   if (core_ret != POK_ERRNO_OK) {
-    *RETURN_CODE = INVALID_PARAM;
+    *RETURN_CODE = core_ret == POK_ERRNO_MODE ? INVALID_MODE : INVALID_CONFIG;
     return;
   }
 
-  pok_arinc653_semaphores_layers[*SEMAPHORE_ID].ready = 1;
-  pok_arinc653_semaphores_layers[*SEMAPHORE_ID].core_id = sem_id;
+  pok_arinc653_semaphores_layers[id].ready = 1;
+  pok_arinc653_semaphores_layers[id].core_id = sem_id;
 
+  *SEMAPHORE_ID = id;
   *RETURN_CODE = NO_ERROR;
 }
 
@@ -127,6 +129,11 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
     return;
   }
 
+  if (TIME_OUT < INFINITE_TIME_VALUE) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+
   const pok_sem_id_t core_id =
       pok_arinc653_semaphores_layers[SEMAPHORE_ID].core_id;
   if (TIME_OUT == 0) {
@@ -136,9 +143,8 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
                                                        : INVALID_PARAM;
     return;
   }
-  const uint64_t timeout_us =
-      TIME_OUT == INFINITE_TIME_VALUE ? 0 : apex_ns_to_us_ceil(TIME_OUT);
-  core_ret = pok_sem_wait_apex(core_id, timeout_us);
+  const uint64_t timeout_ns = TIME_OUT == INFINITE_TIME_VALUE ? 0 : TIME_OUT;
+  core_ret = pok_sem_wait_apex_ns(core_id, timeout_ns);
 
   *RETURN_CODE = INVALID_PARAM;
 
@@ -148,6 +154,10 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
 
   if (core_ret == POK_ERRNO_TIMEOUT) {
     *RETURN_CODE = TIMED_OUT;
+  }
+
+  if (core_ret == POK_ERRNO_MODE) {
+    *RETURN_CODE = INVALID_MODE;
   }
 }
 
@@ -178,18 +188,13 @@ void SIGNAL_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID,
 void GET_SEMAPHORE_ID(SEMAPHORE_NAME_TYPE SEMAPHORE_NAME,
                       SEMAPHORE_ID_TYPE *SEMAPHORE_ID,
                       RETURN_CODE_TYPE *RETURN_CODE) {
-  uint16_t i;
-
+  SEMAPHORE_ID_TYPE id;
   CHECK_SEM_INIT;
-
   *RETURN_CODE = INVALID_CONFIG;
-
-  for (i = 0; i < POK_CONFIG_ARINC653_NB_SEMAPHORES; i++) {
-    if (strcmp(pok_arinc653_semaphores_names[i], SEMAPHORE_NAME) == 0) {
-      *SEMAPHORE_ID = i;
-      *RETURN_CODE = NO_ERROR;
-      break;
-    }
+  if (configured_semaphore_id(SEMAPHORE_NAME, &id) &&
+      pok_arinc653_semaphores_layers[id].ready) {
+    *SEMAPHORE_ID = id;
+    *RETURN_CODE = NO_ERROR;
   }
 }
 

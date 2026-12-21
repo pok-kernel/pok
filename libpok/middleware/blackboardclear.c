@@ -15,6 +15,7 @@
 #ifdef POK_NEEDS_MIDDLEWARE
 #ifdef POK_NEEDS_BLACKBOARDS
 
+#include <core/event.h>
 #include <errno.h>
 #ifdef POK_NEEDS_BLACKBOARD_BLOCKING
 #include <core/semaphore.h>
@@ -50,6 +51,25 @@ pok_ret_t pok_blackboard_clear(const pok_blackboard_id_t id) {
   return rc == POK_ERRNO_OK ? unlock : rc;
 #else
   return POK_ERRNO_OK;
+#endif
+}
+
+pok_ret_t pok_blackboard_clear_apex(pok_blackboard_id_t id) {
+  if (id >= POK_CONFIG_NB_BLACKBOARDS || !pok_blackboards[id].ready)
+    return POK_ERRNO_EINVAL;
+
+#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
+    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
+  return pok_blackboard_clear(id);
+#else
+  /* The legacy event doubles as the lock for the message state. Clearing
+   * changes that state without broadcasting to readers. */
+  const pok_event_id_t event = pok_blackboards[id].lock;
+  const pok_ret_t rc = pok_event_lock(event);
+  if (rc != POK_ERRNO_OK)
+    return rc;
+  pok_blackboards[id].empty = TRUE;
+  return pok_event_unlock(event);
 #endif
 }
 

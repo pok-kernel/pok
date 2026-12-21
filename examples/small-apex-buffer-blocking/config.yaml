@@ -16,7 +16,7 @@ target:
 
 partitions:
     - name: pr1
-      buffers: 1
+      buffers: 2
       features: [buffer_blocking, console, libc, shutdown, arinc653_buffer, arinc653_process, arinc653_partition, arinc653_time, timer]
       threads: {count: 3, features: [sleep]}
       size: 32kB

@@ -16,8 +16,11 @@ target:
 
 partitions:
     - name: pr1
-      features: [console, libc, shutdown, arm_fifo, arinc653_error, arinc653_time, arinc653_process, arinc653_partition]
-      threads: {count: 3, features: [sleep]}
+      features: [console, libc, shutdown, arm_fifo, arinc653_error, arinc653_event, arinc653_buffer, buffer_blocking, arinc653_semaphore, arinc653_time, arinc653_process, arinc653_partition]
+      buffers: 1
+      events: 1
+      semaphores: 3
+      threads: {count: 5, extended_stack: true, features: [sleep]}
       size: 32kB
       objects: [main.o]
 

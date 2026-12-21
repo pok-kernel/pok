@@ -37,4 +37,38 @@ pok_ret_t pok_sem_signal_apex(pok_sem_id_t id) {
   return sem_signal(id, LOCKOBJ_OPERATION_SEM_SIGNAL);
 }
 
+pok_ret_t pok_sem_begin_buffer_copy(pok_sem_id_t copy_lock, void *ring) {
+  pok_lockobj_lockattr_t attr = {
+      .operation = LOCKOBJ_OPERATION_SEM_BEGIN_BUFFER_COPY,
+      .obj_kind = POK_LOCKOBJ_KIND_SEMAPHORE,
+      .timeout = (uint32_t)ring,
+  };
+  return pok_syscall2(POK_SYSCALL_LOCKOBJ_OPERATION, copy_lock,
+                      (uint32_t)&attr);
+}
+
+static pok_ret_t buffer_publication(pok_sem_id_t published,
+                                    pok_sem_id_t copy_lock,
+                                    pok_lockobj_operation_t op) {
+  pok_lockobj_lockattr_t attr = {
+      .operation = op,
+      .obj_kind = POK_LOCKOBJ_KIND_SEMAPHORE,
+      .timeout = copy_lock,
+  };
+  return pok_syscall2(POK_SYSCALL_LOCKOBJ_OPERATION, (uint32_t)published,
+                      (uint32_t)&attr);
+}
+
+pok_ret_t pok_sem_stage_buffer_publication(pok_sem_id_t published,
+                                           pok_sem_id_t copy_lock) {
+  return buffer_publication(published, copy_lock,
+                            LOCKOBJ_OPERATION_SEM_STAGE_BUFFER_PUBLICATION);
+}
+
+pok_ret_t pok_sem_complete_buffer(pok_sem_id_t published,
+                                  pok_sem_id_t copy_lock) {
+  return buffer_publication(published, copy_lock,
+                            LOCKOBJ_OPERATION_SEM_COMPLETE_BUFFER);
+}
+
 #endif

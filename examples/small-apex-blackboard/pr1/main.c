@@ -46,9 +46,9 @@ int main(void) {
   APEX_BYTE first[4] = {1, 2, 3, 4};
   APEX_BYTE latest[2] = {5, 6};
   APEX_BYTE out[4] = {0};
-  MESSAGE_SIZE_TYPE length;
+  MESSAGE_SIZE_TYPE length = -1;
   READ_BLACKBOARD(id, 0, out, &length, &rc);
-  if (rc != NOT_AVAILABLE)
+  if (rc != NOT_AVAILABLE || length != 0)
     return 1;
   DISPLAY_BLACKBOARD(id + 256, first, sizeof(first), &rc);
   if (rc != INVALID_PARAM)
@@ -79,7 +79,7 @@ int main(void) {
   if (rc != NO_ERROR)
     return 1;
   READ_BLACKBOARD(id, 0, out, &length, &rc);
-  if (rc != NOT_AVAILABLE)
+  if (rc != NOT_AVAILABLE || length != 0)
     return 1;
   GET_BLACKBOARD_STATUS(id, &status, &rc);
   if (rc != NO_ERROR || status.EMPTY_INDICATOR != EMPTY)

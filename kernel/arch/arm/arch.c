@@ -505,8 +505,23 @@ uint32_t pok_arm_syscall(uint32_t sp) {
   case POK_SMALL_EVENT_WAIT_SVC:
     current_sp = sp;
     frame->r0 = pok_small_event_wait(POK_CURRENT_THREAD.partition, frame->r12,
-                                     addr, frame->r2);
+                                     addr, (uint64_t)frame->r2 * 1000);
     return current_sp;
+  case POK_SMALL_EVENT_WAIT_NS_SVC:
+    current_sp = sp;
+    frame->r0 = pok_small_event_wait_ns(
+        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
+    return current_sp;
+  case POK_SMALL_EVENT_WAITER_COUNT_SVC:
+    result = pok_small_event_waiter_count(
+        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
+    break;
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+  case POK_SMALL_BLACKBOARD_WAITER_COUNT_SVC:
+    result = pok_small_blackboard_waiter_count(
+        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
+    break;
+#endif
   case POK_SMALL_EVENT_STATE_SVC:
     result = pok_small_event_state(POK_CURRENT_THREAD.partition, frame->r12,
                                    addr, frame->r2);

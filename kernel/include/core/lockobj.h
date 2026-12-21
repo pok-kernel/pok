@@ -119,7 +119,16 @@ typedef enum {
   LOCKOBJ_OPERATION_SEM_TRYWAIT = 6,
   LOCKOBJ_OPERATION_SEM_SIGNAL = 7,
   LOCKOBJ_OPERATION_SEM_WAIT_APEX = 8,
-  LOCKOBJ_OPERATION_EVENT_WAIT_APEX = 9
+  LOCKOBJ_OPERATION_EVENT_WAIT_APEX = 9,
+  LOCKOBJ_OPERATION_EVENT_CHECK_APEX_TIMEOUT = 10,
+  LOCKOBJ_OPERATION_EVENT_APEX_DEADLINE = 11,
+  LOCKOBJ_OPERATION_EVENT_WAIT_APEX_UNTIL = 12,
+  LOCKOBJ_OPERATION_SEM_WAIT_BUFFER = 13,
+  LOCKOBJ_OPERATION_SEM_COMPLETE_BUFFER = 14,
+  LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT = 15,
+  LOCKOBJ_OPERATION_SEM_BEGIN_BUFFER_COPY = 16,
+  LOCKOBJ_OPERATION_SEM_TRYWAIT_BUFFER = 17,
+  LOCKOBJ_OPERATION_SEM_STAGE_BUFFER_PUBLICATION = 18
 } pok_lockobj_operation_t;
 
 typedef struct {
@@ -132,6 +141,9 @@ typedef struct {
 pok_ret_t pok_lockobj_create(pok_lockobj_t *obj,
                              const pok_lockobj_attr_t *attr);
 pok_ret_t pok_lockobj_init();
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+void pok_lockobj_restart_partition_ipc(uint8_t pid);
+#endif
 pok_ret_t pok_lockobj_partition_create(pok_lockobj_id_t *id,
                                        const pok_lockobj_attr_t *attr);
 pok_ret_t pok_lockobj_lock(pok_lockobj_t *obj,
@@ -151,9 +163,10 @@ uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventsignal(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
-                                        const pok_lockobj_lockattr_t *attr);
+                                        pok_lockobj_lockattr_t *attr);
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id);
+void pok_lockobj_stop_buffer_transfer(uint32_t id);
 #if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
 pok_ret_t pok_lockobj_complete_apex_sem_wait(uint32_t id);
 #endif

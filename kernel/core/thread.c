@@ -201,8 +201,13 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].timer_sleep = FALSE;
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
   pok_threads[id].apex_sem_wait = NULL;
+  pok_threads[id].apex_buffer_reserved = NULL;
+  pok_threads[id].apex_buffer_copy = NULL;
+  pok_threads[id].apex_buffer_publication = NULL;
+  pok_threads[id].apex_buffer_ring = NULL;
   pok_threads[id].apex_sem_deadline = 0;
   pok_threads[id].apex_sem_granted = FALSE;
+  pok_threads[id].apex_sem_buffer_wait = FALSE;
 #if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
   pok_threads[id].apex_sem_pending = FALSE;
 #endif
@@ -589,7 +594,9 @@ pok_ret_t pok_thread_stop_apex(uint32_t id) {
     return POK_ERRNO_READY;
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
   if (pok_threads[id].apex_sem_wait &&
-      (pok_threads[id].state == POK_STATE_LOCK ||
+      ((pok_threads[id].apex_sem_buffer_wait &&
+        pok_threads[id].apex_sem_granted) ||
+       pok_threads[id].state == POK_STATE_LOCK ||
        pok_threads[id].state == POK_STATE_WAITING ||
        pok_threads[id].state == POK_STATE_SUSPENDED_SEM)) {
     if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
@@ -632,7 +639,11 @@ pok_ret_t pok_thread_stop_apex(uint32_t id) {
     return POK_ERRNO_MODE;
 #endif
   pok_threads[id].timer_sleep = FALSE;
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  pok_lockobj_stop_buffer_transfer(id);
+#else
   pok_sched_stop_thread(id);
+#endif
   return POK_ERRNO_OK;
 }
 

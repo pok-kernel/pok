@@ -18,6 +18,7 @@
 #include <core/multiprocessing.h>
 #include <core/sched.h>
 #include <errno.h>
+#include <pok-buffer-ring-state.h>
 #include <types.h>
 
 /*
@@ -72,8 +73,14 @@ typedef struct {
 #ifdef POK_NEEDS_LOCKOBJECTS
 #if POK_CONFIG_NB_PROCESSORS == 1
   struct pok_lockobj *apex_sem_wait;
+  struct pok_lockobj *apex_buffer_reserved;
+  struct pok_lockobj *apex_buffer_copy;
+  struct pok_lockobj *apex_buffer_publication;
+  pok_buffer_ring_state_t *apex_buffer_ring;
+  pok_buffer_ring_state_t apex_buffer_snapshot;
   uint64_t apex_sem_deadline;
   bool_t apex_sem_granted;
+  bool_t apex_sem_buffer_wait;
 #if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
   bool_t apex_sem_pending;
 #endif

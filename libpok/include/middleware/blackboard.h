@@ -23,10 +23,7 @@
 
 typedef struct {
   pok_size_t size;
-#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
-    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   pok_port_size_t length;
-#endif
   pok_bool_t empty;
   pok_range_t waiting_processes;
   pok_size_t index;
@@ -46,6 +43,9 @@ typedef struct {
 pok_ret_t pok_blackboard_create(char *name, const pok_size_t msg_size,
                                 pok_blackboard_id_t *id);
 
+pok_ret_t pok_blackboard_create_apex(char *name, pok_port_size_t msg_size,
+                                     pok_blackboard_id_t *id);
+
 pok_ret_t pok_blackboard_read(const pok_blackboard_id_t id,
                               const uint64_t timeout, void *data,
                               pok_port_size_t *len);
@@ -58,11 +58,16 @@ pok_ret_t pok_blackboard_display(const pok_blackboard_id_t id,
                                  const pok_port_size_t len);
 
 pok_ret_t pok_blackboard_clear(const pok_blackboard_id_t id);
+pok_ret_t pok_blackboard_clear_apex(pok_blackboard_id_t id);
 
 pok_ret_t pok_blackboard_id(char *name, pok_blackboard_id_t *id);
+pok_ret_t pok_blackboard_id_apex(char *name, pok_blackboard_id_t *id);
 
 pok_ret_t pok_blackboard_status(const pok_blackboard_id_t id,
                                 pok_blackboard_status_t *status);
+pok_ret_t pok_blackboard_status_apex(pok_blackboard_id_t id,
+                                     pok_blackboard_status_t *status,
+                                     uint32_t *waiting);
 #endif
 #endif
 #endif

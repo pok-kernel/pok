@@ -47,31 +47,41 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
   }
 
 #ifdef POK_NEEDS_BLACKBOARD_BLOCKING
-  (void)apex;
-  if (!len || (timeout != ~(uint64_t)0 && timeout > 0xffffffffu))
+  if (!len || (!apex && timeout != ~(uint64_t)0 && timeout > 0xffffffffu))
     return POK_ERRNO_EINVAL;
   const bool_t finite = timeout != 0 && timeout != ~(uint64_t)0;
   pok_time_t started = 0;
   if (finite && pok_time_get(&started) != POK_ERRNO_OK)
     return POK_ERRNO_EINVAL;
+  if (apex && finite &&
+      (started > 0x7fffffffffffffffULL ||
+       timeout > 0x7fffffffffffffffULL - started))
+    return POK_ERRNO_EINVAL;
   const pok_blackboard_t *board = &pok_blackboards[id];
+  bool_t granted = FALSE;
   for (;;) {
     uint64_t remaining = 0;
-    if (finite) {
+    if (finite && !granted) {
       pok_time_t now;
       if (pok_time_get(&now) != POK_ERRNO_OK)
         return POK_ERRNO_EINVAL;
-      const uint64_t elapsed = (now - started) / 1000;
-      if (elapsed >= timeout)
+      const uint64_t elapsed = apex ? now - started : (now - started) / 1000;
+      if (elapsed >= timeout && !apex)
         return POK_ERRNO_TIMEOUT;
-      remaining = timeout - elapsed;
+      remaining = elapsed < timeout ? timeout - elapsed : 0;
     }
-    pok_ret_t rc = timeout == 0
-                       ? pok_sem_trywait(board->copy_lock)
-                       : pok_sem_wait_apex(board->copy_lock, remaining);
+    pok_ret_t rc;
+    if (timeout == 0 || (apex && finite && !remaining && !granted)) {
+      rc = pok_sem_trywait(board->copy_lock);
+      if (apex && finite && rc == POK_ERRNO_UNAVAILABLE)
+        rc = POK_ERRNO_TIMEOUT;
+    } else if (apex)
+      rc = pok_sem_wait_apex_ns(board->copy_lock, remaining);
+    else
+      rc = pok_sem_wait_apex(board->copy_lock, remaining);
     if (rc != POK_ERRNO_OK)
       return rc;
-    const bool_t empty = board->empty;
+    const bool_t empty = board->empty && !granted;
     if (!empty) {
       *len = board->length;
       memcpy(data, &pok_blackboards_data[board->index], *len);
@@ -85,15 +95,22 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
       pok_time_t now;
       if (pok_time_get(&now) != POK_ERRNO_OK)
         return POK_ERRNO_EINVAL;
-      const uint64_t elapsed = (now - started) / 1000;
+      const uint64_t elapsed = apex ? now - started : (now - started) / 1000;
       if (elapsed >= timeout)
         return POK_ERRNO_TIMEOUT;
       remaining = timeout - elapsed;
     }
-    rc = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC, board->lock,
-                      (uint32_t)remaining);
+    if (apex)
+      rc = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_NS_SVC,
+                        board->lock, (uint32_t)&remaining);
+    else
+      rc = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC, board->lock,
+                        (uint32_t)remaining);
     if (rc != POK_ERRNO_OK)
       return rc;
+    /* A successful APEX event wait grants the last displayed message even
+     * if CLEAR ran before this reader reacquired the copy lock. */
+    granted = apex;
   }
 #elif defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL)
   (void)apex;
@@ -108,9 +125,11 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
   const pok_event_id_t event = pok_blackboards[id].lock;
   const bool_t infinite = timeout == ~(uint64_t)0;
   pok_time_t started = 0;
+  uint64_t deadline = 0;
   pok_ret_t ret;
   if (timeout != 0 && !infinite) {
-    ret = pok_time_get(&started);
+    ret = apex ? pok_event_apex_deadline(event, timeout, &deadline)
+               : pok_time_get(&started);
     if (ret != POK_ERRNO_OK)
       return ret;
   }
@@ -124,7 +143,7 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
       return POK_ERRNO_EMPTY;
     }
     uint64_t remaining = 0;
-    if (!infinite) {
+    if (!infinite && !apex) {
       pok_time_t now;
       ret = pok_time_get(&now);
       if (ret != POK_ERRNO_OK) {
@@ -138,21 +157,21 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
       }
       remaining = timeout - elapsed;
     }
-    ret = apex ? pok_event_wait_apex(event, remaining)
+    ret = apex ? pok_event_wait_apex_until(event, deadline)
                : pok_event_wait(event, remaining);
     if (ret != POK_ERRNO_OK) {
       pok_event_unlock(event);
       return ret;
     }
+    if (apex)
+      break; /* The display grants a read even if the board is now empty. */
   }
 
-  memcpy(data, &pok_blackboards_data[pok_blackboards[id].index],
-         pok_blackboards[id].size);
-
-  pok_event_unlock(pok_blackboards[id].lock);
-
-  /* FIXME : return right size */
-  *len = pok_blackboards[id].size;
+  const pok_port_size_t length =
+      apex ? pok_blackboards[id].length : pok_blackboards[id].size;
+  memcpy(data, &pok_blackboards_data[pok_blackboards[id].index], length);
+  pok_event_unlock(event);
+  *len = length;
 
   return POK_ERRNO_OK;
 #endif

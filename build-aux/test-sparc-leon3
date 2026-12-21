@@ -19,6 +19,9 @@ elif [[ $scenario == arinc653_partition ]]; then
 elif [[ $scenario == arinc653_process || $scenario == arinc653_event_lifecycle || $scenario == arinc653_resource_lifecycle || $scenario == arinc653_blackboard_lifecycle || $scenario == arinc653_buffer_lifecycle ]]; then
   diff -u "$(dirname "$0")/../testsuite/unitary_tests/$scenario/expected.txt" \
     <(grep '^\[apex-process\] ' "$build/$scenario.log")
+elif [[ $scenario == arinc653_buffer_reservations ]]; then
+  diff -u "$(dirname "$0")/../testsuite/unitary_tests/arinc653_buffer_lifecycle/expected.txt" \
+    <(grep '^\[apex-process\] ' "$build/$scenario.log")
 elif [[ $scenario == arinc653_errors || $scenario == arinc653_errors_numeric ]]; then
   expected=expected.txt
   if [[ $scenario == arinc653_errors ]]; then

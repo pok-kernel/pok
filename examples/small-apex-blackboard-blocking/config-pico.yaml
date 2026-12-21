@@ -16,9 +16,9 @@ target:
 
 partitions:
     - name: pr1
-      blackboards: 1
+      blackboards: 2
       features: [blackboard_blocking, console, libc, shutdown, arinc653_process, arinc653_partition, arinc653_time, timer]
-      threads: {count: 3, features: [sleep]}
+      threads: {count: 4, features: [sleep]}
       size: 32kB
       objects: [main.o]
 

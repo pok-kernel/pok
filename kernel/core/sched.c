@@ -905,11 +905,23 @@ void pok_sched_lock_current_thread_timed(const uint64_t time) {
 #endif
 
 void pok_sched_stop_self(void) {
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  POK_CURRENT_THREAD.apex_buffer_reserved = NULL;
+  POK_CURRENT_THREAD.apex_buffer_copy = NULL;
+  POK_CURRENT_THREAD.apex_buffer_publication = NULL;
+  POK_CURRENT_THREAD.apex_buffer_ring = NULL;
+#endif
   POK_CURRENT_THREAD.state = POK_STATE_STOPPED;
   pok_sched_thread(TRUE);
 }
 
 void pok_sched_stop_thread(const uint32_t tid) {
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  pok_threads[tid].apex_buffer_reserved = NULL;
+  pok_threads[tid].apex_buffer_copy = NULL;
+  pok_threads[tid].apex_buffer_publication = NULL;
+  pok_threads[tid].apex_buffer_ring = NULL;
+#endif
   pok_threads[tid].apex_start_pending = FALSE;
   pok_threads[tid].state = POK_STATE_STOPPED;
 #if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1

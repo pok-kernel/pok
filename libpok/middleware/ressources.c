@@ -19,6 +19,9 @@
 #ifdef POK_NEEDS_BUFFERS
 pok_buffer_t pok_buffers[POK_CONFIG_NB_BUFFERS];
 char pok_buffers_data[POK_BUFFER_STORAGE_CAPACITY];
+#ifdef POK_NEEDS_ARINC653_BUFFER
+uint16_t pok_buffer_slot_lengths[POK_BUFFER_STORAGE_CAPACITY];
+#endif
 #endif
 
 #ifdef POK_NEEDS_BLACKBOARDS

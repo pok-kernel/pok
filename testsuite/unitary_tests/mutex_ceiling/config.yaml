@@ -16,13 +16,17 @@ target:
 
 partitions:
     - name: pr1
-      features: [console, libc, shutdown, arinc653_time]
+      features: [console, libc, shutdown, arinc653_time, arinc653_semaphore, arinc653_buffer]
+      buffers: 1
+      blackboards: 1
       mutexes: 2
+      semaphores: 1
+      events: 1
       scheduler: static
       threads:
           count: 5
           features: [sleep, suspend]
-      size: 130kB
+      size: 256kB
       objects: ["main.o"]
 
 kernel:

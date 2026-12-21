@@ -19,8 +19,10 @@
 #include <core/thread.h>
 #include <libc/stdio.h>
 
-char *pok_arinc653_semaphores_names[] = {"test"};
-static SEMAPHORE_ID_TYPE sem;
+char *pok_arinc653_semaphores_names[] = {"test", "late", "zero", "priority"};
+static SEMAPHORE_ID_TYPE sem, priority_sem;
+static SEMAPHORE_ID_TYPE ordering_sem = -1;
+static volatile PROCESS_ID_TYPE granted = -1;
 static PROCESS_ID_TYPE peers[4];
 static SYSTEM_TIME_TYPE timeout;
 static RETURN_CODE_TYPE expected_result;
@@ -45,6 +47,16 @@ static void check(bool_t valid, const char *why) {
 
 static void waiter(void) {
   RETURN_CODE_TYPE rc;
+  if (ordering_sem >= 0) {
+    PROCESS_ID_TYPE self;
+    GET_MY_ID(&self, &rc);
+    check(rc == NO_ERROR, "identify ordering waiter");
+    WAIT_SEMAPHORE(ordering_sem, INFINITE_TIME_VALUE, &rc);
+    check(rc == NO_ERROR, "ordering waiter did not get a token");
+    granted = self;
+    STOP_SELF();
+    check(FALSE, "ordering waiter STOP_SELF returned");
+  }
   waiting = TRUE;
   WAIT_SEMAPHORE(sem, timeout, &rc);
   check(rc == expected_result, "waiter returned wrong result");
@@ -67,10 +79,48 @@ static void start_waiter(PROCESS_ID_TYPE peer, SYSTEM_TIME_TYPE delay,
         "peer has not blocked on the semaphore");
 }
 
+static void verify_order(SEMAPHORE_ID_TYPE target, PROCESS_ID_TYPE first,
+                         PROCESS_ID_TYPE second, PROCESS_ID_TYPE expected) {
+  PROCESS_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  ordering_sem = target;
+  START(first, &rc);
+  check(rc == NO_ERROR, "start first ordering waiter");
+  GET_PROCESS_STATUS(first, &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == WAITING,
+        "first ordering waiter did not block");
+  START(second, &rc);
+  check(rc == NO_ERROR, "start second ordering waiter");
+  GET_PROCESS_STATUS(second, &status, &rc);
+  check(rc == NO_ERROR && status.PROCESS_STATE == WAITING,
+        "second ordering waiter did not block");
+  granted = -1;
+  SIGNAL_SEMAPHORE(target, &rc);
+  check(rc == NO_ERROR && granted == expected, "wrong first semaphore grant");
+  granted = -1;
+  SIGNAL_SEMAPHORE(target, &rc);
+  check(rc == NO_ERROR && granted == (expected == first ? second : first),
+        "wrong second semaphore grant");
+  ordering_sem = -1;
+}
+
 static void controller(void) {
   PROCESS_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
-  start_waiter(peers[0], INFINITE_TIME_VALUE, NO_ERROR);
+  SEMAPHORE_NAME_TYPE late = "late";
+  SEMAPHORE_ID_TYPE rejected = -1;
+  CREATE_SEMAPHORE(late, 0, 1, FIFO, &rejected, &rc);
+  check(rc == INVALID_MODE && rejected == -1, "new semaphore in NORMAL");
+  check(pok_thread_sleep(1000) == POK_ERRNO_OK, "clock before timeout test");
+  SIGNAL_SEMAPHORE(sem, &rc);
+  check(rc == NO_ERROR, "seed token before invalid waits");
+  WAIT_SEMAPHORE(sem, -2, &rc);
+  check(rc == INVALID_PARAM, "reject negative semaphore timeout");
+  WAIT_SEMAPHORE(sem, 0x7fffffffffffffffLL, &rc);
+  check(rc == INVALID_PARAM, "reject overflowing semaphore deadline");
+  WAIT_SEMAPHORE(sem, 0, &rc);
+  check(rc == NO_ERROR, "invalid waits must not consume the token");
+  start_waiter(peers[0], 4294967296001LL, NO_ERROR);
   RESUME(peers[0], &rc);
   check(rc == NO_ACTION, "RESUME of unsuspended semaphore waiter");
   GET_PROCESS_STATUS(peers[0], &status, &rc);
@@ -122,6 +172,10 @@ static void controller(void) {
   WAIT_SEMAPHORE(sem, 0, &rc);
   check(rc == NO_ERROR, "expired waiter consumed a later token");
 
+  verify_order(sem, peers[2], peers[0], peers[2]);
+  verify_order(priority_sem, peers[2], peers[0], peers[0]);
+  verify_order(priority_sem, peers[1], peers[0], peers[1]);
+
   printf("[apex-process] Semaphore waiter lifecycle verified\n");
   finish();
 }
@@ -133,8 +187,27 @@ int main(void) {
         "controller create");
   RETURN_CODE_TYPE rc;
   SEMAPHORE_NAME_TYPE name = "test";
+  SEMAPHORE_NAME_TYPE zero_name = "zero";
+  SEMAPHORE_ID_TYPE zero_id = -1;
+  CREATE_SEMAPHORE(zero_name, 0, -1, FIFO, &zero_id, &rc);
+  check(rc == INVALID_PARAM && zero_id == -1,
+        "reject negative semaphore maximum");
+  CREATE_SEMAPHORE(zero_name, 0, 0, FIFO, &zero_id, &rc);
+  check(rc == NO_ERROR && zero_id >= 0, "create zero-capacity semaphore");
+  SIGNAL_SEMAPHORE(zero_id, &rc);
+  check(rc == NO_ACTION, "signal zero-capacity semaphore");
+  WAIT_SEMAPHORE(zero_id, 0, &rc);
+  check(rc == NOT_AVAILABLE, "poll zero-capacity semaphore");
+  SEMAPHORE_ID_TYPE found = -1;
+  GET_SEMAPHORE_ID(name, &found, &rc);
+  check(rc == INVALID_CONFIG && found == -1, "lookup before creation");
   CREATE_SEMAPHORE(name, 0, 1, FIFO, &sem, &rc);
   check(rc == NO_ERROR, "create empty semaphore");
+  GET_SEMAPHORE_ID(name, &found, &rc);
+  check(rc == NO_ERROR && found == sem, "lookup after creation");
+  SEMAPHORE_NAME_TYPE priority_name = "priority";
+  CREATE_SEMAPHORE(priority_name, 0, 1, PRIORITY, &priority_sem, &rc);
+  check(rc == NO_ERROR, "create priority semaphore");
   PROCESS_ATTRIBUTE_TYPE process = {
       .ENTRY_POINT = waiter,
       .BASE_PRIORITY = 10,
@@ -146,6 +219,7 @@ int main(void) {
   };
   for (unsigned i = 0; i < 4; ++i) {
     process.NAME[0] = 'a' + i;
+    process.BASE_PRIORITY = i == 2 ? 9 : 10;
     CREATE_PROCESS(&process, &peers[i], &rc);
     check(rc == NO_ERROR, "create waiter");
   }

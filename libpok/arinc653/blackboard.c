@@ -17,57 +17,11 @@
 #include <arinc653/blackboard.h>
 #include <arinc653/types.h>
 
-#include "time-conversion.h"
-
 #include <middleware/blackboard.h>
 
-#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
-    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
 static bool_t backend_id_valid(BLACKBOARD_ID_TYPE id) {
   return id >= 0 && id < POK_CONFIG_NB_BLACKBOARDS;
 }
-
-static pok_ret_t backend_lookup(BLACKBOARD_NAME_TYPE name,
-                                pok_blackboard_id_t *id) {
-  const pok_ret_t result = pok_blackboard_id(name, id);
-  return result == POK_ERRNO_UNAVAILABLE ? POK_ERRNO_EINVAL : result;
-}
-
-static pok_ret_t backend_status(BLACKBOARD_ID_TYPE id,
-                                pok_blackboard_status_t *status) {
-  const pok_ret_t result = pok_blackboard_status(id, status);
-  return result == POK_ERRNO_UNAVAILABLE ? POK_ERRNO_EINVAL : result;
-}
-
-static pok_ret_t backend_clear(BLACKBOARD_ID_TYPE id) {
-  const pok_ret_t result = pok_blackboard_clear(id);
-  return result == POK_ERRNO_UNAVAILABLE ? POK_ERRNO_EINVAL : result;
-}
-#else
-static bool_t backend_id_valid(BLACKBOARD_ID_TYPE id) {
-  (void)id;
-  return TRUE;
-}
-
-static pok_ret_t backend_lookup(BLACKBOARD_NAME_TYPE name,
-                                pok_blackboard_id_t *id) {
-  (void)name;
-  (void)id;
-  return POK_ERRNO_UNAVAILABLE;
-}
-
-static pok_ret_t backend_status(BLACKBOARD_ID_TYPE id,
-                                pok_blackboard_status_t *status) {
-  (void)id;
-  (void)status;
-  return POK_ERRNO_UNAVAILABLE;
-}
-
-static pok_ret_t backend_clear(BLACKBOARD_ID_TYPE id) {
-  (void)id;
-  return POK_ERRNO_UNAVAILABLE;
-}
-#endif
 
 static RETURN_CODE_TYPE blackboard_result(pok_ret_t result) {
   switch (result) {
@@ -77,6 +31,8 @@ static RETURN_CODE_TYPE blackboard_result(pok_ret_t result) {
     return NOT_AVAILABLE;
   case POK_ERRNO_TIMEOUT:
     return TIMED_OUT;
+  case POK_ERRNO_MODE:
+    return INVALID_MODE;
   default:
     return INVALID_PARAM;
   }
@@ -90,12 +46,19 @@ void CREATE_BLACKBOARD(
   pok_blackboard_id_t core_id;
   pok_ret_t core_ret;
 
-  core_ret = pok_blackboard_create(BLACKBOARD_NAME, MAX_MESSAGE_SIZE, &core_id);
+  if (MAX_MESSAGE_SIZE <= 0) {
+    *RETURN_CODE = INVALID_PARAM;
+    return;
+  }
+  core_ret =
+      pok_blackboard_create_apex(BLACKBOARD_NAME, MAX_MESSAGE_SIZE, &core_id);
   if (core_ret == POK_ERRNO_OK) {
     *BLACKBOARD_ID = core_id;
     *RETURN_CODE = NO_ERROR;
   } else {
-    *RETURN_CODE = core_ret == POK_ERRNO_READY ? NO_ACTION : INVALID_CONFIG;
+    *RETURN_CODE = core_ret == POK_ERRNO_READY  ? NO_ACTION
+                   : core_ret == POK_ERRNO_MODE ? INVALID_MODE
+                                                : INVALID_CONFIG;
   }
 }
 
@@ -104,7 +67,7 @@ void DISPLAY_BLACKBOARD(
     /*in */ MESSAGE_ADDR_TYPE MESSAGE_ADDR, /* by reference */
     /*in */ MESSAGE_SIZE_TYPE LENGTH,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
-  if (!backend_id_valid(BLACKBOARD_ID)) {
+  if (!backend_id_valid(BLACKBOARD_ID) || LENGTH <= 0) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
@@ -129,14 +92,16 @@ void READ_BLACKBOARD(
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
-  const uint64_t timeout_us = TIME_OUT == INFINITE_TIME_VALUE
-                                  ? ~(uint64_t)0
-                                  : apex_ns_to_us_ceil(TIME_OUT);
-  core_ret = pok_blackboard_read_apex(BLACKBOARD_ID, timeout_us, MESSAGE_ADDR,
+  const uint64_t timeout_ns =
+      TIME_OUT == INFINITE_TIME_VALUE ? ~(uint64_t)0 : (uint64_t)TIME_OUT;
+  core_ret = pok_blackboard_read_apex(BLACKBOARD_ID, timeout_ns, MESSAGE_ADDR,
                                       &length);
   *RETURN_CODE = blackboard_result(core_ret);
   if (core_ret == POK_ERRNO_OK)
     *LENGTH = length;
+  else if (core_ret == POK_ERRNO_EMPTY || core_ret == POK_ERRNO_TIMEOUT ||
+           core_ret == POK_ERRNO_MODE)
+    *LENGTH = 0;
 }
 
 void CLEAR_BLACKBOARD(
@@ -146,9 +111,7 @@ void CLEAR_BLACKBOARD(
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
-  const pok_ret_t rc = backend_clear(BLACKBOARD_ID);
-  *RETURN_CODE =
-      rc == POK_ERRNO_UNAVAILABLE ? NOT_AVAILABLE : blackboard_result(rc);
+  *RETURN_CODE = blackboard_result(pok_blackboard_clear_apex(BLACKBOARD_ID));
 }
 
 void GET_BLACKBOARD_ID(
@@ -156,12 +119,10 @@ void GET_BLACKBOARD_ID(
     /*out*/ BLACKBOARD_ID_TYPE *BLACKBOARD_ID,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_blackboard_id_t id;
-  const pok_ret_t rc = backend_lookup(BLACKBOARD_NAME, &id);
+  const pok_ret_t rc = pok_blackboard_id_apex(BLACKBOARD_NAME, &id);
   if (rc == POK_ERRNO_OK)
     *BLACKBOARD_ID = id;
-  *RETURN_CODE = rc == POK_ERRNO_OK            ? NO_ERROR
-                 : rc == POK_ERRNO_UNAVAILABLE ? NOT_AVAILABLE
-                                               : INVALID_CONFIG;
+  *RETURN_CODE = rc == POK_ERRNO_OK ? NO_ERROR : INVALID_CONFIG;
 }
 
 void GET_BLACKBOARD_STATUS(
@@ -173,13 +134,14 @@ void GET_BLACKBOARD_STATUS(
     return;
   }
   pok_blackboard_status_t status;
-  const pok_ret_t rc = backend_status(BLACKBOARD_ID, &status);
+  uint32_t waiting;
+  const pok_ret_t rc =
+      pok_blackboard_status_apex(BLACKBOARD_ID, &status, &waiting);
   if (rc == POK_ERRNO_OK) {
     BLACKBOARD_STATUS->EMPTY_INDICATOR = status.empty ? EMPTY : OCCUPIED;
     BLACKBOARD_STATUS->MAX_MESSAGE_SIZE = status.msg_size;
-    BLACKBOARD_STATUS->WAITING_PROCESSES = status.waiting_processes;
+    BLACKBOARD_STATUS->WAITING_PROCESSES = waiting;
   }
-  *RETURN_CODE =
-      rc == POK_ERRNO_UNAVAILABLE ? NOT_AVAILABLE : blackboard_result(rc);
+  *RETURN_CODE = blackboard_result(rc);
 }
 #endif

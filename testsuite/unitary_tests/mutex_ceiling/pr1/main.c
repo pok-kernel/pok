@@ -12,6 +12,10 @@
  *                                      Copyright (c) 2007-2026 POK team
  */
 
+#include "../../apex-blackboard-read-check.h"
+#include "../../apex-buffer-would-block-check.h"
+#include <arinc653/event.h>
+#include <arinc653/semaphore.h>
 #include <arinc653/time.h>
 #include <core/mutex.h>
 #include <core/partition.h>
@@ -20,6 +24,14 @@
 #include <core/thread.h>
 #include <libc/stdio.h>
 
+char *pok_arinc653_events_names[] = {"test-event"};
+char *pok_arinc653_semaphores_names[] = {"test-sem"};
+static EVENT_ID_TYPE event;
+static SEMAPHORE_ID_TYPE sem;
+char *pok_buffers_names[] = {"test-buffer"};
+static BUFFER_ID_TYPE buffer;
+char *pok_blackboards_names[] = {"test-board"};
+static BLACKBOARD_ID_TYPE board;
 static pok_mutex_id_t mutex, inner;
 static uint32_t owner_id, waiter_id, witness_id;
 static volatile unsigned int stage;
@@ -58,6 +70,25 @@ static void periodic_owner(void) {
   CHECK(rc == INVALID_MODE);
   PERIODIC_WAIT(&rc);
   CHECK(rc == INVALID_MODE);
+  WAIT_SEMAPHORE(sem, 0, &rc);
+  CHECK(rc == NOT_AVAILABLE);
+  WAIT_SEMAPHORE(sem, 1000000, &rc);
+  CHECK(rc == INVALID_MODE);
+  SIGNAL_SEMAPHORE(sem, &rc);
+  CHECK(rc == NO_ERROR);
+  WAIT_SEMAPHORE(sem, 1000000, &rc);
+  CHECK(rc == NO_ERROR);
+
+  WAIT_EVENT(event, 0, &rc);
+  CHECK(rc == NOT_AVAILABLE);
+  WAIT_EVENT(event, 1000000, &rc);
+  CHECK(rc == INVALID_MODE);
+  SET_EVENT(event, &rc);
+  CHECK(rc == NO_ERROR);
+  WAIT_EVENT(event, 1000000, &rc);
+  CHECK(rc == NO_ERROR);
+  CHECK(check_buffer_would_block(buffer));
+  CHECK(apex_blackboard_check_ineligible_reader(board));
   CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
   timed_owner_checked = TRUE;
   pok_thread_stop_self();
@@ -131,6 +162,19 @@ static void create(uint32_t *id, void (*entry)(void), uint8_t prio) {
 int main(void) {
   CHECK(pok_mutex_create_ceiling(&mutex, 10) == POK_ERRNO_OK);
   CHECK(pok_mutex_create_ceiling(&inner, 12) == POK_ERRNO_OK);
+  RETURN_CODE_TYPE rc;
+  EVENT_NAME_TYPE event_name = "test-event";
+  SEMAPHORE_NAME_TYPE sem_name = "test-sem";
+  CREATE_EVENT(event_name, &event, &rc);
+  CHECK(rc == NO_ERROR);
+  CREATE_SEMAPHORE(sem_name, 0, 1, FIFO, &sem, &rc);
+  CHECK(rc == NO_ERROR);
+  BUFFER_NAME_TYPE buffer_name = "test-buffer";
+  CREATE_BUFFER(buffer_name, 1, 1, FIFO, &buffer, &rc);
+  CHECK(rc == NO_ERROR);
+  BLACKBOARD_NAME_TYPE board_name = "test-board";
+  CREATE_BLACKBOARD(board_name, 1, &board, &rc);
+  CHECK(rc == NO_ERROR);
   create(&owner_id, owner, 1);
   create(&waiter_id, waiter, 4);
   create(&witness_id, witness, 6);

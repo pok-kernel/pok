@@ -603,10 +603,22 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
       return pok_lockobj_partition_wrapper((const uint8_t)args->arg1, NULL);
     } else {
       CHECK_PTR((void *)args->arg2, sizeof(pok_lockobj_lockattr_t));
-
-      return pok_lockobj_partition_wrapper(
-          (const uint8_t)args->arg1,
-          (pok_lockobj_lockattr_t *)(args->arg2 + infos->base_addr));
+      pok_lockobj_lockattr_t *attr =
+          (pok_lockobj_lockattr_t *)(args->arg2 + infos->base_addr);
+      if (attr->operation == LOCKOBJ_OPERATION_SEM_BEGIN_BUFFER_COPY) {
+        pok_lockobj_lockattr_t local;
+        memcpy(&local, attr, sizeof(local));
+        if (!local.timeout || local.timeout > 0xffffffffu ||
+            local.timeout % _Alignof(pok_buffer_ring_state_t))
+          return POK_ERRNO_EINVAL;
+        CHECK_PTR((void *)(uint32_t)local.timeout,
+                  sizeof(pok_buffer_ring_state_t));
+        local.timeout += infos->base_addr;
+        if (local.timeout > 0xffffffffu)
+          return POK_ERRNO_EINVAL;
+        return pok_lockobj_partition_wrapper((const uint8_t)args->arg1, &local);
+      }
+      return pok_lockobj_partition_wrapper((const uint8_t)args->arg1, attr);
     }
 #endif /* POK_NEEDS_LOCKOBJECTS */
 

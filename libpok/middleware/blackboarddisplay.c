@@ -61,12 +61,11 @@ pok_ret_t pok_blackboard_display(const pok_blackboard_id_t id,
     return rc;
 #endif
   memcpy(&pok_blackboards_data[pok_blackboards[id].index], message, len);
+  pok_blackboards[id].length = len;
   pok_blackboards[id].empty = FALSE;
 
-#if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
-    defined(POK_NEEDS_BLACKBOARD_BLOCKING)
-  pok_blackboards[id].length = len;
-#else
+#if !defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) &&                       \
+    !defined(POK_NEEDS_BLACKBOARD_BLOCKING)
   pok_event_unlock(pok_blackboards[id].lock);
   pok_event_broadcast(pok_blackboards[id].lock);
 #endif

@@ -15,7 +15,20 @@
 #ifndef POK_SMALL_EVENT_ABI_H
 #define POK_SMALL_EVENT_ABI_H
 
-enum { POK_SMALL_EVENT_STATE_SVC = 713, POK_SMALL_EVENT_WAIT_SVC = 714 };
+#include <types.h>
+
+enum {
+  POK_SMALL_EVENT_STATE_SVC = 713,
+  POK_SMALL_EVENT_WAIT_SVC = 714,
+  POK_SMALL_EVENT_WAIT_NS_SVC = 715,
+  POK_SMALL_EVENT_WAITER_COUNT_SVC = 716,
+  POK_SMALL_BLACKBOARD_WAITER_COUNT_SVC = 717
+};
 enum { POK_SMALL_EVENT_POLL, POK_SMALL_EVENT_SET, POK_SMALL_EVENT_RESET };
+
+typedef struct {
+  uint32_t copy_lock;
+  uint32_t count;
+} pok_small_blackboard_waiters_t;
 
 #endif

@@ -18,7 +18,7 @@ target:
 partitions:
     - name: pr1
       features: [arinc653_process, timer, console, libc, shutdown]
-      semaphores: 1
+      semaphores: 4
       scheduler: fifo
       threads:
           count: 6

@@ -25,6 +25,7 @@
 #include <core/error.h>
 #include <core/instrumentation.h>
 #include <core/loader.h>
+#include <core/lockobj.h>
 #include <core/multiprocessing.h>
 #include <core/partition.h>
 #include <core/sched.h>
@@ -135,6 +136,9 @@ void pok_partition_reinit(const uint8_t pid) {
   for (uint32_t slot = 0; slot < pok_partitions[pid].thread_index; ++slot)
     pok_threads[pok_partitions[pid].thread_index_low + slot].state =
         POK_STATE_STOPPED;
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  pok_lockobj_restart_partition_ipc(pid);
+#endif
   pok_partition_setup_scheduler(pid);
 
   pok_partitions[pid].thread_index = 0;

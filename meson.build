@@ -51,7 +51,7 @@ if not cross_arch
     'testsuite/unitary_tests/framed-queue-restart.c',
     'kernel/core/lockobj.c',
     'kernel/middleware/portutils.c',
-    include_directories: include_directories('kernel/include'),
+    include_directories: include_directories('kernel/include', 'abi'),
     c_args: ['-DPOK_ARCH_X86', '-DPOK_NEEDS_PORTS_QUEUEING',
       '-DPOK_CONFIG_NB_PROCESSORS=1', '-DPOK_CONFIG_NB_PARTITIONS=2',
       '-DPOK_CONFIG_NB_PORTS=3', '-DPOK_CONFIG_NB_THREADS=6',
@@ -523,6 +523,9 @@ libpok_c = libpok_arch + files(
 )
 
 scenarios = ppc ? ['ppc_hello'] : get_option('pok_tests')
+if not cross_arch and scenarios.contains('arinc653_buffer_lifecycle')
+  scenarios += ['arinc653_buffer_reservations']
+endif
 if not cross_arch and get_option('apex_framed_queue_waiter_probe')
   scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
 endif
@@ -548,7 +551,7 @@ if ppc and get_option('prep_apex_event')
   scenarios += ['arinc653_event_lifecycle']
 endif
 if ppc and get_option('prep_apex_buffer')
-  scenarios += ['arinc653_buffer_lifecycle']
+  scenarios += ['arinc653_buffer_lifecycle', 'arinc653_buffer_reservations']
 endif
 if ppc and get_option('prep_apex_blackboard')
   scenarios += ['arinc653_blackboard_lifecycle']
@@ -612,7 +615,7 @@ if sparc
     scenarios += ['arinc653_event_lifecycle']
   endif
   if get_option('leon3_apex_buffer')
-    scenarios += ['arinc653_buffer_lifecycle']
+    scenarios += ['arinc653_buffer_lifecycle', 'arinc653_buffer_reservations']
   endif
   if get_option('leon3_apex_blackboard')
     scenarios += ['arinc653_blackboard_lifecycle']
@@ -685,7 +688,7 @@ if scenarios.contains('small-apex-report')
 endif
 
 if 'small-apex-report' in scenarios
-  scenarios += ['small-apex-buffer', 'small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
+  scenarios += ['small-apex-buffer', 'small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-copy-waiter', 'small-apex-buffer-stop', 'small-apex-buffer-stop-grant', 'small-apex-buffer-sender-stop', 'small-apex-buffer-sender-stop-grant', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
 endif
 
 if (arm and scenarios.contains('stm32l475-schedule')) or (rp2350_qemu and (scenarios.contains('rp2350-schedule') or scenarios.contains('rp2350-riscv-schedule')))
@@ -766,6 +769,8 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'examples/small-apex-delayed-start'
   elif scenario.startswith('arinc653_process_start_overflow')
     directory = 'testsuite/unitary_tests/arinc653_process'
+  elif scenario == 'arinc653_buffer_reservations'
+    directory = 'testsuite/unitary_tests/arinc653_buffer_lifecycle'
   elif is_standalone_test
     directory = standalone_tests[scenario][0]
   elif scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
@@ -808,9 +813,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['small-apex-blackboard-stop', 'small-apex-blackboard-suspend']
       directory = 'examples/small-apex-blackboard-blocking'
     endif
-    if scenario in ['small-apex-buffer-stop', 'small-apex-buffer-suspend']
+    if scenario in ['small-apex-buffer-stop', 'small-apex-buffer-stop-grant', 'small-apex-buffer-suspend']
       directory = 'examples/small-apex-buffer-blocking'
-    elif scenario in ['small-apex-buffer-sender-stop', 'small-apex-buffer-sender-suspend']
+    elif scenario in ['small-apex-buffer-copy-waiter', 'small-apex-buffer-sender-stop', 'small-apex-buffer-sender-stop-grant', 'small-apex-buffer-sender-suspend']
       directory = 'examples/small-apex-buffer-full-send'
     endif
     endif
@@ -965,6 +970,9 @@ foreach scenario : scenarios + example_directories.keys()
     is_arm_lab = scenario in ['example-' + arm_lab, 'example-' + arm_ada_lab]
     generated_arm = scenario == 'stm32l475-aadl-schedule' or is_arm_lab
     config_name = scenario == 'arinc653_time_rr' ? 'config-rr.yaml' : 'config.yaml'
+    if scenario == 'arinc653_buffer_reservations'
+      config_name = 'config-reservations.yaml'
+    endif
     if sparc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_process_start_overflow', 'arinc653_process_start_overflow_periodic', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-leon3.yaml'
     endif
@@ -1011,8 +1019,11 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'small-apex-periodic-start' or scenario.endswith('start-overflow-periodic')
       config_name = config_name.substring(0, -5) + '-periodic.yaml'
     endif
-    if scenario in ['small-apex-buffer', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend'] and (rp2350 or riscv)
+    if scenario in ['small-apex-buffer', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-copy-waiter', 'small-apex-buffer-stop', 'small-apex-buffer-stop-grant', 'small-apex-buffer-sender-stop', 'small-apex-buffer-sender-stop-grant', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
+    endif
+    if scenario == 'small-apex-buffer-copy-waiter'
+      config_name = config_name.substring(0, -5) + '-copy-waiter.yaml'
     endif
     if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend'] and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
@@ -1065,7 +1076,7 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario in ['small-apex-report', 'small-apex-handler', 'small-apex-warm-restart', 'small-apex-process-id', 'small-apex-process-priority', 'small-apex-stop-self', 'small-apex-ready-peer', 'small-apex-timed-sleeper', 'small-apex-delayed-start', 'small-apex-periodic-start', 'small-apex-restart-delay', 'small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
       partition_source_dir = directory
     endif
-    if scenario in ['small-apex-buffer', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-stop', 'small-apex-buffer-sender-stop', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
+    if scenario in ['small-apex-buffer', 'small-apex-buffer-blocking', 'small-apex-buffer-full-send', 'small-apex-buffer-copy-waiter', 'small-apex-buffer-stop', 'small-apex-buffer-stop-grant', 'small-apex-buffer-sender-stop', 'small-apex-buffer-sender-stop-grant', 'small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
       partition_source_dir = directory
     endif
     if scenario in ['small-apex-blackboard', 'small-apex-blackboard-blocking', 'small-apex-blackboard-stop', 'small-apex-blackboard-suspend']
@@ -1127,9 +1138,12 @@ foreach scenario : scenarios + example_directories.keys()
       elif scenario == 'small-apex-blackboard-suspend'
         args += ['-DPOK_APEX_BLACKBOARD_SUSPEND_TEST=1']
       endif
-      if scenario == 'small-apex-buffer-stop'
+      if scenario in ['small-apex-buffer-stop-grant', 'small-apex-buffer-sender-stop-grant']
+        args += ['-DPOK_APEX_BUFFER_STOP_GRANT_PROBE=1']
+      endif
+      if scenario in ['small-apex-buffer-stop', 'small-apex-buffer-stop-grant']
         args += ['-DPOK_APEX_BUFFER_STOP_TEST=1']
-      elif scenario == 'small-apex-buffer-sender-stop'
+      elif scenario in ['small-apex-buffer-copy-waiter', 'small-apex-buffer-sender-stop', 'small-apex-buffer-sender-stop-grant']
         args += ['-DPOK_APEX_BUFFER_SENDER_STOP_TEST=1']
       elif scenario in ['small-apex-buffer-suspend', 'small-apex-buffer-sender-suspend']
         args += ['-DPOK_APEX_BUFFER_SUSPEND_TEST=1']
@@ -1148,17 +1162,24 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario in ['small-apex-warm-restart', 'small-apex-numeric']
         args += ['-DPOK_APEX_WARM_RESTART_TEST=1']
       endif
-      if scenario in ['standalone_semaphores', 'arinc653_resource_lifecycle'] and name == 'pr1'
+      if scenario == 'arinc653_resource_lifecycle' and name == 'pr1'
+        args += ['-DPOK_NEEDS_ARINC653_SEMAPHORE=1', '-DPOK_CONFIG_ARINC653_NB_SEMAPHORES=4']
+      elif scenario == 'standalone_semaphores' and name == 'pr1'
         args += ['-DPOK_NEEDS_ARINC653_SEMAPHORE=1', '-DPOK_CONFIG_ARINC653_NB_SEMAPHORES=1']
       endif
       if scenario == 'arinc653_blackboard_lifecycle' and name == 'pr1'
         args += ['-DPOK_NEEDS_MIDDLEWARE=1', '-DPOK_NEEDS_BLACKBOARDS=1', '-DPOK_NEEDS_ARINC653_BLACKBOARD=1',
-          '-DPOK_CONFIG_NB_BLACKBOARDS=2', '-DPOK_CONFIG_BLACKBOARDS_SIZE=32', '-DPOK_CONFIG_NB_BUFFERS=1']
+          '-DPOK_CONFIG_NB_BLACKBOARDS=3', '-DPOK_CONFIG_BLACKBOARDS_SIZE=32', '-DPOK_CONFIG_NB_BUFFERS=1']
       endif
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
       endif
-      if scenario in ['standalone_events', 'arinc653_event_lifecycle', 'small-apex-event-broadcast', 'small-apex-event-reference'] or (scenario.startswith('apex-event-') and (name == 'pr1' or rp2350 or riscv))
+      if scenario in ['arinc653_event_lifecycle', 'small-apex-event-reference']
+        args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=2']
+      elif scenario in ['standalone_events', 'small-apex-event-broadcast', 'mutex_ceiling'] or (scenario.startswith('apex-event-') and (name == 'pr1' or rp2350 or riscv))
+        args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
+      endif
+      if (scenario in ['arinc653_errors', 'arinc653_errors_numeric'] and name == 'receiver') or (scenario in ['small-apex-handler', 'small-apex-warm-restart'] and name == 'pr1')
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
       endif
       if scenario.startswith('arinc653_queue_restart')
@@ -1169,9 +1190,41 @@ foreach scenario : scenarios + example_directories.keys()
           args += ['-DPOK_QUEUE_INIT_SEND_TEST=1']
         endif
       endif
-      if scenario == 'arinc653_buffer_lifecycle' and name == 'pr1'
-        args += ['-DPOK_NEEDS_MIDDLEWARE=1', '-DPOK_NEEDS_BUFFERS=1', '-DPOK_NEEDS_ARINC653_BUFFER=1', '-DPOK_CONFIG_NB_BUFFERS=1',
-          '-DPOK_CONFIG_BUFFERS_SIZE=32', '-DPOK_CONFIG_NB_BLACKBOARDS=1']
+      if scenario == 'arinc653_buffer_reservations' and get_option('apex_buffer_stop_before_copy_probe')
+        args += ['-DPOK_APEX_BUFFER_STOP_BEFORE_COPY_PROBE=1']
+      endif
+      if scenario == 'arinc653_buffer_reservations' and get_option('apex_buffer_stop_after_publish_probe')
+        if get_option('apex_buffer_stop_before_copy_probe')
+          error('Select only one buffer STOP probe')
+        endif
+        args += ['-DPOK_APEX_BUFFER_STOP_AFTER_PUBLISH_PROBE=1']
+      endif
+      if scenario == 'arinc653_buffer_reservations' and (get_option('apex_buffer_stop_before_publish_probe') or get_option('apex_buffer_stop_before_staging_probe'))
+        if get_option('apex_buffer_stop_before_copy_probe') or get_option('apex_buffer_stop_after_publish_probe')
+          error('Select only one buffer STOP probe')
+        endif
+        args += ['-DPOK_APEX_BUFFER_STOP_BEFORE_PUBLISH_PROBE=1']
+        if get_option('apex_buffer_stop_before_staging_probe')
+          if get_option('apex_buffer_stop_before_publish_probe')
+            error('Select only one buffer STOP probe')
+          endif
+          args += ['-DPOK_APEX_BUFFER_STOP_BEFORE_STAGING_PROBE=1']
+        endif
+      endif
+      if scenario == 'small-apex-buffer-copy-waiter'
+        args += ['-DPOK_APEX_BUFFER_COPY_WAITER_PROBE=1', '-DPOK_APEX_BUFFER_STOP_BEFORE_COPY_PROBE=1', '-DPOK_APEX_BUFFER_STOP_BEFORE_PUBLISH_PROBE=1']
+      endif
+      if scenario == 'arinc653_buffer_reservations' and (get_option('apex_buffer_copy_waiter_probe') or get_option('apex_buffer_stop_while_copy_waiting_probe'))
+        if get_option('apex_buffer_stop_before_copy_probe') or get_option('apex_buffer_stop_after_publish_probe') or get_option('apex_buffer_stop_before_publish_probe') or get_option('apex_buffer_stop_before_staging_probe')
+          error('Select only one buffer probe')
+        endif
+        args += ['-DPOK_APEX_BUFFER_COPY_WAITER_PROBE=1']
+        if get_option('apex_buffer_stop_while_copy_waiting_probe')
+          if get_option('apex_buffer_copy_waiter_probe')
+            error('Select only one buffer probe')
+          endif
+          args += ['-DPOK_APEX_BUFFER_STOP_WHILE_COPY_WAITING_PROBE=1']
+        endif
       endif
       if scenario.startswith('arinc653_process_start_overflow') or scenario.startswith('small-apex-start-overflow')
         args += ['-DPOK_NEEDS_ARINC653_PARTITION=1']
@@ -1302,13 +1355,16 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_partition'
       receiver_filter = ['[apex-mode] ']
     endif
-    if scenario in ['arinc653_process', 'arinc653_resource_lifecycle', 'arinc653_event_lifecycle', 'arinc653_buffer_lifecycle']
+    if scenario in ['arinc653_process', 'arinc653_resource_lifecycle', 'arinc653_event_lifecycle', 'arinc653_buffer_lifecycle', 'arinc653_buffer_reservations']
       receiver_filter = ['[apex-process] ']
     endif
     if scenario in ['arinc653_time', 'arinc653_time_rr']
       receiver_filter = ['[apex-time] ']
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
+    if scenario == 'arinc653_buffer_reservations'
+      kernel_args += ['-DPOK_NEEDS_GETTICK=1']
+    endif
     if scenario.startswith('arinc653_queue_restart')
       kernel_args += ['-DPOK_NEEDS_GETTICK=1']
       if scenario == 'arinc653_queue_restart_grant'
@@ -1449,10 +1505,16 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['buffer-blocking']
     elif scenario == 'small-apex-buffer-full-send'
       runner_mode += ['buffer-full-send']
+    elif scenario == 'small-apex-buffer-copy-waiter'
+      runner_mode += ['buffer-copy-waiter']
     elif scenario == 'small-apex-buffer-stop'
       runner_mode += ['buffer-stop']
+    elif scenario == 'small-apex-buffer-stop-grant'
+      runner_mode += ['buffer-stop-grant']
     elif scenario == 'small-apex-buffer-sender-stop'
       runner_mode += ['buffer-sender-stop']
+    elif scenario == 'small-apex-buffer-sender-stop-grant'
+      runner_mode += ['buffer-sender-stop-grant']
     elif scenario == 'small-apex-buffer-suspend'
       runner_mode += ['buffer-suspend']
     elif scenario == 'small-apex-buffer-sender-suspend'

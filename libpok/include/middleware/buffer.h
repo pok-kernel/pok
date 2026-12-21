@@ -24,18 +24,19 @@
 #define POK_BUFFER_DISCIPLINE_PRIORITY 2
 
 #include <errno.h>
+#include <pok-buffer-ring-state.h>
 #include <types.h>
 
 #include <core/lockobj.h>
 
 typedef struct {
   pok_bool_t ready;
-  pok_bool_t empty;
-  pok_bool_t full;
+#ifdef POK_NEEDS_ARINC653_BUFFER
+  pok_bool_t apex_slots;
+#endif
+  pok_buffer_ring_state_t ring;
   pok_size_t size;
   pok_size_t index;
-  pok_port_size_t off_b;
-  pok_port_size_t off_e;
   pok_port_size_t msgsize;
   pok_range_t waiting_processes;
   pok_queueing_discipline_t discipline;
@@ -48,16 +49,26 @@ typedef struct {
 } pok_buffer_t;
 
 typedef struct {
-  pok_range_t nb_messages;
-  pok_range_t max_messages;
+  uint32_t nb_messages;
+  uint32_t max_messages;
   pok_size_t message_size;
-  pok_range_t waiting_processes;
+  uint32_t waiting_processes;
 } pok_buffer_status_t;
 
 pok_ret_t pok_buffer_create(char *name, const pok_port_size_t size,
                             const pok_port_size_t msg_size,
                             const pok_queueing_discipline_t discipline,
                             pok_buffer_id_t *id);
+
+#ifdef POK_NEEDS_ARINC653_BUFFER
+/* A slot's starting byte offset also indexes its actual payload length. */
+extern uint16_t pok_buffer_slot_lengths[POK_BUFFER_STORAGE_CAPACITY];
+
+pok_ret_t pok_buffer_create_apex(char *name, pok_port_size_t size,
+                                 pok_port_size_t msg_size,
+                                 pok_queueing_discipline_t discipline,
+                                 pok_buffer_id_t *id);
+#endif
 
 pok_ret_t pok_buffer_receive(const pok_buffer_id_t id, const uint64_t timeout,
                              void *data, pok_port_size_t *len);
@@ -75,8 +86,13 @@ pok_ret_t pok_port_buffer_status(const pok_buffer_id_t id,
                                  const pok_buffer_status_t *status);
 
 pok_ret_t pok_buffer_id(char *name, pok_buffer_id_t *id);
+pok_ret_t pok_buffer_apex_id(char *name, pok_buffer_id_t *id);
 
 pok_ret_t pok_buffer_status(pok_buffer_id_t id, pok_buffer_status_t *status);
+#ifdef POK_NEEDS_ARINC653_BUFFER
+pok_ret_t pok_buffer_apex_status(pok_buffer_id_t id,
+                                 pok_buffer_status_t *status);
+#endif
 
 #endif
 #endif

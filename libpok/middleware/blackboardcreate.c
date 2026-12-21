@@ -30,8 +30,8 @@ extern pok_blackboard_t pok_blackboards[POK_CONFIG_NB_BLACKBOARDS];
 extern char *pok_blackboards_names[POK_CONFIG_NB_BLACKBOARDS];
 pok_size_t pok_blackboards_data_index = 0;
 
-pok_ret_t pok_blackboard_create(char *name, const pok_port_size_t msg_size,
-                                pok_blackboard_id_t *id) {
+static pok_ret_t blackboard_create(char *name, pok_port_size_t msg_size,
+                                   pok_blackboard_id_t *id, bool_t apex) {
   pok_ret_t ret;
   uint8_t n;
 
@@ -43,10 +43,11 @@ pok_ret_t pok_blackboard_create(char *name, const pok_port_size_t msg_size,
 
 #if defined(POK_NEEDS_BLACKBOARD_SINGLE_THREAD_POLL) ||                        \
     defined(POK_NEEDS_BLACKBOARD_BLOCKING)
-      if (!msg_size || pok_blackboards_data_index > 1024 ||
-          msg_size > 1024 - pok_blackboards_data_index)
-        return POK_ERRNO_EINVAL;
+      apex = TRUE; /* These profiles also bound native allocations. */
 #endif
+      if (apex && (!msg_size || pok_blackboards_data_index > 1024 ||
+                   msg_size > 1024 - pok_blackboards_data_index))
+        return POK_ERRNO_EINVAL;
       ret = pok_event_create(&pok_blackboards[n].lock);
 
       if (ret != POK_ERRNO_OK) {
@@ -71,6 +72,16 @@ pok_ret_t pok_blackboard_create(char *name, const pok_port_size_t msg_size,
   }
 
   return POK_ERRNO_EINVAL;
+}
+
+pok_ret_t pok_blackboard_create(char *name, pok_port_size_t msg_size,
+                                pok_blackboard_id_t *id) {
+  return blackboard_create(name, msg_size, id, FALSE);
+}
+
+pok_ret_t pok_blackboard_create_apex(char *name, pok_port_size_t msg_size,
+                                     pok_blackboard_id_t *id) {
+  return blackboard_create(name, msg_size, id, TRUE);
 }
 
 #endif /* POK_NEEDS_BLACKBOARDS */

@@ -13,12 +13,17 @@
  */
 
 #include "../../../testsuite/unitary_tests/apex-application-report-check.h"
+#include "../../../testsuite/unitary_tests/apex-blackboard-read-check.h"
+#include "../../../testsuite/unitary_tests/apex-buffer-would-block-check.h"
 #include <arch.h>
 #include <arinc653/error.h>
+#include <arinc653/event.h>
 #include <arinc653/partition.h>
+#include <arinc653/semaphore.h>
 #include <arinc653/time.h>
 #include <core/partition.h>
 #include <core/shutdown.h>
+#include <core/syscall.h>
 #include <core/thread.h>
 #include <libc/stdio.h>
 #include <middleware/port.h>
@@ -41,6 +46,89 @@ static void fail(const char *reason) {
   finish();
 }
 
+char *pok_buffers_names[] = {"handler-buffer"};
+static BUFFER_ID_TYPE handler_buffer;
+char *pok_blackboards_names[] = {"handler-board"};
+static BLACKBOARD_ID_TYPE handler_board;
+
+char *pok_arinc653_events_names[] = {"handler-event"};
+static EVENT_ID_TYPE handler_event;
+
+char *pok_arinc653_semaphores_names[] = {"handler-sem", "restart-sem",
+                                         "queued-sem"};
+static SEMAPHORE_ID_TYPE handler_sem;
+
+static SEMAPHORE_ID_TYPE restart_sem;
+static uint32_t restart_waiter;
+static volatile bool_t restart_waiter_entered;
+
+static SEMAPHORE_ID_TYPE queued_sem;
+static uint32_t queued_waiter;
+static volatile bool_t queued_waiter_entered;
+
+static void wait_ungranted_across_restart(void) {
+  RETURN_CODE_TYPE rc;
+  queued_waiter_entered = TRUE;
+  WAIT_SEMAPHORE(queued_sem, INFINITE_TIME_VALUE, &rc);
+  fail("ungranted semaphore waiter returned unexpectedly");
+}
+
+static void check_recreated_semaphore(SEMAPHORE_ID_TYPE id) {
+  RETURN_CODE_TYPE rc;
+  WAIT_SEMAPHORE(id, 0, &rc);
+  if (rc != NOT_AVAILABLE)
+    fail("restart semaphore retained a grant");
+  SIGNAL_SEMAPHORE(id, &rc);
+  if (rc != NO_ERROR)
+    fail("signal recreated semaphore");
+  WAIT_SEMAPHORE(id, 0, &rc);
+  if (rc != NO_ERROR)
+    fail("fresh signal lost to an old waiter");
+  WAIT_SEMAPHORE(id, 0, &rc);
+  if (rc != NOT_AVAILABLE)
+    fail("fresh signal delivered more than once");
+}
+
+static void wait_across_restart(void) {
+  RETURN_CODE_TYPE rc;
+  restart_waiter_entered = TRUE;
+  WAIT_SEMAPHORE(restart_sem, INFINITE_TIME_VALUE, &rc);
+  fail("pre-restart semaphore waiter returned unexpectedly");
+}
+
+static bool_t semaphore_rejects_handler_wait(void) {
+  RETURN_CODE_TYPE rc;
+  WAIT_SEMAPHORE(handler_sem, 0, &rc);
+  if (rc != NOT_AVAILABLE)
+    return FALSE;
+  WAIT_SEMAPHORE(handler_sem, 1000000, &rc);
+  if (rc != INVALID_MODE)
+    return FALSE;
+  SIGNAL_SEMAPHORE(handler_sem, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  WAIT_SEMAPHORE(handler_sem, 1000000, &rc);
+  return rc == NO_ERROR;
+}
+
+static bool_t event_rejects_handler_wait(void) {
+  RETURN_CODE_TYPE rc;
+  WAIT_EVENT(handler_event, 0, &rc);
+  if (rc != NOT_AVAILABLE)
+    return FALSE;
+  WAIT_EVENT(handler_event, 1000000, &rc);
+  if (rc != INVALID_MODE)
+    return FALSE;
+  SET_EVENT(handler_event, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  WAIT_EVENT(handler_event, 1000000, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  RESET_EVENT(handler_event, &rc);
+  return rc == NO_ERROR;
+}
+
 static void handle_error(void) {
   ERROR_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
@@ -58,7 +146,17 @@ static void handle_error(void) {
   if (rc == NO_ACTION)
     fail("handler dispatched without an error");
 
+  if (!application_raised &&
+      !apex_blackboard_check_ineligible_reader(handler_board))
+    fail("blackboard read caller eligibility");
+
   if (application_raised) {
+    if (!semaphore_rejects_handler_wait())
+      fail("semaphore wait caller eligibility");
+    if (!event_rejects_handler_wait())
+      fail("event wait caller eligibility");
+    if (!check_buffer_would_block(handler_buffer))
+      fail("buffer wait caller eligibility");
     if (rc != NO_ERROR || status.ERROR_CODE != APPLICATION_ERROR ||
         status.FAILED_PROCESS_ID != 1 || status.LENGTH != 3 ||
         status.MESSAGE[0] != 'P' || status.MESSAGE[1] != 'O' ||
@@ -83,11 +181,39 @@ static void handle_error(void) {
 
   printf("[hm] numeric error in receiver; requesting warm restart\n");
 #endif
+  SET_EVENT(handler_event, &rc);
+  if (rc != NO_ERROR)
+    fail("set event before restart");
+  SIGNAL_SEMAPHORE(handler_sem, &rc);
+  if (rc != NO_ERROR)
+    fail("seed semaphore before restart");
+  pok_thread_attr_t waiter_status;
+  if (!restart_waiter_entered ||
+      pok_thread_status(restart_waiter, &waiter_status) != POK_ERRNO_OK ||
+      waiter_status.state == 0 || waiter_status.state == 1 ||
+      pok_syscall2(POK_SYSCALL_THREAD_SUSPEND_TARGET, restart_waiter, 1) !=
+          POK_ERRNO_OK)
+    fail("restart waiter did not block and suspend");
+  SIGNAL_SEMAPHORE(restart_sem, &rc);
+  if (rc != NO_ERROR)
+    fail("reserve semaphore grant before restart");
+  WAIT_SEMAPHORE(restart_sem, 0, &rc);
+  if (rc != NOT_AVAILABLE)
+    fail("reserved semaphore grant was available to poll");
+  if (!queued_waiter_entered ||
+      pok_thread_status(queued_waiter, &waiter_status) != POK_ERRNO_OK ||
+      waiter_status.state == 0 || waiter_status.state == 1)
+    fail("ungranted restart waiter was not blocked");
   SET_PARTITION_MODE(WARM_START, &rc);
   fail("warm restart returned");
 }
 
 static void receive_values(void) {
+  if (restart_waiter != 0) {
+    if (pok_thread_sleep(15000) != POK_ERRNO_OK || !restart_waiter_entered ||
+        !queued_waiter_entered)
+      fail("restart waiter did not start");
+  }
   for (;;) {
     int value;
     pok_port_size_t length;
@@ -166,12 +292,55 @@ int main(void) {
       pok_thread_create(&worker, &attr) != POK_ERRNO_OK)
     fail("receiver setup failed");
 
+  EVENT_NAME_TYPE event_name = "handler-event";
+  CREATE_EVENT(event_name, &handler_event, &rc);
+  if (rc != NO_ERROR)
+    fail("handler event setup failed");
+  SEMAPHORE_NAME_TYPE sem_name = "handler-sem";
+  CREATE_SEMAPHORE(sem_name, 0, 1, FIFO, &handler_sem, &rc);
+  if (rc != NO_ERROR)
+    fail("handler semaphore setup failed");
+  WAIT_SEMAPHORE(handler_sem, 0, &rc);
+  if (rc != NOT_AVAILABLE)
+    fail("handler semaphore retained a token");
+  BUFFER_NAME_TYPE buffer_name = "handler-buffer";
+  CREATE_BUFFER(buffer_name, 1, 1, FIFO, &handler_buffer, &rc);
+  if (rc != NO_ERROR)
+    fail("handler buffer setup failed");
+  BLACKBOARD_NAME_TYPE board_name = "handler-board";
+  CREATE_BLACKBOARD(board_name, 1, &handler_board, &rc);
+  if (rc != NO_ERROR)
+    fail("handler blackboard setup failed");
   CREATE_ERROR_HANDLER(handle_error, POK_DEFAULT_STACK_SIZE, &rc);
   if (rc != NO_ERROR)
     fail("error handler setup failed");
   CREATE_ERROR_HANDLER(handle_error, POK_DEFAULT_STACK_SIZE, &rc);
   if (rc != NO_ACTION)
     fail("duplicate handler registration");
+
+  PARTITION_STATUS_TYPE boot;
+  GET_PARTITION_STATUS(&boot, &rc);
+  if (rc != NO_ERROR)
+    fail("partition status before restart semaphore setup");
+  SEMAPHORE_NAME_TYPE restart_name = "restart-sem";
+  CREATE_SEMAPHORE(restart_name, 0, 1, FIFO, &restart_sem, &rc);
+  if (rc != NO_ERROR)
+    fail("restart semaphore setup");
+  SEMAPHORE_NAME_TYPE queued_name = "queued-sem";
+  CREATE_SEMAPHORE(queued_name, 0, 1, FIFO, &queued_sem, &rc);
+  if (rc != NO_ERROR)
+    fail("queued semaphore setup");
+  if (boot.START_CONDITION == PARTITION_RESTART) {
+    check_recreated_semaphore(restart_sem);
+    check_recreated_semaphore(queued_sem);
+  } else {
+    pok_thread_attr_t waiter = {.priority = 11, .entry = wait_across_restart};
+    if (pok_thread_create(&restart_waiter, &waiter) != POK_ERRNO_OK)
+      fail("restart waiter setup");
+    waiter.entry = wait_ungranted_across_restart;
+    if (pok_thread_create(&queued_waiter, &waiter) != POK_ERRNO_OK)
+      fail("ungranted restart waiter setup");
+  }
 
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
   return 0;

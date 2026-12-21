@@ -21,9 +21,13 @@ partitions:
       size: 130kB
       objects: [main.o]
     - name: receiver
-      features: [arinc653_error, arinc653_time, arinc653_partition, ports_queueing, console, shutdown]
-      threads: {count: 3, features: [sleep]}
-      size: 130kB
+      features: [arinc653_error, arinc653_event, arinc653_buffer, arinc653_semaphore, arinc653_time, arinc653_partition, ports_queueing, console, shutdown]
+      buffers: 1
+      blackboards: 1
+      events: 1
+      semaphores: 3
+      threads: {count: 5, features: [sleep]}
+      size: 256kB
       objects: [main.o]
 
 kernel:

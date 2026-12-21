@@ -22,7 +22,7 @@
 #include <core/thread.h>
 #include <libc/stdio.h>
 
-char *pok_arinc653_events_names[] = {"test"};
+char *pok_arinc653_events_names[] = {"test", "late"};
 static EVENT_ID_TYPE event;
 static PROCESS_ID_TYPE peers[4];
 static SYSTEM_TIME_TYPE timeout;
@@ -78,7 +78,16 @@ static void start_waiter(PROCESS_ID_TYPE peer, SYSTEM_TIME_TYPE delay,
 static void controller(void) {
   PROCESS_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
-  start_waiter(peers[0], INFINITE_TIME_VALUE, NO_ERROR);
+  EVENT_NAME_TYPE late = "late";
+  EVENT_ID_TYPE rejected = -1;
+  CREATE_EVENT(late, &rejected, &rc);
+  check(rc == INVALID_MODE && rejected == -1, "new event in NORMAL");
+  GET_EVENT_ID(late, &rejected, &rc);
+  check(rc == INVALID_CONFIG && rejected == -1, "rejected event was created");
+  check(pok_thread_sleep(1000) == POK_ERRNO_OK, "clock before overflow check");
+  WAIT_EVENT(event, 0x7fffffffffffffffLL, &rc);
+  check(rc == INVALID_PARAM, "event wait deadline overflow");
+  start_waiter(peers[0], 4294967296001LL, NO_ERROR);
   RESUME(peers[0], &rc);
   check(rc == NO_ACTION, "RESUME of unsuspended event waiter");
   GET_PROCESS_STATUS(peers[0], &status, &rc);
@@ -93,6 +102,10 @@ static void controller(void) {
         "RESUME canceled a still-pending event wait");
   SET_EVENT(event, &rc);
   check(rc == NO_ERROR && ran, "resumed waiter did not observe event");
+  WAIT_EVENT(event, 0x7fffffffffffffffLL, &rc);
+  check(rc == INVALID_PARAM, "event deadline overflow while event is up");
+  WAIT_EVENT(event, 1000000, &rc);
+  check(rc == NO_ERROR, "overflow rejection changed the up event");
 
   start_waiter(peers[1], 100000000, NO_ERROR);
   SUSPEND(peers[1], &rc);
@@ -138,6 +151,16 @@ static void controller(void) {
   finish();
 }
 
+static void check_invalid_event_id(EVENT_ID_TYPE id) {
+  RETURN_CODE_TYPE rc;
+  SET_EVENT(id, &rc);
+  check(rc == INVALID_PARAM, "SET_EVENT of nonexistent event");
+  RESET_EVENT(id, &rc);
+  check(rc == INVALID_PARAM, "RESET_EVENT of nonexistent event");
+  WAIT_EVENT(id, 0, &rc);
+  check(rc == INVALID_PARAM, "WAIT_EVENT of nonexistent event");
+}
+
 int main(void) {
 #ifdef POK_SMALL_EVENT_REFERENCE
   PROCESS_ID_TYPE controller_id;
@@ -163,8 +186,19 @@ int main(void) {
   RETURN_CODE_TYPE rc;
 #endif
   EVENT_NAME_TYPE name = "test";
+  EVENT_ID_TYPE found = -1;
+  GET_EVENT_ID(name, &found, &rc);
+  check(rc == INVALID_CONFIG && found == -1, "lookup before event creation");
+  check_invalid_event_id(-1);
+  check_invalid_event_id(0);
+  check_invalid_event_id(0x7fffffff);
   CREATE_EVENT(name, &event, &rc);
   check(rc == NO_ERROR, "create event");
+  GET_EVENT_ID(name, &found, &rc);
+  check(rc == NO_ERROR && found == event, "lookup after event creation");
+  found = -1;
+  CREATE_EVENT(name, &found, &rc);
+  check(rc == NO_ACTION && found == event, "duplicate event creation");
   PROCESS_ATTRIBUTE_TYPE process = {
       .ENTRY_POINT = waiter,
       .BASE_PRIORITY = 10,

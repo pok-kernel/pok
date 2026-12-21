@@ -16,6 +16,8 @@
 #define POK_CORE_SMALL_PARTITION_EVENT_H
 
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
+#include <core/apex-blocking.h>
+#include <core/apex-period-time.h>
 #include <core/lockobj.h>
 #include <core/sched.h>
 #include <core/small-partition-worker.h>
@@ -193,24 +195,109 @@ static inline pok_ret_t pok_small_event_state(uint8_t pid, uint32_t arity,
     return POK_ERRNO_EINVAL;
   }
 }
-static inline pok_ret_t pok_small_event_wait(uint8_t pid, uint32_t arity,
-                                             uint32_t id, uint32_t us) {
+static inline bool_t small_event_waiter_is_queued(uint32_t t, uint32_t id,
+                                                  uint64_t now) {
+  const pok_thread_t *thread = &pok_threads[t];
+  return small_event_waiting[t] == id + 1 && !small_event_granted[t] &&
+         (thread->state == POK_STATE_LOCK ||
+          thread->state == POK_STATE_WAITING ||
+          thread->state == POK_STATE_SUSPENDED_EVENT) &&
+         (!small_event_timed[t] || thread->wakeup_time > now);
+}
+
+static inline pok_ret_t
+pok_small_event_waiter_count(uint8_t pid, uint32_t arity, uint32_t id,
+                             uint32_t output, uint32_t region_size) {
+  const pok_partition_t *part = &pok_partitions[pid];
   const pok_ret_t state =
       pok_small_event_state(pid, arity, id, POK_SMALL_EVENT_POLL);
+  if (state != POK_ERRNO_OK && state != POK_ERRNO_UNAVAILABLE)
+    return state;
+  if (!pok_small_worker_output(part->base_addr + region_size, region_size,
+                               output, sizeof(uint32_t)))
+    return POK_ERRNO_EINVAL;
+
+  uint32_t count = 0;
+  const uint64_t now = POK_GETTICK();
+  for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t)
+    if (small_event_waiter_is_queued(t, id, now))
+      ++count;
+  memcpy((void *)output, &count, sizeof(count));
+  return POK_ERRNO_OK;
+}
+
+#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
+static inline pok_ret_t
+pok_small_blackboard_waiter_count(uint8_t pid, uint32_t arity, uint32_t event,
+                                  uint32_t input, uint32_t region_size) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  const pok_ret_t state =
+      pok_small_event_state(pid, arity, event, POK_SMALL_EVENT_POLL);
+  if (state != POK_ERRNO_OK && state != POK_ERRNO_UNAVAILABLE)
+    return state;
+  if (!(POK_CONFIG_SMALL_SEMAPHORE_MASK & (1u << pid)))
+    return POK_ERRNO_EPERM;
+  pok_small_blackboard_waiters_t query;
+  if (!pok_small_worker_output(part->base_addr + region_size, region_size,
+                               input, sizeof(query)))
+    return POK_ERRNO_EINVAL;
+  memcpy(&query, (const void *)input, sizeof(query));
+  const uint32_t id = query.copy_lock;
+  if (id >= POK_CONFIG_NB_LOCKOBJECTS || id < part->lockobj_index_low ||
+      id >= part->lockobj_index_high)
+    return POK_ERRNO_EINVAL;
+  const pok_lockobj_t *lock = &pok_partitions_lockobjs[id];
+  if (!lock->initialized || lock->kind != POK_LOCKOBJ_KIND_SEMAPHORE)
+    return POK_ERRNO_EINVAL;
+
+  const uint64_t now = POK_GETTICK();
+  query.count = 0;
+  for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t) {
+    const pok_thread_t *thread = &pok_threads[t];
+    if (small_event_waiter_is_queued(t, event, now) ||
+        (thread->apex_sem_wait == lock && !thread->apex_sem_granted &&
+         (!thread->apex_sem_deadline || thread->apex_sem_deadline > now)))
+      ++query.count;
+  }
+  memcpy((void *)input, &query, sizeof(query));
+  return POK_ERRNO_OK;
+}
+#endif
+
+static inline pok_ret_t pok_small_event_wait(uint8_t pid, uint32_t arity,
+                                             uint32_t id, uint64_t ns) {
+  const pok_ret_t state =
+      pok_small_event_state(pid, arity, id, POK_SMALL_EVENT_POLL);
+  uint64_t deadline = 0;
+  if (ns && !pok_apex_time_add(POK_GETTICK(), ns, &deadline))
+    return POK_ERRNO_EINVAL;
   if (state != POK_ERRNO_UNAVAILABLE)
     return state;
+  if (!pok_apex_can_block())
+    return POK_ERRNO_MODE;
   const uint32_t tid = POK_SCHED_CURRENT_THREAD;
   small_event_waiting[tid] = id + 1;
-  small_event_timed[tid] = us != 0;
+  small_event_timed[tid] = ns != 0;
   small_event_granted[tid] = FALSE;
-  if (us == 0)
+  if (ns == 0)
     pok_sched_lock_current_thread();
   else
-    pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)us * 1000);
+    pok_sched_lock_current_thread_timed(deadline);
   pok_sched_thread(TRUE);
   /* The selected thread may differ. The trap return restores the waiter
    * only when ready; the dispatch hook substitutes a successful grant. */
   return POK_ERRNO_TIMEOUT;
+}
+static inline pok_ret_t pok_small_event_wait_ns(uint8_t pid, uint32_t arity,
+                                                uint32_t id, uint32_t input,
+                                                uint32_t region_size) {
+  const pok_partition_t *part = &pok_partitions[pid];
+  uint64_t delay;
+  if (arity != 2 || !pok_small_worker_output(part->base_addr + region_size,
+                                             region_size, input, sizeof(delay)))
+    return POK_ERRNO_EINVAL;
+  memcpy(&delay, (const void *)input, sizeof(delay));
+  return pok_small_event_wait(pid, arity, id, delay);
 }
 #endif
 #endif

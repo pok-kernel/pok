@@ -13,6 +13,7 @@
  */
 
 #include "../../../testsuite/unitary_tests/apex-application-report-check.h"
+#include "../../../testsuite/unitary_tests/apex-blackboard-read-check.h"
 #include <arch.h>
 #include <arinc653/error.h>
 #include <arinc653/partition.h>
@@ -21,6 +22,8 @@
 #include <libc/stdio.h>
 
 static PROCESS_ID_TYPE reporter;
+char *pok_blackboards_names[] = {"handler-board"};
+static BLACKBOARD_ID_TYPE board;
 
 static void handler(void) {
   ERROR_STATUS_TYPE status;
@@ -28,6 +31,11 @@ static void handler(void) {
   GET_ERROR_STATUS(&status, &rc);
   if (rc == NO_ERROR && status.ERROR_CODE == NUMERIC_ERROR &&
       status.FAILED_PROCESS_ID == reporter && status.LENGTH == 0) {
+    if (!apex_blackboard_check_ineligible_reader(board)) {
+      printf("[numeric] blackboard read eligibility check failed\n");
+      pok_shutdown();
+      return;
+    }
     printf("[numeric] divide attributed to worker\n");
     SET_PARTITION_MODE(WARM_START, &rc);
   }
@@ -85,6 +93,10 @@ int main(void) {
       .NAME = "reporter",
   };
   RETURN_CODE_TYPE rc;
+  BLACKBOARD_NAME_TYPE board_name = "handler-board";
+  CREATE_BLACKBOARD(board_name, 1, &board, &rc);
+  if (rc != NO_ERROR)
+    return 1;
   CREATE_PROCESS(&attr, &reporter, &rc);
   if (rc != NO_ERROR)
     return 1;

@@ -37,6 +37,7 @@ static PROCESS_ID_TYPE peer, second_peer;
 static volatile bool_t waiting, ran, expiry_probe, expired;
 static bool_t grant_before_expiry_probe;
 static volatile unsigned completed_reads;
+static volatile uint32_t expected_read = 42;
 
 static void check(bool_t valid, const char *why) {
   if (!valid) {
@@ -58,7 +59,11 @@ static void waiter(void) {
     STOP_SELF();
   }
   const SYSTEM_TIME_TYPE timeout = grant_before_expiry_probe ? 100000000 : -2;
-  check(apex_blackboard_read_matches(board, timeout, 42),
+  RETURN_CODE_TYPE rc;
+  MESSAGE_SIZE_TYPE length = -1;
+  uint32_t value = 0;
+  READ_BLACKBOARD(board, timeout, (MESSAGE_ADDR_TYPE)&value, &length, &rc);
+  check(rc == NO_ERROR && length == sizeof(value) && value == expected_read,
         "blackboard reader did not get expected value");
   ran = TRUE;
   ++completed_reads;
@@ -66,11 +71,13 @@ static void waiter(void) {
 }
 
 static void verify_two_display_grants(PROCESS_ID_TYPE first,
-                                      PROCESS_ID_TYPE second) {
+                                      PROCESS_ID_TYPE second,
+                                      bool_t redisplay) {
   const PROCESS_ID_TYPE readers[] = {first, second};
   RETURN_CODE_TYPE rc;
   BLACKBOARD_STATUS_TYPE queued;
   completed_reads = 0;
+  expected_read = 42;
   CLEAR_BLACKBOARD(board, &rc);
   check(rc == NO_ERROR, "clear before broadcast probe");
   for (unsigned i = 0; i < 2; ++i) {
@@ -102,6 +109,16 @@ static void verify_two_display_grants(PROCESS_ID_TYPE first,
           "allow broadcast reader to run");
     check(completed_reads == i + 1,
           "one granted reader must return per RESUME");
+    if (i == 0 && redisplay) {
+      value = 73;
+      expected_read = value;
+      DISPLAY_BLACKBOARD(board, (MESSAGE_ADDR_TYPE)&value, sizeof(value), &rc);
+      check(rc == NO_ERROR && completed_reads == 1,
+            "redisplay returned the held reader");
+      CLEAR_BLACKBOARD(board, &rc);
+      check(rc == NO_ERROR && apex_blackboard_poll_is_empty(board),
+            "fresh read saw cleared redisplay");
+    }
   }
   check(apex_blackboard_poll_is_empty(board),
         "broadcast republished cleared data");
@@ -244,7 +261,8 @@ static void controller(void) {
         "granted read made the cleared message visible again");
   check(apex_blackboard_short_message(board),
         "short display or invalid display length");
-  verify_two_display_grants(first_peer, second_peer);
+  verify_two_display_grants(first_peer, second_peer, FALSE);
+  verify_two_display_grants(first_peer, second_peer, TRUE);
   printf("[apex-process] Blackboard lifecycle verified\n");
   finish();
 }

@@ -67,7 +67,8 @@ typedef struct {
   uint32_t sp;
   uint32_t init_stack_addr;
 #if defined(__i386__) || defined(__powerpc__) || defined(__sparc__) ||         \
-    defined(POK_NEEDS_SMALL_APEX_WORKER)
+    defined(POK_NEEDS_SMALL_APEX_WORKER) ||                                    \
+    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
   uint32_t initial_context;
 #endif
 #ifdef POK_NEEDS_LOCKOBJECTS

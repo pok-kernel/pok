@@ -227,8 +227,10 @@ void pok_arch_program_int(uint32_t pc, uint32_t srr1) {
       tid != pok_partitions[pid].thread_error &&
       *(const uint32_t *)(spaces[pid].phys_base + pc) == 0x0fe0504bu) {
     pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
-    pok_sched_stop_thread(tid);
+    pok_sched_fault_thread(tid);
     pok_sched_activate_error_thread();
+    /* RESUME returns to this saved kernel context before rfi retries. */
+    return;
   }
   for (;;)
     ;

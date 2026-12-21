@@ -1,0 +1,2 @@
+[apex-error-fallback] Partition HM received error without process handler
+[apex-error-fallback] Numeric worker was FAULTED before STOP

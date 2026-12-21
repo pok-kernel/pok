@@ -699,6 +699,454 @@
         ],
         "audit_anchor": "replenish-service-availability",
         "case": "When built, the C wrapper returns NOT_AVAILABLE without changing the execution budget. Generated-code optimization omits the wrapper."
+      },
+      {
+        "service": "REPORT_APPLICATION_MESSAGE",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "apex-health-monitor-message-capacity",
+        "case": "A 128-byte report succeeds; negative and oversized lengths are rejected. The backend is a plain-text console."
+      },
+      {
+        "service": "CREATE_ERROR_HANDLER",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "duplicate-error-handler-creation-in-normal",
+        "case": "A duplicate in NORMAL returns NO_ACTION without replacing the original entry point."
+      },
+      {
+        "service": "CREATE_ERROR_HANDLER",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "error-handler-stack-size-bounds",
+        "case": "Zero and oversized stacks return INVALID_CONFIG without preventing a later valid creation."
+      },
+      {
+        "service": "CREATE_ERROR_HANDLER",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "new-error-handler-creation-in-normal",
+        "case": "With no handler and a free thread slot, a valid creation request in NORMAL returns INVALID_MODE and does not install a handler."
+      },
+      {
+        "service": "GET_ERROR_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "consuming-apex-error-status",
+        "case": "The handler consumes the pending report; a second read returns NO_ACTION without replacing the reported data."
+      },
+      {
+        "service": "GET_ERROR_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "failed-process-identity-in-apex-error-status",
+        "case": "Reports the ID returned by CREATE_PROCESS even when it differs from the native thread ID."
+      },
+      {
+        "service": "GET_ERROR_STATUS",
+        "status": "configuration-limit",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "runtime-process-error-fifo-and-handler-redispatch",
+        "case": "Configured single-core partitions retain four pending reports. The multicore path retains the legacy single record and is outside this six-target FIFO evidence."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "application-error-input-bounds",
+        "case": "Negative and oversized lengths and non-application codes are rejected; a zero-length application error reaches partition health monitoring."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "application-errors-escalated-to-partition-health-monitoring",
+        "case": "Guest-raised fallback errors reach the partition hook both without a process handler and from the handler itself."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "unverified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "application-errors-escalated-to-partition-health-monitoring",
+        "case": "The returning-callback probe itself does not exercise recovery. Separate probes below verify partition restarts and module shutdown; module reset and general generated Multi-Partition HM policy tables remain unverified."
+      },
+      {
+        "service": "STOP_SELF",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "error-handler-stop_self-with-an-unread-error",
+        "case": "An unread error produces one partition ILLEGAL_REQUEST callback; read-before-stop produces none. Both paths stop the handler."
+      },
+      {
+        "service": "CONFIGURE_ERROR_HANDLER",
+        "status": "absent",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "health-monitoring-inventory-scope",
+        "case": "No public C implementation of the handler concurrency-control service."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "partition-health-monitor-warm-restart-action",
+        "case": "A configured partition callback takes a warm restart: the old reporter never resumes and the fresh initializer observes WARM_START and HM_PARTITION_RESTART."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "partition-health-monitor-warm-restart-action",
+        "case": "A configured partition callback takes a cold restart: the old reporter never resumes and the fresh initializer observes COLD_START and HM_PARTITION_RESTART. Warm controls also passed."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "application-error-payload-at-the-partition-hm-hook",
+        "case": "The configured partition hook receives the original message and length, including an embedded zero or an empty payload. The default adapter preserves the code-only hook."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "configured-application-error-routing-to-module-hm",
+        "case": "An opt-in policy routes a binary payload raised without a process handler to module HM only. The default still routes to partition HM."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "configured-application-error-routing-to-module-hm",
+        "case": "An opt-in policy sends a process error handler\u2019s own binary application error to module HM exactly once, with no partition callback or recursive process error."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "configured-module-hm-shutdown-action",
+        "case": "A configured module callback takes the port shutdown action. x86 and the small boards exit QEMU; PReP and LEON3 halt in place. The reporter does not resume."
+      },
+      {
+        "service": "RAISE_APPLICATION_ERROR",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "yaml-application-error-fallback-policy",
+        "case": "Generated application_error_hm: module policy routes the original binary error payload only to module HM, without a test override of the selector. The default partition route still works."
+      },
+      {
+        "service": "GET_PROCESS_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "runtime-faulted-state-for-configured-numeric-errors",
+        "case": "The APEX reporter is FAULTED after the configured numeric error, not DORMANT."
+      },
+      {
+        "service": "START",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "runtime-faulted-state-for-configured-numeric-errors",
+        "case": "START on a FAULTED reporter returns NO_ACTION. STOP followed by START instead enters the process at its initial entry point with the same public ID."
+      },
+      {
+        "service": "SUSPEND",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "runtime-faulted-state-for-configured-numeric-errors",
+        "case": "SUSPEND on a FAULTED reporter returns INVALID_MODE."
+      },
+      {
+        "service": "STOP",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "runtime-faulted-state-for-configured-numeric-errors",
+        "case": "STOP makes the faulted reporter DORMANT."
+      },
+      {
+        "service": "RESUME",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "resume-of-a-faulted-process",
+        "case": "Both periodic and aperiodic numeric-fault reporters move from FAULTED to READY with NO_ERROR."
+      },
+      {
+        "service": "RESUME",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "saved-context-execution-after-resume",
+        "case": "Both process types resume without re-entering the reporter. x86, PReP, LEON3, STM32L475 and Pico 2 Cortex-M33 retry the faulting instruction and dispatch the handler again; Hazard3 continues after the software-divide syscall."
+      },
+      {
+        "service": "RESUME",
+        "status": "unverified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "saved-context-execution-after-resume",
+        "case": "The numeric-fault probes do not establish saved-context execution after other fault classes or successful completion of a hardware divide that still faults."
+      },
+      {
+        "service": "GET_ERROR_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "runtime-process-error-fifo-and-handler-redispatch",
+        "case": "Kernel-seeded pending reports are consumed in FIFO order in the six-target QEMU probe."
+      },
+      {
+        "service": "STOP_SELF",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "runtime-process-error-fifo-and-handler-redispatch",
+        "case": "Completion with queued reports starts the handler at its entry point; the reporter does not run until the backlog is clear."
+      },
+      {
+        "service": "GET_ERROR_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "process-error-fifo-overflow-notification",
+        "case": "A fifth report invokes partition health monitoring once; all four previously queued reports survive in FIFO order."
+      },
+      {
+        "service": "GET_ERROR_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "warm-restart-with-a-full-process-error-fifo",
+        "case": "A configured warm restart discards queued reports. The new handler receives only the new application error."
+      },
+      {
+        "service": "GET_ERROR_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "cold-restart-with-a-full-process-error-fifo",
+        "case": "A configured cold restart discards queued reports. The new handler receives only the new application error."
+      },
+      {
+        "service": "GET_TIME",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "module-clock-across-two-partitions",
+        "case": "Two partitions read the same module clock in consecutive windows. Each APEX reading is bracketed by native readings; the second partition does not start at time zero."
       }
     ]
   }

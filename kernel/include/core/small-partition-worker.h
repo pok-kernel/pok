@@ -48,6 +48,24 @@ static inline bool_t pok_small_worker_can_stop_self(uint8_t pid) {
          tid != part->thread_main && tid != part->thread_error;
 }
 
+#if defined(POK_NEEDS_SMALL_APEX_WORKER) ||                                    \
+    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
+static inline bool_t pok_small_can_stop_self(uint8_t pid) {
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+  if ((POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) &&
+      pok_partitions[pid].thread_error == POK_SCHED_CURRENT_THREAD &&
+      pok_partitions[pid].thread_error != 0)
+    return TRUE;
+#endif
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+  return (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)) &&
+         pok_small_worker_can_stop_self(pid);
+#else
+  return FALSE;
+#endif
+}
+#endif
+
 static inline pok_ret_t pok_small_worker_set_priority(uint8_t pid, uint32_t tid,
                                                       uint32_t priority,
                                                       bool_t *reschedule) {
@@ -75,8 +93,11 @@ static inline pok_ret_t pok_small_worker_ready_peer(uint8_t pid, uint32_t call,
                            POK_SCHED_CURRENT_THREAD == part->thread_main &&
                            (part->mode == POK_PARTITION_MODE_INIT_COLD ||
                             part->mode == POK_PARTITION_MODE_INIT_WARM);
+  const bool_t error_handler = part->mode == POK_PARTITION_MODE_NORMAL &&
+                               part->thread_error != 0 &&
+                               POK_SCHED_CURRENT_THREAD == part->thread_error;
   if (!(POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)) ||
-      (!init_stop && !pok_small_worker_can_stop_self(pid)))
+      (!init_stop && !error_handler && !pok_small_worker_can_stop_self(pid)))
     return POK_ERRNO_MODE;
   if (arity != 2 || arg != 1 || id < part->thread_index_low ||
       id - part->thread_index_low >= part->thread_index ||
@@ -85,6 +106,16 @@ static inline pok_ret_t pok_small_worker_ready_peer(uint8_t pid, uint32_t call,
     return POK_ERRNO_PARAM;
 
   pok_thread_t *thread = &pok_threads[id];
+  if (thread->state == POK_STATE_FAULTED) {
+    if (call == POK_SYSCALL_THREAD_STOP)
+      return pok_thread_stop_apex(id);
+    if (call == POK_SYSCALL_THREAD_RESUME) {
+      thread->wakeup_time = POK_GETTICK();
+      pok_sched_unlock_thread(id);
+      return POK_ERRNO_OK;
+    }
+    return POK_ERRNO_MODE;
+  }
   if (call == POK_SYSCALL_THREAD_RESUME &&
       (thread->state == POK_STATE_STOPPED ||
        (thread->period != 0 && thread->period != INFINITE_TIME_VALUE)))
@@ -183,10 +214,11 @@ static inline pok_ret_t pok_small_worker_control(uint8_t pid, uint32_t call,
   const bool_t init = POK_SCHED_CURRENT_THREAD == part->thread_main &&
                       (part->mode == POK_PARTITION_MODE_INIT_COLD ||
                        part->mode == POK_PARTITION_MODE_INIT_WARM);
-  const bool_t normal_start = (call == POK_SYSCALL_THREAD_DELAYED_START ||
-                               call == POK_SYSCALL_APEX_DELAYED_START) &&
-                              part->mode == POK_PARTITION_MODE_NORMAL &&
-                              POK_SCHED_CURRENT_THREAD != part->thread_error;
+  const bool_t normal_start =
+      part->mode == POK_PARTITION_MODE_NORMAL &&
+      (call == POK_SYSCALL_APEX_DELAYED_START ||
+       (call == POK_SYSCALL_THREAD_DELAYED_START &&
+        POK_SCHED_CURRENT_THREAD != part->thread_error));
   if (call != POK_SYSCALL_THREAD_STATUS && !init && !normal_start)
     return POK_ERRNO_MODE;
   if (id < part->thread_index_low ||

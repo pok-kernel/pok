@@ -1,0 +1,3 @@
+[apex-error-fallback] New handler rejected in NORMAL
+[apex-error-fallback] Partition HM requested warm restart
+[apex-error-fallback] Fresh initializer verified HM warm restart

@@ -27,6 +27,43 @@ run = subprocess.run(
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=12, check=False,
 )
 print(run.stdout, end="")
+if "arinc653_module_clock" in sys.argv[3:]:
+    expected = (Path(__file__).resolve().parents[1]
+                / "testsuite/unitary_tests/arinc653_module_clock/expected.txt").read_text().splitlines()
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-clock]", "POK fault:", "POK Cortex-M",
+                                    "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode}: expected {expected}, got {observed}")
+    sys.exit(0)
+
+error_expected = {
+    "arinc653_error_fallback": "expected-error-fallback.txt",
+    "arinc653_error_backlog": "expected-error-backlog.txt",
+    "arinc653_error_backlog_overflow": "expected-error-backlog-overflow.txt",
+    "arinc653_error_backlog_restart": "expected-error-backlog-restart.txt",
+    "arinc653_error_backlog_cold_restart": "expected-error-backlog-cold-restart.txt",
+    "arinc653_error_create_normal": "expected-error-create-normal.txt",
+    "arinc653_error_unread": "expected-error-unread.txt",
+    "arinc653_error_module_fallback": "expected-error-module-fallback.txt",
+    "arinc653_error_module_handler": "expected-error-module-handler.txt",
+    "arinc653_error_module_shutdown": "expected-error-module-shutdown.txt",
+    "arinc653_error_hm_restart": "expected-error-hm-restart.txt",
+    "arinc653_error_hm_cold_restart": "expected-error-hm-cold-restart.txt",
+}
+error_scenario = next((mode for mode in sys.argv[3:] if mode in error_expected), None)
+if error_scenario in error_expected:
+    expected_name = error_expected[error_scenario]
+    expected_path = (Path(__file__).resolve().parents[1]
+                     / "testsuite/unitary_tests/arinc653_process" / expected_name)
+    expected = expected_path.read_text().splitlines()
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-error-fallback]", "POK fault:",
+                                    "POK Cortex-M", "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode}: expected {expected}, got {observed}")
+    sys.exit(0)
+
 if "arinc653_idle" in sys.argv[3:]:
     expected = ["[apex-idle] Requesting IDLE",
                 "[apex-idle] Peer ran beyond a subsequent idle window"]
@@ -37,10 +74,16 @@ if "arinc653_idle" in sys.argv[3:]:
         sys.exit(f"QEMU exit {run.returncode}: expected {expected}, got {observed}")
     sys.exit(0)
 
-if "small-apex-numeric" in sys.argv[3:]:
+if any(mode.startswith("small-apex-numeric") for mode in sys.argv[3:]):
     restart = "cold" if "cold-restart" in sys.argv[3:] else "warm"
     expected = ["[numeric] before divide", "[numeric] divide attributed to worker",
                 f"[hm] public {restart} restart verified"]
+    if any(mode.startswith("small-apex-numeric-process-restart") for mode in sys.argv[3:]):
+        expected[-1] = "[numeric] Reporter restarted at its entry point"
+    if any(mode.startswith("small-apex-numeric-resume") for mode in sys.argv[3:]):
+        expected[-1] = "[numeric] Reporter resumed its saved context"
+    if any(mode.startswith("small-apex-numeric-retry") for mode in sys.argv[3:]):
+        expected[-1] = "[numeric] Reporter retried the faulting divide"
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[numeric]", "[hm]", "POK fault:", "POK Cortex-M"))]
     if run.returncode != 0 or observed != expected:

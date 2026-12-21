@@ -1,0 +1,5 @@
+[apex-error-fallback] Partition HM received error without process handler
+[apex-error-fallback] Partition HM warm-restarted the full FIFO
+[apex-error-fallback] Fresh initializer observed HM warm restart
+[apex-error-fallback] Partition HM received error without process handler
+[apex-error-fallback] Warm restart cleared all queued reports

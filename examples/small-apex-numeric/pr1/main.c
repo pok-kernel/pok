@@ -19,6 +19,9 @@
 #include <arinc653/partition.h>
 #include <arinc653/process.h>
 #include <core/shutdown.h>
+#ifdef POK_APEX_NUMERIC_RESUME_PROBE
+#include <core/syscall.h>
+#endif
 #include <libc/stdio.h>
 
 #ifdef POK_APEX_COLD_RESTART_PROBE
@@ -27,7 +30,23 @@
 #define REQUESTED_RESTART WARM_START
 #endif
 
+#ifdef POK_APEX_NUMERIC_PERIODIC_PROBE
+#define REPORTER_PERIOD 20000000
+#else
+#define REPORTER_PERIOD INFINITE_TIME_VALUE
+#endif
+
 static PROCESS_ID_TYPE reporter;
+#if defined(POK_APEX_NUMERIC_RESUME_PROBE) ||                                  \
+    defined(POK_APEX_NUMERIC_RETRY_PROBE)
+static volatile bool_t resuming;
+#endif
+#ifdef POK_APEX_NUMERIC_RETRY_PROBE
+static volatile unsigned int reporter_entries;
+#endif
+#ifdef POK_APEX_NUMERIC_PROCESS_RESTART_PROBE
+static volatile bool_t restart_pending;
+#endif
 char *pok_blackboards_names[] = {"handler-board"};
 static BLACKBOARD_ID_TYPE board;
 
@@ -37,21 +56,100 @@ static void handler(void) {
   GET_ERROR_STATUS(&status, &rc);
   if (rc == NO_ERROR && status.ERROR_CODE == NUMERIC_ERROR &&
       status.FAILED_PROCESS_ID == reporter && status.LENGTH == 0) {
+    PROCESS_STATUS_TYPE process;
+    GET_PROCESS_STATUS(reporter, &process, &rc);
+    if (rc != NO_ERROR || process.PROCESS_STATE != FAULTED)
+      goto fail;
+#ifdef POK_APEX_NUMERIC_RETRY_PROBE
+    if (resuming) {
+      if (reporter_entries != 1)
+        goto fail;
+      STOP(reporter, &rc);
+      if (rc != NO_ERROR)
+        goto fail;
+      printf("[numeric] Reporter retried the faulting divide\n");
+      pok_shutdown();
+      return;
+    }
+#endif
+    START(reporter, &rc);
+    if (rc != NO_ACTION)
+      goto fail;
+    SUSPEND(reporter, &rc);
+    if (rc != INVALID_MODE)
+      goto fail;
+    RESUME(reporter, &rc);
+    if (rc != NO_ERROR)
+      goto fail;
+    GET_PROCESS_STATUS(reporter, &process, &rc);
+    if (rc != NO_ERROR || process.PROCESS_STATE != READY ||
+        process.ATTRIBUTES.PERIOD != REPORTER_PERIOD)
+      goto fail;
+#if defined(POK_APEX_NUMERIC_RESUME_PROBE) ||                                  \
+    defined(POK_APEX_NUMERIC_RETRY_PROBE)
+    if (resuming)
+      goto fail;
+    resuming = TRUE;
+    printf("[numeric] divide attributed to worker\n");
+    STOP_SELF();
+    goto fail;
+#endif
+    STOP(reporter, &rc);
+    if (rc != NO_ERROR)
+      goto fail;
+    GET_PROCESS_STATUS(reporter, &process, &rc);
+    if (rc != NO_ERROR || process.PROCESS_STATE != DORMANT)
+      goto fail;
     if (!apex_blackboard_check_ineligible_reader(board)) {
       printf("[numeric] blackboard read eligibility check failed\n");
       pok_shutdown();
       return;
     }
     printf("[numeric] divide attributed to worker\n");
+#ifdef POK_APEX_NUMERIC_PROCESS_RESTART_PROBE
+    START(reporter, &rc);
+    if (rc != NO_ERROR)
+      goto fail;
+    restart_pending = TRUE;
+    STOP_SELF();
+#else
     SET_PARTITION_MODE(REQUESTED_RESTART, &rc);
+#endif
   }
+fail:
   printf("[numeric] handler failed or WARM_START returned\n");
   pok_shutdown();
 }
 
 static void report_error(void) {
+#ifdef POK_APEX_NUMERIC_PROCESS_RESTART_PROBE
+  if (restart_pending) {
+    PROCESS_ID_TYPE id;
+    RETURN_CODE_TYPE rc;
+    GET_MY_ID(&id, &rc);
+    if (rc == NO_ERROR && id == reporter)
+      printf("[numeric] Reporter restarted at its entry point\n");
+    else
+      printf("[numeric] Restarted reporter returned the wrong ID\n");
+    pok_shutdown();
+    return;
+  }
+#endif
+#ifdef POK_APEX_NUMERIC_RETRY_PROBE
+  ++reporter_entries;
+#endif
   printf("[numeric] before divide\n");
-#ifdef __riscv
+#if defined(POK_APEX_NUMERIC_RESUME_PROBE)
+  // Bypass the compiler helper, which traps if the syscall returns.
+  pok_syscall2(POK_SYSCALL_ERROR_SOFTWARE_DIVIDE, 0, 0);
+  PROCESS_ID_TYPE id;
+  RETURN_CODE_TYPE rc;
+  GET_MY_ID(&id, &rc);
+  if (resuming && rc == NO_ERROR && id == reporter)
+    printf("[numeric] Reporter resumed its saved context\n");
+  else
+    printf("[numeric] Reporter did not resume after handler completion\n");
+#elif defined(__riscv)
   pok_division_by_zero_error();
 #else
   int result;
@@ -106,7 +204,7 @@ int main(void) {
       .ENTRY_POINT = (SYSTEM_ADDRESS_TYPE)report_error,
       .STACK_SIZE = 2048,
       .BASE_PRIORITY = 10,
-      .PERIOD = INFINITE_TIME_VALUE,
+      .PERIOD = REPORTER_PERIOD,
       .TIME_CAPACITY = INFINITE_TIME_VALUE,
       .DEADLINE = SOFT,
       .NAME = "reporter",

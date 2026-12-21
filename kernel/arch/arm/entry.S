@@ -137,7 +137,10 @@ PartitionFault_Handler:
     push {r3, lr}
     mov r0, lr
     mrs r1, ipsr
+    stmdb sp!, {r4-r11}
+    mov r2, sp
     bl pok_arm_partition_fault
+    add sp, sp, #32
     bl pok_arm_prepare_return
     pop {r3, lr}
     ldmia r0!, {r4-r11}

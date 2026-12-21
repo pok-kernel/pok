@@ -23,6 +23,7 @@
 
 #include <core/error.h>
 #include <core/multiprocessing.h>
+#include <core/process-error-fifo.h>
 #include <core/sched.h>
 #include <core/thread.h>
 #include <errno.h>
@@ -102,10 +103,14 @@ typedef struct {
       nlockobjs; /**< The number of lockobjects reserved for the partition */
 
   uint32_t thread_error; /**< The thread identifier used for error handling */
-  pok_error_status_t
-      error_status;     /**< A pointer used to store information about errors */
-  uint32_t thread_main; /**< The thread identifier of the main thread
-                           (initialization thread) */
+  bool_t apex_error_status_called; /**< GET_ERROR_STATUS in this invocation */
+#if POK_CONFIG_NB_PROCESSORS == 1
+  pok_process_error_fifo_t process_errors;
+#else
+  pok_error_status_t error_status;
+#endif
+  uint32_t thread_main;       /**< The thread identifier of the main thread
+                                 (initialization thread) */
   uint32_t thread_main_entry; /**< The entry-point of the main thread (useful
                                  for re-init) */
   uint8_t thread_main_proc;

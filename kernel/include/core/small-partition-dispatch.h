@@ -111,21 +111,33 @@ small_dispatch_suspend_resume(uint32_t pid, uint32_t arity, uint32_t addr,
 }
 #endif
 
-#if defined(POK_NEEDS_SMALL_APEX_WORKER) &&                                    \
-    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
-static bool_t small_dispatch_request_restart(uint32_t pid, bool_t warm) {
-  if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) ||
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+static bool_t small_queue_restart(uint32_t pid, bool_t warm, bool_t requested) {
+  if (pid >= POK_CONFIG_NB_PARTITIONS ||
+      !(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) ||
       pid != POK_SCHED_CURRENT_PARTITION || restart_after[pid] ||
-      POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_NORMAL ||
-      POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)
+      POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_NORMAL)
     return FALSE;
   restart_warm[pid] = warm;
-  restart_requested[pid] = TRUE;
+  restart_requested[pid] = requested;
   restart_after[pid] = pok_sched_next_deadline;
   POK_CURRENT_PARTITION.mode = POK_PARTITION_MODE_RESTART;
+  return TRUE;
+}
+
+bool_t pok_small_hm_request_restart(uint8_t pid, bool_t warm) {
+  return small_queue_restart(pid, warm, FALSE);
+}
+
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
+static bool_t small_dispatch_request_restart(uint32_t pid, bool_t warm) {
+  if (POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error ||
+      !small_queue_restart(pid, warm, TRUE))
+    return FALSE;
   POK_CURRENT_THREAD.state = POK_STATE_STOPPED;
   POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
   return TRUE;
 }
+#endif
 #endif
 #endif

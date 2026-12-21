@@ -51,15 +51,6 @@ def adapt(source, abi):
                      'pragma Import (C, Get_Blackboard_Id, "GET_BLACKBOARD_ID");\n'
                      '   pragma Import (C, Get_Blackboard_Status, "GET_BLACKBOARD_STATUS");')
 
-    source = replace(source,
-                     """      Failed_Address    : System_Address_Type;
-      Failed_Process_Id : APEX.Processes.Process_Id_Type;
-      Error_Code        : Error_Code_Type;
-      Length            : Error_Message_Size_Type;""",
-                     """      Error_Code        : Error_Code_Type;
-      Length            : Error_Message_Size_Type;
-      Failed_Process_Id : APEX.Processes.Process_Id_Type;
-      Failed_Address    : System_Address_Type;""")
     if abi == "arm-eabi":
         # POK's bare-metal Arm C toolchain uses short enums. The existing
         # lab ships separate bindings for this same ABI.

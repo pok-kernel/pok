@@ -133,13 +133,17 @@ __attribute__((noreturn)) void pok_arm_fault(void) {
 
 #ifdef POK_ARM_LAB
 static volatile uint32_t lab_faults[POK_CONFIG_NB_PARTITIONS][8];
-void pok_arm_check_psp(uint32_t psp, uint32_t exc_return);
 #endif
+void pok_arm_check_psp(uint32_t psp, uint32_t exc_return);
 
 /* Recover only synchronous faults attributable to the running partition.
  * Stacking faults, imprecise bus faults and faults in handlers stay fatal.
- * In particular, do not inspect or restore the faulting PSP frame. */
-uint32_t pok_arm_partition_fault(uint32_t exc_return, uint32_t exception) {
+ * Only configured numeric recovery can retain the faulting PSP frame. */
+uint32_t pok_arm_partition_fault(uint32_t exc_return, uint32_t exception,
+                                 const uint32_t *saved) {
+#ifndef POK_CONFIG_ARM_NUMERIC_FAULT_MASK
+  (void)saved;
+#endif
   const uint32_t status = SCB_CFSR;
   const uint32_t tid = POK_SCHED_CURRENT_THREAD;
   if (exc_return != 0xfffffffdu || tid >= IDLE_THREAD)
@@ -187,9 +191,17 @@ uint32_t pok_arm_partition_fault(uint32_t exc_return, uint32_t exception) {
       pok_partitions[pid].mode == POK_PARTITION_MODE_NORMAL &&
       pok_partitions[pid].thread_error &&
       tid != pok_partitions[pid].thread_error) {
+    uint32_t fault_psp;
+    asm volatile("mrs %0, psp" : "=r"(fault_psp));
+    pok_arm_check_psp(fault_psp, exc_return);
+    struct exception_frame *frame =
+        (struct exception_frame *)(fault_psp - sizeof(frame->saved));
+    for (unsigned int i = 0; i < sizeof(frame->saved) / sizeof(frame->saved[0]);
+         ++i)
+      frame->saved[i] = saved[i];
+    current_sp = (uint32_t)frame;
     pok_error_declare(POK_ERROR_KIND_NUMERIC_ERROR);
-    pok_partitions[pid].error_status.failed_addr = 0;
-    pok_threads[tid].state = POK_STATE_STOPPED;
+    pok_sched_fault_thread(tid);
     pok_sched_activate_error_thread();
     return pok_threads[POK_SCHED_CURRENT_THREAD].sp;
   }
@@ -558,6 +570,8 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     current_sp = sp;
     frame->r0 = pok_small_handler_raise(
         POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
+    if (POK_CURRENT_PARTITION.mode == POK_PARTITION_MODE_RESTART)
+      pok_sched_stop_self();
     return current_sp;
   case POK_SYSCALL_ERROR_GET:
     result = pok_small_handler_get(POK_CURRENT_THREAD.partition, frame->r12,
@@ -578,6 +592,22 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     result = pok_partition_status_syscall(frame->r0, frame->r12, addr,
                                           base + REGION_SIZE, REGION_SIZE);
     break;
+#if defined(POK_NEEDS_SMALL_APEX_WORKER) ||                                    \
+    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
+  case POK_SYSCALL_THREAD_STOPSELF:
+    if (frame->r12 != 2 || addr != 0 || frame->r2 > 1) {
+      result = POK_ERRNO_EINVAL;
+      break;
+    }
+    if (!pok_small_can_stop_self(POK_CURRENT_THREAD.partition))
+      break;
+    current_sp = sp;
+    if (frame->r2 == 1)
+      pok_sched_stop_self_apex();
+    else
+      pok_sched_stop_self();
+    return current_sp;
+#endif
 #ifdef POK_NEEDS_SMALL_APEX_WORKER
   case POK_SYSCALL_THREAD_ID:
     if (POK_CONFIG_SMALL_APEX_WORKER_MASK &
@@ -585,18 +615,6 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       result = pok_small_worker_id(POK_CURRENT_THREAD.partition, frame->r12,
                                    addr, frame->r2, REGION_SIZE);
     break;
-  case POK_SYSCALL_THREAD_STOPSELF:
-    if (frame->r12 != 2 || addr != 0 || frame->r2 != 0) {
-      result = POK_ERRNO_EINVAL;
-      break;
-    }
-    if (!(POK_CONFIG_SMALL_APEX_WORKER_MASK &
-          (1u << POK_CURRENT_THREAD.partition)) ||
-        !pok_small_worker_can_stop_self(POK_CURRENT_THREAD.partition))
-      break;
-    current_sp = sp;
-    pok_sched_stop_self();
-    return current_sp;
   case POK_SYSCALL_THREAD_SET_PRIORITY:
   case POK_SYSCALL_APEX_SET_PRIORITY: {
     bool_t reschedule = FALSE;
@@ -810,7 +828,8 @@ void pok_context_reset(uint32_t size, uint32_t addr) {
   (void)addr;
 }
 
-#ifdef POK_NEEDS_SMALL_APEX_WORKER
+#if defined(POK_NEEDS_SMALL_APEX_WORKER) ||                                    \
+    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
 void pok_space_context_init(uint32_t frame, uint8_t pid, uint32_t entry,
                             uint8_t affinity, uint32_t stack, uint32_t arg1,
                             uint32_t arg2) {

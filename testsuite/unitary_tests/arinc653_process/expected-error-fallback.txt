@@ -1,0 +1,3 @@
+[apex-error-fallback] Partition HM received error without process handler
+[apex-error-fallback] Partition HM received error raised by handler
+[apex-error-fallback] Handler resumed without a recursive process error

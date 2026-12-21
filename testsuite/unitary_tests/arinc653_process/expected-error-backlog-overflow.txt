@@ -1,0 +1,4 @@
+[apex-error-fallback] Partition HM received error without process handler
+[apex-error-fallback] Partition HM received FIFO overflow
+[apex-error-fallback] Partition HM received error raised by handler
+[apex-error-fallback] All four queued reports survived overflow in FIFO order

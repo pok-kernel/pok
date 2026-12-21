@@ -25,6 +25,10 @@ static inline pok_ret_t pok_small_handler_create(uint8_t pid, uint32_t arity,
   const pok_partition_t *part = &pok_partitions[pid];
   if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)))
     return POK_ERRNO_EPERM;
+  if (arity != 2)
+    return POK_ERRNO_EINVAL;
+  if (part->thread_error)
+    return POK_ERRNO_EXISTS;
   if (POK_SCHED_CURRENT_THREAD != part->thread_main)
     return POK_ERRNO_MODE;
   uint32_t pc = entry;
@@ -36,7 +40,7 @@ static inline pok_ret_t pok_small_handler_create(uint8_t pid, uint32_t arity,
   if (pc & 1u)
     return POK_ERRNO_EINVAL;
 #endif
-  if (arity != 2 || !size || size > pok_small_partition_stack_size(part) ||
+  if (!size || size > pok_small_partition_stack_size(part) ||
       !pok_small_worker_output(part->base_addr, region_size, pc, 2))
     return POK_ERRNO_EINVAL;
 
@@ -46,8 +50,7 @@ static inline pok_ret_t pok_small_handler_raise(uint8_t pid, uint32_t arity,
                                                 uint32_t msg, uint32_t len,
                                                 uint32_t region_size) {
   const pok_partition_t *part = &pok_partitions[pid];
-  if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) ||
-      !part->thread_error || POK_SCHED_CURRENT_THREAD == part->thread_error)
+  if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)))
     return POK_ERRNO_EPERM;
   if (arity != 2 || len > POK_ERROR_MAX_MSG_SIZE ||
       !pok_small_worker_output(part->base_addr, 2 * region_size, msg, len))
@@ -62,11 +65,11 @@ static inline pok_ret_t pok_small_handler_get(uint8_t pid, uint32_t arity,
   const pok_partition_t *part = &pok_partitions[pid];
   if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)))
     return POK_ERRNO_EPERM;
-  if (arity != 2 || arg != 0 || out % _Alignof(pok_error_status_t) ||
+  if (arity != 2 || arg > 2 || out % _Alignof(pok_error_status_t) ||
       !pok_small_worker_output(part->base_addr + region_size, region_size, out,
                                sizeof(pok_error_status_t)))
     return POK_ERRNO_EINVAL;
-  return pok_error_get((pok_error_status_t *)out);
+  return pok_error_get((pok_error_status_t *)out, arg);
 }
 #endif
 #endif

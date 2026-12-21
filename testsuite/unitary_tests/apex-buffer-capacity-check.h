@@ -17,6 +17,24 @@
 
 #include <arinc653/buffer.h>
 
+static bool_t check_apex_buffer_nonpositive_lengths(BUFFER_ID_TYPE id,
+                                                    MESSAGE_RANGE_TYPE count) {
+  APEX_BYTE payload = 0xff;
+  const MESSAGE_SIZE_TYPE rejected[] = {0, -1};
+  for (unsigned int i = 0; i < sizeof(rejected) / sizeof(rejected[0]); ++i) {
+    RETURN_CODE_TYPE rc;
+    BUFFER_STATUS_TYPE status;
+    SEND_BUFFER(id, &payload, rejected[i], 0, &rc);
+    if (rc != INVALID_PARAM)
+      return FALSE;
+    GET_BUFFER_STATUS(id, &status, &rc);
+    if (rc != NO_ERROR || status.NB_MESSAGE != count ||
+        status.WAITING_PROCESSES != 0)
+      return FALSE;
+  }
+  return TRUE;
+}
+
 static bool_t check_apex_buffer_capacity(void) {
   BUFFER_NAME_TYPE name = "wide";
   BUFFER_ID_TYPE id;
@@ -28,7 +46,7 @@ static bool_t check_apex_buffer_capacity(void) {
     return FALSE;
   GET_BUFFER_STATUS(id, &status, &rc);
   if (rc != NO_ERROR || status.MAX_NB_MESSAGE != limit ||
-      status.NB_MESSAGE != 0)
+      status.NB_MESSAGE != 0 || !check_apex_buffer_nonpositive_lengths(id, 0))
     return FALSE;
 
   for (MESSAGE_RANGE_TYPE i = 0; i < limit; ++i) {
@@ -39,7 +57,8 @@ static bool_t check_apex_buffer_capacity(void) {
   }
   GET_BUFFER_STATUS(id, &status, &rc);
   if (rc != NO_ERROR || status.MAX_NB_MESSAGE != limit ||
-      status.NB_MESSAGE != limit)
+      status.NB_MESSAGE != limit ||
+      !check_apex_buffer_nonpositive_lengths(id, limit))
     return FALSE;
   APEX_BYTE value = 0;
   SEND_BUFFER(id, &value, 1, 0, &rc);

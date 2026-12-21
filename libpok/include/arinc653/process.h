@@ -38,7 +38,8 @@ typedef enum {
   DORMANT = 0,
   READY = 1,
   RUNNING = 2,
-  WAITING = 3
+  WAITING = 3,
+  FAULTED = 4
 } PROCESS_STATE_TYPE;
 
 typedef enum { SOFT = 0, HARD = 1 } DEADLINE_TYPE;

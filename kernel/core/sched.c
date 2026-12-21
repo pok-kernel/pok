@@ -67,7 +67,8 @@ static const char *state_names[] = {"stopped",
                                     "suspended",
                                     "suspended sleep",
                                     "suspended semaphore",
-                                    "suspended event"};
+                                    "suspended event",
+                                    "faulted"};
 static const char *state_name(unsigned int state) {
   return state < sizeof(state_names) / sizeof(*state_names) ? state_names[state]
                                                             : "unknown";
@@ -305,9 +306,23 @@ uint32_t pok_sched_part_fifo_nonpreemptive(uint32_t low, uint32_t high,
 }
 #endif
 
+static void ready_error_handler(pok_partition_t *part);
+
 uint32_t pok_elect_thread(uint8_t new_partition_id) {
   uint64_t now = POK_GETTICK();
   pok_partition_t *new_partition = &(pok_partitions[new_partition_id]);
+
+#if POK_CONFIG_NB_PROCESSORS == 1
+  /* The stopped handler's old kernel stack must no longer be active. */
+  if (new_partition->mode == POK_PARTITION_MODE_NORMAL &&
+      new_partition->thread_error != 0 &&
+      new_partition->thread_error != POK_SCHED_CURRENT_THREAD &&
+      pok_threads[new_partition->thread_error].state == POK_STATE_STOPPED &&
+      pok_error_pending(new_partition_id)) {
+    ready_error_handler(new_partition);
+    return new_partition->thread_error;
+  }
+#endif
 
   /*
    * We unlock all WAITING threads if the waiting time is passed
@@ -915,6 +930,27 @@ void pok_sched_stop_self(void) {
   pok_sched_thread(TRUE);
 }
 
+void pok_sched_stop_self_apex(void) {
+  pok_partition_t *part = &POK_CURRENT_PARTITION;
+  const uint8_t partition = POK_SCHED_CURRENT_PARTITION;
+  if (part->thread_error != 0 &&
+      part->thread_error == POK_SCHED_CURRENT_THREAD) {
+    if (!part->apex_error_status_called && pok_error_pending(partition)) {
+      pok_error_discard(partition);
+      pok_partition_error(partition, POK_ERROR_KIND_ILLEGAL_REQUEST);
+    }
+#if POK_CONFIG_NB_PROCESSORS == 1
+    if (part->mode == POK_PARTITION_MODE_NORMAL &&
+        pok_error_pending(partition)) {
+      pok_sched_stop_thread(part->thread_error);
+      pok_sched_dispatch_local(IDLE_THREAD, TRUE);
+      return;
+    }
+#endif
+  }
+  pok_sched_stop_self();
+}
+
 void pok_sched_stop_thread(const uint32_t tid) {
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
   pok_threads[tid].apex_buffer_reserved = NULL;
@@ -927,6 +963,11 @@ void pok_sched_stop_thread(const uint32_t tid) {
 #if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
   pok_port_queueing_framed_cancel(tid);
 #endif
+}
+
+void pok_sched_fault_thread(uint32_t tid) {
+  pok_sched_stop_thread(tid);
+  pok_threads[tid].state = POK_STATE_FAULTED;
 }
 
 #ifdef POK_NEEDS_DEPRECIATED
@@ -964,21 +1005,35 @@ pok_ret_t pok_sched_end_period() {
   return finish_period(next);
 }
 
-void pok_sched_activate_error_thread(void) {
-  uint32_t error_thread = pok_partitions[pok_current_partition].thread_error;
-  if (error_thread != 0) {
-    pok_threads[error_thread].priority = pok_sched_get_priority_max(0);
-    pok_threads[error_thread].remaining_time_capacity = 1000;
-    pok_threads[error_thread].period = 100;
-    pok_threads[error_thread].next_activation = 0;
-
-    pok_sched_unlock_thread(error_thread);
-#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
-    /* The next timer tick must see the handler as the partition's active
-     * thread, not re-elect the process that raised the error. */
-    CURRENT_THREAD(POK_CURRENT_PARTITION) = error_thread;
+static void ready_error_handler(pok_partition_t *part) {
+  const uint32_t id = part->thread_error;
+  pok_thread_t *handler = &pok_threads[id];
+  if (handler->state == POK_STATE_STOPPED) {
+    part->apex_error_status_called = FALSE;
+#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__) ||         \
+    defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
+    pok_space_context_init(
+        handler->initial_context, handler->partition, (uint32_t)handler->entry,
+        handler->processor_affinity, handler->init_stack_addr, 0xdead, 0xbeaf);
+    handler->sp = handler->initial_context;
 #endif
-    pok_sched_context_switch(error_thread, TRUE);
+  }
+  handler->priority = pok_sched_get_priority_max(0);
+  handler->remaining_time_capacity = 1000;
+  handler->period = 100;
+  handler->next_activation = 0;
+  pok_sched_unlock_thread(id);
+}
+
+void pok_sched_activate_error_thread(void) {
+  pok_partition_t *part = &POK_CURRENT_PARTITION;
+  if (part->thread_error != 0) {
+    ready_error_handler(part);
+#ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
+    /* Keep local election on the active error handler. */
+    CURRENT_THREAD(*part) = part->thread_error;
+#endif
+    pok_sched_context_switch(part->thread_error, TRUE);
   }
 }
 

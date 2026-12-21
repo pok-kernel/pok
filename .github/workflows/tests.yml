@@ -251,6 +251,10 @@ jobs:
           yaml-framed-queue-sender-suspend-probe-qemu
           yaml-framed-queue-restart-probe-qemu
           yaml-framed-queue-deadline-probe-qemu
+          yaml-framed-queue-waiter-order-probe-qemu
+          yaml-framed-queue-clear-grant-probe-qemu
+          yaml-framed-queue-stop-grant-probe-qemu
+          yaml-framed-queue-sender-order-probe-qemu
 
   pico2-hazard3:
     name: Pico 2 Hazard3
@@ -330,6 +334,10 @@ jobs:
           yaml-framed-queue-sender-suspend-probe-qemu
           yaml-framed-queue-restart-probe-qemu
           yaml-framed-queue-deadline-probe-qemu
+          yaml-framed-queue-waiter-order-probe-qemu
+          yaml-framed-queue-clear-grant-probe-qemu
+          yaml-framed-queue-stop-grant-probe-qemu
+          yaml-framed-queue-sender-order-probe-qemu
 
   ramses-queueing:
     name: RAMSES queuing smoke test

@@ -29,8 +29,8 @@ kernel:
   scheduler:
     major_frame: 10000000ns
     slots:
-      - {partition: pr1, duration: 5000000ns}
       - {partition: pr2, duration: 5000000ns}
+      - {partition: pr1, duration: 5000000ns}
 arm_sampling:
   - source: pr1
     destination: pr2

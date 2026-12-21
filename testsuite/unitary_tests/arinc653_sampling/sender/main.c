@@ -41,6 +41,22 @@ static void exchange(void) {
     printf("Unexpected return code reading a source port: %d\n", rc);
     finish();
   }
+  APEX_BYTE oversized[260] = {0x5a};
+  WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
+  if (rc != NO_ERROR) {
+    printf("Unexpected initial sampling write result: %d\n", rc);
+    finish();
+  }
+  WRITE_SAMPLING_MESSAGE(id, oversized, sizeof(oversized), &rc);
+  if (rc != INVALID_CONFIG) {
+    printf("Unexpected oversized sampling write result: %d\n", rc);
+    finish();
+  }
+  WRITE_SAMPLING_MESSAGE(id, oversized, 0, &rc);
+  if (rc != INVALID_PARAM) {
+    printf("Unexpected zero-length sampling write result: %d\n", rc);
+    finish();
+  }
   for (;;) {
     WRITE_SAMPLING_MESSAGE(id, payload, sizeof(payload), &rc);
     if (rc != NO_ERROR) {
@@ -55,7 +71,7 @@ int main(void) {
   uint32_t thread;
   pok_thread_attr_t attr = {.priority = 10, .entry = exchange};
   SAMPLING_PORT_NAME_TYPE name = "dataout";
-  CREATE_SAMPLING_PORT(name, 4, SOURCE, 1000000000, &id, &rc);
+  CREATE_SAMPLING_PORT(name, 4, SOURCE, 5000000000LL, &id, &rc);
   if (rc != NO_ERROR) {
     printf("Port creation failed: %d\n", rc);
     finish();
@@ -64,7 +80,7 @@ int main(void) {
   GET_SAMPLING_PORT_STATUS(id, &status, &rc);
   if (rc != NO_ERROR || status.PORT_DIRECTION != SOURCE ||
       status.LAST_MSG_VALIDITY != INVALID ||
-      status.REFRESH_PERIOD != 1000000000 || status.MAX_MESSAGE_SIZE != 4) {
+      status.REFRESH_PERIOD != 5000000000LL || status.MAX_MESSAGE_SIZE != 4) {
     printf("Unexpected status for an empty source port\n");
     finish();
   }

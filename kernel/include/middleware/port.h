@@ -24,6 +24,9 @@
 
 #include <core/lockobj.h>
 #include <errno.h>
+#ifdef POK_NEEDS_PORTS_SAMPLING
+#include <middleware/sampling.h>
+#endif
 #include <types.h>
 
 #define POK_PORT_MAX_SIZE 512
@@ -58,14 +61,16 @@ typedef struct {
   /* Zero for native byte queues; APEX queues use fixed-size message slots. */
   pok_port_size_t max_message_size;
   pok_port_size_t max_messages;
+  uint32_t framed_grant;       /* Encoded thread ID, zero when unreserved. */
+  bool_t framed_cleared_grant; /* Only the assigned head remains. */
 #endif
   pok_bool_t ready;
   bool_t empty;
   uint8_t kind;
   uint64_t refresh;
-  uint64_t last_receive;
 #ifdef POK_NEEDS_PORTS_SAMPLING
-  pok_port_size_t sample_length;
+  pok_sample_t sample;
+  bool_t last_sample_read_valid;
 #endif
   pok_lockobj_t lock;
   bool_t must_be_flushed;
@@ -119,6 +124,16 @@ pok_ret_t pok_port_queueing_id(char *name, pok_port_id_t *id);
 
 pok_ret_t pok_port_queueing_framed_status(pok_port_id_t id,
                                           pok_queueing_framed_status_t *status);
+
+#if POK_CONFIG_NB_PROCESSORS == 1
+void pok_port_queueing_framed_grant(pok_port_t *port);
+bool_t pok_port_queueing_framed_reserved(const pok_port_t *port);
+void pok_port_queueing_framed_release(pok_port_t *port);
+void pok_port_queueing_framed_cancel(uint32_t tid);
+void pok_port_queueing_framed_restart(pok_partition_id_t pid);
+#endif
+
+pok_ret_t pok_port_queueing_framed_clear(pok_port_id_t id);
 
 /* Caller holds the relevant port lock(s); these operate only on framed queues.
  */

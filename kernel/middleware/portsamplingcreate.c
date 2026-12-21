@@ -35,7 +35,8 @@ pok_ret_t pok_port_sampling_create(char *name, const pok_port_size_t size,
   }
 
   pok_ports[*id].refresh = refresh;
-  pok_ports[*id].last_receive = 0;
+  pok_ports[*id].sample.timestamp = 0;
+  pok_ports[*id].last_sample_read_valid = FALSE;
 
   lockattr.kind = POK_LOCKOBJ_KIND_EVENT;
   lockattr.locking_policy = POK_LOCKOBJ_POLICY_STANDARD;

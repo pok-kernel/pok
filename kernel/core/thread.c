@@ -211,6 +211,10 @@ pok_ret_t pok_partition_thread_create(uint32_t *thread_id,
   pok_threads[id].apex_event_wait = NULL;
   pok_threads[id].apex_event_deadline = 0;
   pok_threads[id].apex_event_signaled = FALSE;
+#ifdef POK_NEEDS_PORTS_QUEUEING
+  pok_threads[id].apex_framed_grant = NULL;
+#endif
+
 #ifdef POK_ARCH_SPARC
   pok_threads[id].apex_event_pending = FALSE;
   pok_threads[id].apex_framed_queue_pending = FALSE;
@@ -566,6 +570,12 @@ pok_ret_t pok_thread_stop_apex(uint32_t id) {
       return POK_ERRNO_MODE;
 #endif
     return pok_lockobj_cancel_apex_event_wait(id);
+  }
+#endif
+#if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
+  if (pok_threads[id].apex_framed_grant) {
+    pok_sched_stop_thread(id);
+    return POK_ERRNO_OK;
   }
 #endif
   if (pok_threads[id].state != POK_STATE_RUNNABLE &&

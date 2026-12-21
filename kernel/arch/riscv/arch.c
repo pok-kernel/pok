@@ -140,6 +140,8 @@ static bool_t contains(uint32_t base, uint32_t size, uint32_t addr,
 #include <core/small-partition-fifo.h>
 #include <core/small-partition-sampling.h>
 
+#include <core/small-partition-dispatch.h>
+
 static void syscall(struct context *ctx, uint32_t pid) {
   const uint32_t base = pok_partitions[pid].base_addr;
   const uint32_t addr = ctx->x[11], length = ctx->x[12], arity = ctx->x[17];
@@ -173,31 +175,7 @@ static void syscall(struct context *ctx, uint32_t pid) {
     defined(POK_CONFIG_ARM_FIFO_BLOCKING) ||                                   \
     defined(POK_NEEDS_SMALL_APEX_WORKER)
   case POK_SYSCALL_THREAD_STOP:
-#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
-    if (fifo_pending_peer(pid, arity, addr, length)) {
-      fifo_cancel(addr);
-      pok_sched_stop_thread(addr);
-      result = POK_ERRNO_OK;
-      break;
-    }
-#endif
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-    if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
-      result = pok_thread_stop_apex(addr);
-      break;
-    }
-#endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    result = pok_small_event_stop_peer(pid, arity, addr, length);
-#endif
-#ifdef POK_NEEDS_SMALL_APEX_WORKER
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
-        !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
-#endif
-      result = pok_small_worker_ready_peer(pid, POK_SYSCALL_THREAD_STOP, arity,
-                                           addr, length);
-#endif
+    result = small_dispatch_stop(pid, arity, addr, length);
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
@@ -222,14 +200,7 @@ static void syscall(struct context *ctx, uint32_t pid) {
     break;
 #endif
   case POK_SYSCALL_LOCKOBJ_CREATE:
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    result = pok_small_event_create(pid, arity, addr, length, REGION_SIZE);
-    if (result != POK_ERRNO_EINVAL && result != POK_ERRNO_EPERM)
-      break;
-#endif
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-    result = pok_small_semaphore_create(pid, arity, addr, length, REGION_SIZE);
-#endif
+    result = small_dispatch_lockobj_create(pid, arity, addr, length);
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
@@ -295,59 +266,26 @@ static void syscall(struct context *ctx, uint32_t pid) {
     if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       result = pok_small_worker_create(pid, addr, length, REGION_SIZE);
     break;
-  case POK_SYSCALL_THREAD_RESUME:
-#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
-    if (fifo_pending_peer(pid, arity, addr, length)) {
-      result = fifo_suspend_resume(addr, TRUE);
-      break;
-    }
-#endif
+  case POK_SYSCALL_THREAD_RESUME: {
+    const small_peer_route_t route =
+        small_dispatch_suspend_resume(pid, arity, addr, length, TRUE, &result);
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-    if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
+    if (route == SMALL_PEER_RESUME_SEMAPHORE) {
       result = pok_thread_resume_apex(addr);
       break;
     }
 #endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    result = pok_small_event_suspend_resume(pid, arity, addr, length, TRUE);
-    if (result == POK_ERRNO_OK) {
+    if (route == SMALL_PEER_DISPATCH_EVENT) {
       ctx->x[10] = result;
       pok_sched_thread(TRUE);
       return;
     }
-#endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
-        !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
-#endif
-      result = pok_small_worker_ready_peer(pid, POK_SYSCALL_THREAD_RESUME,
-                                           arity, addr, length);
     break;
+  }
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
-#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
-    if (fifo_pending_peer(pid, arity, addr, length)) {
-      result = fifo_suspend_resume(addr, FALSE);
+    if (small_dispatch_suspend_resume(pid, arity, addr, length, FALSE,
+                                      &result) != SMALL_PEER_STARTUP_CHECK)
       break;
-    }
-#endif
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-    if (pok_small_semaphore_pending_peer(pid, arity, addr, length)) {
-      result = pok_thread_suspend_apex(addr);
-      break;
-    }
-#endif
-    if (length == 1) {
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-      result = pok_small_event_suspend_resume(pid, arity, addr, length, FALSE);
-#endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-      if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
-          !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
-#endif
-        result = pok_small_worker_ready_peer(
-            pid, POK_SYSCALL_THREAD_SUSPEND_TARGET, arity, addr, length);
-      break;
-    }
     __attribute__((fallthrough)); /* Keep the startup dormant check. */
   case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:
@@ -358,16 +296,8 @@ static void syscall(struct context *ctx, uint32_t pid) {
   case POK_SYSCALL_PARTITION_SET_MODE:
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
     if (arity == 2 && length == 0 && addr == POK_PARTITION_MODE_INIT_WARM) {
-      if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) ||
-          pid != POK_SCHED_CURRENT_PARTITION || restart_after[pid] ||
-          POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_NORMAL ||
-          POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)
+      if (!small_dispatch_request_warm_restart(pid))
         break;
-      restart_warm[pid] = TRUE;
-      restart_after[pid] = pok_sched_next_deadline;
-      POK_CURRENT_PARTITION.mode = POK_PARTITION_MODE_RESTART;
-      POK_CURRENT_THREAD.state = POK_STATE_STOPPED;
-      POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
       current_context = pok_threads[IDLE_THREAD].sp;
       return;
     }
@@ -437,11 +367,13 @@ static void tick(void) {
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
     part->mode = restart_warm[pid] ? POK_PARTITION_MODE_INIT_WARM
                                    : POK_PARTITION_MODE_INIT_COLD;
+    part->start_condition =
+        restart_warm[pid] ? PARTITION_RESTART : HM_PARTITION_RESTART;
     restart_warm[pid] = FALSE;
 #else
     part->mode = POK_PARTITION_MODE_INIT_COLD;
-#endif
     part->start_condition = HM_PARTITION_RESTART;
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     pok_small_event_restart(pid);
 #endif

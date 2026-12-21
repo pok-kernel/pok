@@ -37,8 +37,19 @@ if scenario == "yaml-framed-queue-restart-probe":
     expected = [
         prefix + "waiter parked before cold restart",
         f"POK fault: partition {protection} data",
-        prefix + "restart cleared waiter and endpoint",
+        prefix + "restart cleared waiter but retained endpoint",
     ]
+elif scenario == "yaml-framed-queue-restart-populated-probe":
+    protection = "PMP" if target == "hazard3" else "MPU"
+    expected = [
+        prefix + "frame queued before cold restart",
+        f"POK fault: partition {protection} data",
+        prefix + "restart retained endpoint and frame",
+    ]
+elif scenario == "yaml-framed-queue-sender-priority-probe":
+    expected = [prefix + "priority sender order verified"]
+elif scenario == "yaml-framed-queue-sender-order-probe":
+    expected = [prefix + "FIFO sender arrival order verified"]
 else:
     expected = [prefix + "full-send timeout verified"]
     if scenario == "yaml-framed-queue-deadline-probe":
@@ -46,7 +57,18 @@ else:
         expected.append(prefix + "grant survived receiver dispatch delay")
     if scenario.startswith("yaml-framed-queue-sender-"):
         expected.append(prefix + "sender lifecycle verified")
-    expected.append(prefix + "status, waiter and FIFO verified")
+    if scenario == "yaml-framed-queue-receiver-priority-probe":
+        expected.append(prefix + "priority receiver order verified")
+    elif scenario == "yaml-framed-queue-receiver-priority-tie-probe":
+        expected.append(prefix + "equal-priority receiver arrival order verified")
+    elif scenario == "yaml-framed-queue-waiter-order-probe":
+        expected.append(prefix + "FIFO receiver arrival order verified")
+    elif scenario == "yaml-framed-queue-clear-grant-probe":
+        expected.append(prefix + "clear preserved the assigned frame")
+    elif scenario == "yaml-framed-queue-stop-grant-probe":
+        expected.append(prefix + "STOP released the assigned frame")
+    else:
+        expected.append(prefix + "status, waiter and FIFO verified")
 
 observed = [
     line for line in run.stdout.splitlines()

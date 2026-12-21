@@ -21,6 +21,9 @@
 
 #include <arinc653/semaphore.h>
 #include <arinc653/types.h>
+
+#include "time-conversion.h"
+
 #include <core/semaphore.h>
 #include <libc/string.h>
 #include <types.h>
@@ -134,7 +137,7 @@ void WAIT_SEMAPHORE(SEMAPHORE_ID_TYPE SEMAPHORE_ID, SYSTEM_TIME_TYPE TIME_OUT,
     return;
   }
   const uint64_t timeout_us =
-      TIME_OUT == INFINITE_TIME_VALUE ? 0 : ((uint64_t)TIME_OUT + 999) / 1000;
+      TIME_OUT == INFINITE_TIME_VALUE ? 0 : apex_ns_to_us_ceil(TIME_OUT);
   core_ret = pok_sem_wait_apex(core_id, timeout_us);
 
   *RETURN_CODE = INVALID_PARAM;

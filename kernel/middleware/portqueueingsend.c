@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <types.h>
 
+#include <core/apex-blocking.h>
 #include <core/lockobj.h>
 #include <core/sched.h>
 #include <core/time.h>
@@ -83,11 +84,23 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
   const uint64_t deadline =
       timeout > ~(uint64_t)0 - now ? ~(uint64_t)0 : now + timeout;
 
-  while (framed ? pok_ports[id].full : len > pok_port_available_size(id)) {
+#if POK_CONFIG_NB_PROCESSORS == 1
+  if (framed)
+    pok_port_queueing_framed_grant(&pok_ports[id]);
+#endif
+  while ((framed ? pok_ports[id].full : len > pok_port_available_size(id))
+#if POK_CONFIG_NB_PROCESSORS == 1
+         || (framed && pok_port_queueing_framed_reserved(&pok_ports[id]))
+#endif
+  ) {
     if (timeout == 0) {
       pok_lockobj_unlock(&pok_ports[id].lock, NULL);
       return POK_ERRNO_FULL;
     } else {
+      if (framed && !pok_apex_can_block()) {
+        pok_lockobj_unlock(&pok_ports[id].lock, NULL);
+        return POK_ERRNO_MODE;
+      }
       /* The event API takes a relative duration, not an absolute deadline. */
       const uint64_t now = POK_GETTICK();
       if (!infinite && now >= deadline) {
@@ -99,7 +112,7 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
       if (framed) {
         const uint32_t tid = POK_SCHED_CURRENT_THREAD;
         pok_threads[tid].apex_framed_queue_pending = TRUE;
-        ret = pok_lockobj_eventwait_apex(&pok_ports[id].lock, wait);
+        ret = pok_lockobj_eventwait_framed(&pok_ports[id].lock, wait);
         if (!pok_threads[tid].apex_event_pending) {
           pok_threads[tid].apex_framed_queue_pending = FALSE;
           return ret;
@@ -108,8 +121,12 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
         return POK_ERRNO_TIMEOUT;
       }
 #endif
-      ret = framed ? pok_lockobj_eventwait_apex(&pok_ports[id].lock, wait)
+#if POK_CONFIG_NB_PROCESSORS == 1
+      ret = framed ? pok_lockobj_eventwait_framed(&pok_ports[id].lock, wait)
                    : pok_lockobj_eventwait(&pok_ports[id].lock, wait);
+#else
+      ret = pok_lockobj_eventwait(&pok_ports[id].lock, wait);
+#endif
       if (ret != POK_ERRNO_OK) {
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
         return (ret);
@@ -119,6 +136,9 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
 
   if (framed) {
     ret = pok_port_queueing_framed_write(&pok_ports[id], data, len);
+#if POK_CONFIG_NB_PROCESSORS == 1
+    pok_port_queueing_framed_release(&pok_ports[id]);
+#endif
     if (ret != POK_ERRNO_OK) {
       pok_lockobj_unlock(&pok_ports[id].lock, NULL);
       return ret;

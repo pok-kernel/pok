@@ -27,8 +27,11 @@
 
 static QUEUING_PORT_ID_TYPE id;
 
+#if !defined(POK_FRAMED_WAITER_ORDER_TEST) &&                                  \
+    !defined(POK_FRAMED_SENDER_ORDER_TEST)
 static bool_t waiter_seen;
-#ifdef POK_FRAMED_LIFECYCLE_TEST
+#endif
+#if defined(POK_FRAMED_LIFECYCLE_TEST) || defined(POK_FRAMED_STOP_GRANT_TEST)
 static PROCESS_ID_TYPE receiver;
 #endif
 
@@ -43,12 +46,190 @@ static void check_status(MESSAGE_RANGE_TYPE count, WAITING_RANGE_TYPE waiters) {
               "framed destination status");
 }
 
+#if defined(POK_FRAMED_SENDER_ORDER_TEST)
+static void receive(void) {
+  RETURN_CODE_TYPE rc;
+  check_status(0, 0);
+#ifdef POK_FRAMED_SENDER_PRIORITY_TEST
+  const APEX_BYTE expected[] = {1, 2, 4, 3};
+#else
+  const APEX_BYTE expected[] = {1, 2, 3, 4};
+#endif
+  for (unsigned i = 0; i < sizeof(expected); ++i) {
+    APEX_BYTE payload[4];
+    MESSAGE_SIZE_TYPE length;
+    RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
+    smoke_check(rc == NO_ERROR && length == 1 && payload[0] == expected[i],
+                "receive framed sender order");
+  }
+  check_status(0, 0);
+#ifdef POK_FRAMED_SENDER_PRIORITY_TEST
+  printf("[local] APEX queue priority sender order verified\n");
+#else
+  printf("[local] APEX queue FIFO sender arrival order verified\n");
+#endif
+#if defined(__powerpc__) || defined(__sparc__)
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+#elif defined(POK_FRAMED_WAITER_ORDER_TEST)
+static volatile bool_t first_received, second_received;
+
+static void finish_waiter_order(void) {
+  check_status(0, 0);
+#ifdef POK_FRAMED_CLEAR_GRANT_TEST
+  printf("[local] APEX queue clear preserved the assigned frame\n");
+#elif defined(POK_FRAMED_STOP_GRANT_TEST)
+  printf("[local] APEX queue STOP released the assigned frame\n");
+#elif defined(POK_FRAMED_PRIORITY_TIE_TEST)
+  printf("[local] APEX queue equal-priority receiver arrival order verified\n");
+#elif defined(POK_FRAMED_RECEIVER_PRIORITY_TEST)
+  printf("[local] APEX queue priority receiver order verified\n");
+#else
+  printf("[local] APEX queue FIFO receiver arrival order verified\n");
+#endif
+#if defined(__powerpc__) || defined(__sparc__)
+  for (;;)
+    ;
+#else
+  pok_shutdown();
+#endif
+}
+
+static void receive(void) {
+  APEX_BYTE payload[4];
+  MESSAGE_SIZE_TYPE length;
+  RETURN_CODE_TYPE rc;
+  RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
+#ifdef POK_FRAMED_STOP_GRANT_TEST
+  smoke_check(FALSE, "stopped granted receiver must not return");
+#endif
+#if defined(POK_FRAMED_RECEIVER_PRIORITY_TEST) &&                              \
+    !defined(POK_FRAMED_PRIORITY_TIE_TEST)
+  smoke_check(rc == NO_ERROR && length == 3 && payload[0] == 42 &&
+                  payload[1] == 43 && payload[2] == 44,
+              "earlier lower-priority receiver gets the second frame");
+#else
+  smoke_check(rc == NO_ERROR && length == 2 && payload[0] == 23 &&
+                  payload[1] == 24,
+              "first arrival receives the first frame");
+#endif
+#ifdef POK_FRAMED_CLEAR_GRANT_TEST
+  smoke_check(second_received, "clear runs before the assigned receiver");
+#endif
+  first_received = TRUE;
+  if (second_received)
+    finish_waiter_order();
+  for (;;)
+    pok_thread_sleep(1000000);
+}
+
+static void observe(void) {
+  /* This worker has the lower thread ID but deliberately waits second. */
+  QUEUING_PORT_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  do {
+    GET_QUEUING_PORT_STATUS(id, &status, &rc);
+    smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 0,
+                "inspect the first queued receiver");
+    if (status.WAITING_PROCESSES == 0)
+      pok_thread_sleep(1000);
+  } while (status.WAITING_PROCESSES == 0);
+  check_status(0, 1);
+  APEX_BYTE payload[4];
+  MESSAGE_SIZE_TYPE length;
+#if defined(POK_FRAMED_CLEAR_GRANT_TEST) || defined(POK_FRAMED_STOP_GRANT_TEST)
+  /* Let the source publish, but remain the highest-priority runnable peer
+   * when the destination's next window starts. */
+  do {
+    pok_thread_sleep(1000);
+    GET_QUEUING_PORT_STATUS(id, &status, &rc);
+    smoke_check(rc == NO_ERROR && !first_received,
+                "inspect the reservation before its owner runs");
+  } while (status.NB_MESSAGE == 0);
+  smoke_check(status.NB_MESSAGE == 2, "both frames present before control");
+  length = -1;
+  RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
+  smoke_check(rc == NOT_AVAILABLE && length == 0,
+              "poll cannot take a reserved frame");
+#ifdef POK_FRAMED_STOP_GRANT_TEST
+  STOP(receiver, &rc);
+  smoke_check(rc == NO_ERROR, "STOP succeeds after the frame is assigned");
+  PROCESS_STATUS_TYPE stopped;
+  GET_PROCESS_STATUS(receiver, &stopped, &rc);
+  smoke_check(rc == NO_ERROR && stopped.PROCESS_STATE == DORMANT,
+              "stopped grant owner becomes dormant");
+  check_status(2, 0);
+  RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
+  smoke_check(rc == NO_ERROR && length == 2 && payload[0] == 23 &&
+                  payload[1] == 24,
+              "STOP releases the first reserved frame");
+  RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
+  smoke_check(rc == NO_ERROR && length == 3 && payload[0] == 42 &&
+                  payload[1] == 43 && payload[2] == 44,
+              "STOP preserves the following frame");
+  finish_waiter_order();
+#else
+  CLEAR_QUEUING_PORT(id, &rc);
+  smoke_check(rc == NO_ERROR, "clear destination with assigned frame");
+  GET_QUEUING_PORT_STATUS(id, &status, &rc);
+  smoke_check(rc == NO_ERROR && status.NB_MESSAGE == 0,
+              "clear discards all unassigned frames");
+  length = -1;
+  RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
+  smoke_check(rc == NOT_AVAILABLE && length == 0,
+              "poll after clear cannot take a reserved frame");
+#endif
+#else
+  RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
+#if defined(POK_FRAMED_RECEIVER_PRIORITY_TEST) &&                              \
+    !defined(POK_FRAMED_PRIORITY_TIE_TEST)
+  smoke_check(rc == NO_ERROR && length == 2 && payload[0] == 23 &&
+                  payload[1] == 24,
+              "later higher-priority receiver gets the first frame");
+#else
+  smoke_check(rc == NO_ERROR && length == 3 && payload[0] == 42 &&
+                  payload[1] == 43 && payload[2] == 44,
+              "second arrival receives the second frame");
+#endif
+#endif
+  second_received = TRUE;
+  if (first_received)
+    finish_waiter_order();
+  for (;;)
+    pok_thread_sleep(1000000);
+}
+#else
 static void receive(void);
 
 static void observe(void) {
+#ifdef POK_FRAMED_RESTART_POPULATED
+  QUEUING_PORT_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  do {
+    GET_QUEUING_PORT_STATUS(id, &status, &rc);
+    smoke_check(rc == NO_ERROR && status.WAITING_PROCESSES == 0,
+                "inspect frame before restart");
+    if (status.NB_MESSAGE == 0)
+      pok_thread_sleep(1000);
+  } while (status.NB_MESSAGE == 0);
+  check_status(2, 0);
+#else
   check_status(0, 1);
+  RETURN_CODE_TYPE clear_rc;
+  CLEAR_QUEUING_PORT(id, &clear_rc);
+  smoke_check(clear_rc == NO_ERROR, "clear empty destination with a waiter");
+  check_status(0, 1);
+#endif
 #if defined(POK_FRAMED_RESTART_TEST)
+#ifdef POK_FRAMED_RESTART_POPULATED
+  printf("[local] APEX queue frame queued before cold restart\n");
+#else
   printf("[local] APEX queue waiter parked before cold restart\n");
+#endif
 #ifndef POK_PEER_DATA
 #define POK_PEER_DATA 0x2000c000u
 #endif
@@ -100,9 +281,14 @@ static void receive(void) {
   APEX_BYTE sample[2] = {23, 24};
   SEND_QUEUING_MESSAGE(id, sample, sizeof(sample), 0, &rc);
   smoke_check(rc == INVALID_MODE, "destination rejects send");
+#ifdef POK_FRAMED_RESTART_POPULATED
+  for (;;)
+    pok_thread_sleep(1000000);
+#endif
   check_status(0, 0);
+  length = -1;
   RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
-  smoke_check(rc == NOT_AVAILABLE, "empty framed destination");
+  smoke_check(rc == NOT_AVAILABLE && length == 0, "empty framed destination");
 #ifdef POK_FRAMED_RESTART_TEST
   RECEIVE_QUEUING_MESSAGE(id, INFINITE_TIME_VALUE, payload, &length, &rc);
   smoke_check(FALSE, "blocked pre-restart receiver returned");
@@ -130,9 +316,30 @@ static void receive(void) {
                   payload[1] == 43 && payload[2] == 44,
               "second framed receive preserves FIFO and length");
   check_status(0, 0);
+  length = -1;
   RECEIVE_QUEUING_MESSAGE(id, 1000000, payload, &length, &rc);
-  smoke_check(rc == TIMED_OUT, "empty framed destination timed out");
+  smoke_check(rc == TIMED_OUT && length == 0,
+              "empty framed destination timed out");
   check_status(0, 0);
+#ifdef POK_FRAMED_CLEAR_TEST
+  QUEUING_PORT_STATUS_TYPE status;
+  for (unsigned attempt = 0;; ++attempt) {
+    GET_QUEUING_PORT_STATUS(id, &status, &rc);
+    smoke_check(rc == NO_ERROR && attempt < 250, "wait for frame to clear");
+    if (status.NB_MESSAGE == 1)
+      break;
+    pok_thread_sleep(1000);
+  }
+  CLEAR_QUEUING_PORT(id, &rc);
+  smoke_check(rc == NO_ERROR, "clear populated destination");
+  check_status(0, 0);
+  RECEIVE_QUEUING_MESSAGE(id, 0, payload, &length, &rc);
+  smoke_check(rc == NOT_AVAILABLE, "cleared frame is not deliverable");
+  length = -1;
+  RECEIVE_QUEUING_MESSAGE(id, 1000000, payload, &length, &rc);
+  smoke_check(rc == TIMED_OUT && length == 0,
+              "receive can wait on a cleared destination");
+#endif
   printf("[local] APEX queue status, waiter and FIFO verified\n");
 #if defined(__powerpc__) || defined(__sparc__)
   /* The host runner stops QEMU after collecting the transcript. */
@@ -143,6 +350,8 @@ static void receive(void) {
 #endif
 }
 
+#endif
+
 int main(void) {
   QUEUING_PORT_NAME_TYPE name = "datain";
   RETURN_CODE_TYPE rc;
@@ -152,14 +361,35 @@ int main(void) {
   if (rc == NO_ERROR && partition.START_CONDITION == HM_PARTITION_RESTART) {
     smoke_check(partition.OPERATING_MODE == COLD_START,
                 "expected cold restart");
-    QUEUING_PORT_ID_TYPE unopened = -1;
-    GET_QUEUING_PORT_ID(name, &unopened, &rc);
-    smoke_check(rc == INVALID_MODE && unopened == -1,
-                "old endpoint survived restart");
+    QUEUING_PORT_ID_TYPE previous = -1;
+    GET_QUEUING_PORT_ID(name, &previous, &rc);
+    smoke_check(rc == NO_ERROR, "retained endpoint still has an ID");
     CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &id, &rc);
-    smoke_check(rc == NO_ERROR, "recreate framed destination after restart");
+    smoke_check(rc == NO_ACTION && id == previous,
+                "retained endpoint is not a new creation");
+#ifdef POK_FRAMED_RESTART_POPULATED
+    check_status(2, 0);
+    APEX_BYTE payload[4];
+    MESSAGE_SIZE_TYPE length;
+    RECEIVE_QUEUING_MESSAGE(id, 10000000, payload, &length, &rc);
+    smoke_check(rc == NO_ERROR && length == 2 && payload[0] == 23 &&
+                    payload[1] == 24,
+                "receive retained frame exactly once");
+    RECEIVE_QUEUING_MESSAGE(id, 10000000, payload, &length, &rc);
+    smoke_check(rc == NO_ERROR && length == 2 && payload[0] == 42 &&
+                    payload[1] == 43,
+                "receive second retained frame exactly once");
     check_status(0, 0);
-    printf("[local] APEX queue restart cleared waiter and endpoint\n");
+    printf("[local] APEX queue restart retained endpoint and frame\n");
+#else
+    check_status(0, 0);
+    APEX_BYTE init_data[4] = {23, 24, 42, 43};
+    MESSAGE_SIZE_TYPE init_len = -1;
+    RECEIVE_QUEUING_MESSAGE(id, 10000000, init_data, &init_len, &rc);
+    smoke_check(rc == INVALID_MODE && init_len == 0 && init_data[0] == 23,
+                "initialization rejects a timed receive that would block");
+    printf("[local] APEX queue restart cleared waiter but retained endpoint\n");
+#endif
     pok_shutdown();
     for (;;)
       ;
@@ -167,8 +397,15 @@ int main(void) {
   smoke_check(rc == NO_ERROR && partition.START_CONDITION == NORMAL_START,
               "expected initial partition startup");
 #endif
-  CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &id, &rc);
+#ifdef POK_FRAMED_RECEIVER_PRIORITY_TEST
+  const QUEUING_DISCIPLINE_TYPE discipline = PRIORITY;
+#else
+  const QUEUING_DISCIPLINE_TYPE discipline = FIFO;
+#endif
+  CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, discipline, &id, &rc);
   smoke_check(rc == NO_ERROR, "create framed destination");
+  CLEAR_QUEUING_PORT(-1, &rc);
+  smoke_check(rc == INVALID_PARAM, "queue clear rejects invalid ID");
   QUEUING_PORT_ID_TYPE lookup = -1;
   QUEUING_PORT_NAME_TYPE peer_name = "dataout";
   GET_QUEUING_PORT_ID(peer_name, &lookup, &rc);
@@ -178,19 +415,51 @@ int main(void) {
   smoke_check(rc == NO_ERROR && lookup == id,
               "lookup local framed destination");
 #ifdef POK_YAML_FRAMED_STARTUP
+#ifdef POK_FRAMED_SENDER_ORDER_TEST
+  start_framed_worker(receive, "receiver", 42);
+#elif defined(POK_FRAMED_WAITER_ORDER_TEST)
+#ifdef POK_FRAMED_STOP_GRANT_TEST
+  start_framed_worker(observe, "stopper", 42);
+  receiver = start_framed_worker(receive, "first", 40);
+#elif defined(POK_FRAMED_CLEAR_GRANT_TEST)
+  start_framed_worker(observe, "clearer", 42);
+  start_framed_worker(receive, "first", 40);
+#elif defined(POK_FRAMED_RECEIVER_PRIORITY_TEST)
+  start_framed_worker(observe, "second", 42);
+#ifdef POK_FRAMED_PRIORITY_TIE_TEST
+  start_framed_worker(receive, "first", 42);
+#else
+  start_framed_worker(receive, "first", 40);
+#endif
+#else
+  start_framed_worker(observe, "second", 40);
+  start_framed_worker(receive, "first", 42);
+#endif
+#else
 #ifdef POK_FRAMED_LIFECYCLE_TEST
   receiver = start_framed_worker(receive, "receiver", 42);
 #else
   start_framed_worker(receive, "receiver", 42);
 #endif
   start_framed_worker(observe, "observer", 40);
+#endif
   SET_PARTITION_MODE(NORMAL, &rc);
   smoke_check(FALSE, "NORMAL transition returned");
 #else
-#ifdef POK_FRAMED_LIFECYCLE_TEST
+#ifdef POK_FRAMED_SENDER_ORDER_TEST
+  uint32_t tid;
+  pok_thread_attr_t attr = {.priority = 42, .entry = receive};
+  smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
+              "receiver thread");
+#else
+#if defined(POK_FRAMED_LIFECYCLE_TEST) || defined(POK_FRAMED_STOP_GRANT_TEST)
   PROCESS_ATTRIBUTE_TYPE process = {
       .ENTRY_POINT = receive,
+#ifdef POK_FRAMED_STOP_GRANT_TEST
+      .BASE_PRIORITY = 40,
+#else
       .BASE_PRIORITY = 42,
+#endif
       .PERIOD = INFINITE_TIME_VALUE,
       .TIME_CAPACITY = INFINITE_TIME_VALUE,
       .STACK_SIZE = POK_DEFAULT_STACK_SIZE,
@@ -202,7 +471,22 @@ int main(void) {
   START(receiver, &rc);
   smoke_check(rc == NO_ERROR, "start APEX receiver");
   uint32_t tid;
+#ifdef POK_FRAMED_STOP_GRANT_TEST
+  pok_thread_attr_t attr = {.priority = 42, .entry = observe};
+#else
   pok_thread_attr_t attr = {.priority = 40, .entry = observe};
+#endif
+#elif defined(POK_FRAMED_WAITER_ORDER_TEST)
+  /* Higher priority and lower ID must not let the second arrival overtake. */
+  uint32_t tid;
+  pok_thread_attr_t attr = {.priority = 42, .entry = observe};
+  smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
+              "later receiver thread");
+#ifdef POK_FRAMED_PRIORITY_TIE_TEST
+  attr = (pok_thread_attr_t){.priority = 42, .entry = receive};
+#else
+  attr = (pok_thread_attr_t){.priority = 40, .entry = receive};
+#endif
 #else
   uint32_t tid;
   pok_thread_attr_t attr = {.priority = 42, .entry = receive};
@@ -212,6 +496,7 @@ int main(void) {
 #endif
   smoke_check(pok_thread_create(&tid, &attr) == POK_ERRNO_OK,
               "observer thread");
+#endif
   pok_partition_set_mode(POK_PARTITION_MODE_NORMAL);
 #endif
   return 0;

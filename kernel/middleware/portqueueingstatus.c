@@ -88,4 +88,34 @@ pok_port_queueing_framed_status(pok_port_id_t id,
   return pok_lockobj_unlock(&port->lock, NULL);
 }
 
+pok_ret_t pok_port_queueing_framed_clear(pok_port_id_t id) {
+  if (!pok_port_queueing_framed_capacity(id))
+    return POK_ERRNO_PORT;
+
+  pok_port_t *port = &pok_ports[id];
+  if (port->direction != POK_PORT_DIRECTION_IN)
+    return POK_ERRNO_DIRECTION;
+
+  const pok_ret_t ret = pok_lockobj_lock(&port->lock, NULL);
+  if (ret != POK_ERRNO_OK)
+    return ret;
+#if POK_CONFIG_NB_PROCESSORS == 1
+  if (port->framed_grant) {
+    /* Keep an already granted frame, but discard all unassigned frames.
+     * The grant owner can still consume the head on syscall continuation. */
+    port->off_e =
+        (port->off_b + sizeof(pok_port_size_t) + port->max_message_size) %
+        port->size;
+    port->full = port->off_e == port->off_b;
+    port->framed_cleared_grant = TRUE;
+    return pok_lockobj_unlock(&port->lock, NULL);
+  }
+#endif
+  port->off_b = port->off_e = 0;
+  port->full = FALSE;
+  port->empty = TRUE;
+  /* Clearing a receive queue must not signal processes waiting on it. */
+  return pok_lockobj_unlock(&port->lock, NULL);
+}
+
 #endif

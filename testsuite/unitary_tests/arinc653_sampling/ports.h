@@ -17,3 +17,8 @@
 #define POK_CONFIG_NB_GLOBAL_PORTS 2
 #define POK_CONFIG_LOCAL_NODE 0
 #define POK_CONFIG_PARTITIONS_PORTS {0, 1}
+
+#define POK_CONFIG_APEX_SAMPLING_PORTS                                         \
+  {                                                                            \
+    {4, POK_PORT_DIRECTION_OUT}, { 4, POK_PORT_DIRECTION_IN }                  \
+  }

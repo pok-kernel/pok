@@ -16,10 +16,24 @@
 #include <arinc653/error.h>
 #include <arinc653/partition.h>
 #include <arinc653/process.h>
+#include <arinc653/queueing.h>
 #include <core/shutdown.h>
 #include <libc/stdio.h>
 
 static PROCESS_ID_TYPE reporter;
+static QUEUING_PORT_ID_TYPE input_queue;
+
+static bool_t queue_rejects_handler_wait(void) {
+  APEX_BYTE payload[4];
+  MESSAGE_SIZE_TYPE length = -1;
+  RETURN_CODE_TYPE rc;
+  RECEIVE_QUEUING_MESSAGE(input_queue, 0, payload, &length, &rc);
+  if (rc != NOT_AVAILABLE || length != 0)
+    return FALSE;
+  length = -1;
+  RECEIVE_QUEUING_MESSAGE(input_queue, 1000000, payload, &length, &rc);
+  return rc == INVALID_MODE && length == 0;
+}
 
 static void handler(void) {
   ERROR_STATUS_TYPE status;
@@ -28,7 +42,8 @@ static void handler(void) {
   if (rc == NO_ERROR && status.ERROR_CODE == APPLICATION_ERROR &&
       status.FAILED_PROCESS_ID == reporter && status.FAILED_ADDRESS == 0 &&
       status.LENGTH == 3 && status.MESSAGE[0] == 'P' &&
-      status.MESSAGE[1] == 'O' && status.MESSAGE[2] == 'K') {
+      status.MESSAGE[1] == 'O' && status.MESSAGE[2] == 'K' &&
+      queue_rejects_handler_wait()) {
     printf("[hm] application error attributed to worker\n");
 #ifdef POK_APEX_WARM_RESTART_TEST
     SET_PARTITION_MODE(WARM_START, &rc);
@@ -66,7 +81,7 @@ int main(void) {
   if (init_rc != NO_ERROR)
     return 1;
   if (partition.OPERATING_MODE == WARM_START &&
-      partition.START_CONDITION == HM_PARTITION_RESTART) {
+      partition.START_CONDITION == PARTITION_RESTART) {
     printf("[hm] public warm restart verified\n");
     pok_shutdown();
     return 1;
@@ -84,6 +99,10 @@ int main(void) {
       .NAME = "reporter",
   };
   RETURN_CODE_TYPE rc;
+  QUEUING_PORT_NAME_TYPE name = "datain";
+  CREATE_QUEUING_PORT(name, 4, 2, DESTINATION, FIFO, &input_queue, &rc);
+  if (rc != NO_ERROR)
+    return 1;
   CREATE_PROCESS(&attr, &reporter, &rc);
   if (rc != NO_ERROR)
     return 1;

@@ -16,8 +16,14 @@ target:
 
 partitions:
     - name: pr1
-      features: [console, libc, shutdown, arinc653_error, arinc653_process, arinc653_partition]
-      threads: {count: 3, features: []}
+      features: [console, libc, shutdown, arm_fifo, arinc653_error, arinc653_process, arinc653_partition]
+      threads: {count: 3, features: [sleep]}
+      size: 32kB
+      objects: [main.o]
+
+    - name: pr2
+      features: [arm_fifo]
+      threads: {count: 1, features: []}
       size: 32kB
       objects: [main.o]
 
@@ -26,3 +32,12 @@ kernel:
     scheduler:
         slots:
             - {partition: pr1, duration: 10ms}
+            - {partition: pr2, duration: 10ms}
+arm_fifo:
+    blocking: true
+    source: pr2
+    destination: pr1
+    source_name: dataout
+    destination_name: datain
+    size: 4
+    depth: 2

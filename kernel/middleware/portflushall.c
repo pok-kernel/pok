@@ -89,7 +89,7 @@ static void flush_framed(uint8_t source) {
       const pok_port_t *dest = framed_destination(source, i);
       if (!dest || !dest->ready || dest->kind != POK_PORT_KIND_QUEUEING ||
           dest->direction != POK_PORT_DIRECTION_IN || dest->full ||
-          dest->max_message_size < length) {
+          dest->framed_cleared_grant || dest->max_message_size < length) {
         ready = FALSE;
         break;
       }
@@ -105,9 +105,11 @@ static void flush_framed(uint8_t source) {
   }
   port->must_be_flushed = !port->empty;
   if (transferred) {
+#if POK_CONFIG_NB_PROCESSORS == 1
     for (uint8_t i = 0; i < targets; ++i)
-      pok_lockobj_eventbroadcast(&framed_destination(source, i)->lock);
-    pok_lockobj_eventbroadcast(&port->lock);
+      pok_port_queueing_framed_grant(framed_destination(source, i));
+    pok_port_queueing_framed_grant(port);
+#endif
   }
 }
 #endif

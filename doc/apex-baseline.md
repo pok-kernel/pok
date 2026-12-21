@@ -141,3 +141,28 @@ The configured single-core profile does not make unimplemented or stubbed
 services part of the baseline. For example, generic `CLEAR_QUEUING_PORT`
 and `CONFIGURE_ERROR_HANDLER` remain tracked in
 [Phase 3 follow-up #296](https://github.com/pok-kernel/pok/issues/296).
+
+## Shared C implementation boundaries
+
+Public sampling and queuing calls use common C wrappers with private backend
+adapters. The sampling backends share latest-value storage operations and
+freshness calculation, but keep their publication policies: the generic
+middleware flushes between endpoints at its scheduled boundary; the Cortex-M
+and Hazard3 backend publishes directly. The framed queues share byte-ring
+storage and checked frame copies, not their waiter and delivery policies.
+LEON3's retry and deadline handling remains in its queueing adapter.
+
+Event wrappers share public validation and result mapping; the native lock
+path and checked Cortex-M/Hazard3 latch path retain their own wait mechanics.
+Buffer and blackboard wrappers select their feature-specific operations in one
+place per service. The single-thread polling restriction and the synchronized
+blocking implementations are not interchangeable. Positive APEX durations use
+one nanosecond-to-microsecond rounding helper where the native interface
+requires microseconds; the wrappers retain the ABI's units, sentinels, and
+width checks.
+
+Cortex-M and Hazard3 share peer-control routing and the authorization and state
+update for a handler-requested warm restart. The dispatchers still own the
+architecture-specific trap frames, syscall return values, and context handoff.
+These boundaries keep code sharing from changing when a sample becomes visible,
+when a wait is satisfied, or which thread runs next.

@@ -16,6 +16,8 @@
 #include <arinc653/event.h>
 #include <arinc653/types.h>
 
+#include "time-conversion.h"
+
 #include <core/event.h> /* For core function */
 
 #include <libc/string.h>
@@ -91,39 +93,69 @@ void CREATE_EVENT(EVENT_NAME_TYPE EVENT_NAME, EVENT_ID_TYPE *EVENT_ID,
 #include <core/syscall.h>
 #include <pok-small-event-abi.h>
 
-static pok_ret_t small_event_operation(pok_event_id_t id, uint32_t op) {
-  return pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_STATE_SVC, id, op);
+static pok_ret_t event_set(pok_arinc653_event_layer_t *event, pok_bool_t up) {
+  return pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_STATE_SVC,
+                      event->core_id,
+                      up ? POK_SMALL_EVENT_SET : POK_SMALL_EVENT_RESET);
+}
+
+static pok_ret_t event_wait(pok_arinc653_event_layer_t *event, bool_t poll,
+                            uint64_t timeout_us) {
+  if (poll)
+    return pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_STATE_SVC,
+                        event->core_id, POK_SMALL_EVENT_POLL);
+  if (timeout_us > 0xffffffffu)
+    return POK_ERRNO_EINVAL;
+  return pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC,
+                      event->core_id, (uint32_t)timeout_us);
+}
+#else
+static pok_ret_t event_set(pok_arinc653_event_layer_t *event, pok_bool_t up) {
+  if (pok_event_lock(event->core_id) != POK_ERRNO_OK)
+    return POK_ERRNO_EINVAL;
+  event->up = up;
+  pok_ret_t result = up ? pok_event_broadcast(event->core_id) : POK_ERRNO_OK;
+  return pok_event_unlock(event->core_id) == POK_ERRNO_OK ? result
+                                                          : POK_ERRNO_EINVAL;
+}
+
+static pok_ret_t event_wait(pok_arinc653_event_layer_t *event, bool_t poll,
+                            uint64_t timeout_us) {
+  const pok_event_id_t id = event->core_id;
+  if (pok_event_lock(id) != POK_ERRNO_OK)
+    return POK_ERRNO_EINVAL;
+  if (event->up || poll) {
+    const pok_bool_t up = event->up;
+    if (pok_event_unlock(id) != POK_ERRNO_OK)
+      return POK_ERRNO_EINVAL;
+    return up ? POK_ERRNO_OK : POK_ERRNO_UNAVAILABLE;
+  }
+  const pok_ret_t result = pok_event_wait_apex(id, timeout_us);
+#ifdef __sparc__
+  /* A queued wait releases this lock; trap exit returns its final result. */
+  if (result != POK_ERRNO_OK && result != POK_ERRNO_TIMEOUT)
+#endif
+    if (pok_event_unlock(id) != POK_ERRNO_OK)
+      return POK_ERRNO_EINVAL;
+  return result == POK_ERRNO_UNAVAILABLE ? POK_ERRNO_EINVAL : result;
 }
 #endif
 
+static RETURN_CODE_TYPE event_lookup(EVENT_ID_TYPE id,
+                                     pok_arinc653_event_layer_t **event) {
+  CHECK_EVENTS_INIT
+  if (id < 0 || id >= POK_CONFIG_ARINC653_NB_EVENTS)
+    return INVALID_CONFIG;
+  *event = &pok_arinc653_events_layers[id];
+  return (*event)->ready ? NO_ERROR : NOT_AVAILABLE;
+}
+
 static void set_event_state(EVENT_ID_TYPE id, pok_bool_t up,
                             RETURN_CODE_TYPE *rc) {
-  CHECK_EVENTS_INIT
-  *rc = INVALID_CONFIG;
-  if (id < 0 || id >= POK_CONFIG_ARINC653_NB_EVENTS)
-    return;
-
-  pok_arinc653_event_layer_t *event = &pok_arinc653_events_layers[id];
-  *rc = NOT_AVAILABLE;
-  if (!event->ready)
-    return;
-
-  *rc = INVALID_PARAM;
-#if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
-  if (small_event_operation(event->core_id,
-                            up ? POK_SMALL_EVENT_SET : POK_SMALL_EVENT_RESET) ==
-      POK_ERRNO_OK)
-    *rc = NO_ERROR;
-  return;
-#endif
-  if (pok_event_lock(event->core_id) != POK_ERRNO_OK)
-    return;
-
-  event->up = up;
-  pok_ret_t result = up ? pok_event_broadcast(event->core_id) : POK_ERRNO_OK;
-  if (pok_event_unlock(event->core_id) == POK_ERRNO_OK &&
-      result == POK_ERRNO_OK)
-    *rc = NO_ERROR;
+  pok_arinc653_event_layer_t *event;
+  *rc = event_lookup(id, &event);
+  if (*rc == NO_ERROR && event_set(event, up) != POK_ERRNO_OK)
+    *rc = INVALID_PARAM;
 }
 
 void SET_EVENT(EVENT_ID_TYPE id, RETURN_CODE_TYPE *rc) {
@@ -134,78 +166,28 @@ void RESET_EVENT(EVENT_ID_TYPE id, RETURN_CODE_TYPE *rc) {
   set_event_state(id, FALSE, rc);
 }
 
-void WAIT_EVENT(EVENT_ID_TYPE EVENT_ID, SYSTEM_TIME_TYPE TIME_OUT,
-                RETURN_CODE_TYPE *RETURN_CODE) {
-  pok_ret_t core_ret;
-
-  *RETURN_CODE = INVALID_PARAM;
-
-  CHECK_EVENTS_INIT
-
-  if (EVENT_ID < 0 || EVENT_ID >= POK_CONFIG_ARINC653_NB_EVENTS) {
-    *RETURN_CODE = INVALID_CONFIG;
+void WAIT_EVENT(EVENT_ID_TYPE id, SYSTEM_TIME_TYPE timeout,
+                RETURN_CODE_TYPE *rc) {
+  pok_arinc653_event_layer_t *event;
+  *rc = event_lookup(id, &event);
+  if (*rc != NO_ERROR)
     return;
-  }
-
-  if (pok_arinc653_events_layers[EVENT_ID].ready == 0) {
-    *RETURN_CODE = NOT_AVAILABLE;
+  *rc = INVALID_PARAM;
+  if (timeout < INFINITE_TIME_VALUE)
     return;
-  }
-
-  if (TIME_OUT < INFINITE_TIME_VALUE)
-    return;
-
-  const pok_event_id_t core_id = pok_arinc653_events_layers[EVENT_ID].core_id;
-#if defined(POK_ARCH_ARM) || defined(POK_ARCH_RISCV)
-  if (TIME_OUT == 0)
-    core_ret = small_event_operation(core_id, POK_SMALL_EVENT_POLL);
-  else if (TIME_OUT > 0) {
-    const uint64_t us = ((uint64_t)TIME_OUT + 999) / 1000;
-    if (us > 0xffffffffu)
-      return;
-    core_ret = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC, core_id,
-                            (uint32_t)us);
-  } else
-    core_ret =
-        pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC, core_id, 0);
-  if (core_ret == POK_ERRNO_OK)
-    *RETURN_CODE = NO_ERROR;
-  else if (core_ret == POK_ERRNO_UNAVAILABLE)
-    *RETURN_CODE = NOT_AVAILABLE;
-  else if (core_ret == POK_ERRNO_TIMEOUT)
-    *RETURN_CODE = TIMED_OUT;
-  return;
-#endif
-
   const uint64_t timeout_us =
-      TIME_OUT == INFINITE_TIME_VALUE ? 0 : ((uint64_t)TIME_OUT + 999) / 1000;
-  if (pok_event_lock(core_id) != POK_ERRNO_OK)
-    return;
-  if (pok_arinc653_events_layers[EVENT_ID].up || TIME_OUT == 0) {
-    const pok_bool_t up = pok_arinc653_events_layers[EVENT_ID].up;
-    if (pok_event_unlock(core_id) == POK_ERRNO_OK)
-      *RETURN_CODE = up ? NO_ERROR : NOT_AVAILABLE;
-    return;
-  }
-  core_ret = pok_event_wait_apex(core_id, timeout_us);
-#ifdef __sparc__
-  /* A queued wait releases this lock; trap exit returns its final result. */
-  if (core_ret != POK_ERRNO_OK && core_ret != POK_ERRNO_TIMEOUT)
-#endif
-    if (pok_event_unlock(core_id) != POK_ERRNO_OK)
-      return;
-
-  switch (core_ret) {
+      timeout == INFINITE_TIME_VALUE ? 0 : apex_ns_to_us_ceil(timeout);
+  switch (event_wait(event, timeout == 0, timeout_us)) {
   case POK_ERRNO_OK:
-    *RETURN_CODE = NO_ERROR;
+    *rc = NO_ERROR;
     break;
-
+  case POK_ERRNO_UNAVAILABLE:
+    *rc = NOT_AVAILABLE;
+    break;
   case POK_ERRNO_TIMEOUT:
-    *RETURN_CODE = TIMED_OUT;
+    *rc = TIMED_OUT;
     break;
-
   default:
-    *RETURN_CODE = INVALID_PARAM;
     break;
   }
 }

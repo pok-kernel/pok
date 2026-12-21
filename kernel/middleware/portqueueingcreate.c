@@ -15,7 +15,10 @@
 #ifdef POK_NEEDS_PORTS_QUEUEING
 
 #include <core/lockobj.h>
+#include <core/partition.h>
+#include <core/sched.h>
 #include <errno.h>
+#include <middleware/framed-ring.h>
 #include <middleware/port.h>
 #include <middleware/queue.h>
 #include <types.h>
@@ -29,7 +32,8 @@ static pok_ret_t create_queue(char *name, pok_port_size_t size,
                               pok_port_size_t max_messages, pok_port_id_t *id) {
   pok_ret_t ret;
   pok_lockobj_attr_t lockattr;
-  if (discipline != POK_QUEUEING_DISCIPLINE_FIFO) {
+  if (discipline != POK_QUEUEING_DISCIPLINE_FIFO &&
+      (!max_message_size || discipline != POK_QUEUEING_DISCIPLINE_PRIORITY)) {
     return POK_ERRNO_DISCIPLINE;
   }
 
@@ -51,7 +55,7 @@ static pok_ret_t create_queue(char *name, pok_port_size_t size,
     if (port->max_message_size != max_message_size ||
         port->max_messages != max_messages)
       return POK_ERRNO_EINVAL;
-    return POK_ERRNO_OK;
+    return max_message_size ? POK_ERRNO_EXISTS : POK_ERRNO_OK;
   }
 
   if (ret != POK_ERRNO_OK) {
@@ -80,6 +84,9 @@ pok_ret_t pok_port_queueing_create_framed(
     char *name, pok_port_size_t max_message_size, pok_port_size_t max_messages,
     pok_port_direction_t direction, pok_port_queueing_discipline_t discipline,
     pok_port_id_t *id) {
+  if (POK_CURRENT_PARTITION.mode == POK_PARTITION_MODE_NORMAL)
+    return POK_ERRNO_MODE;
+
   /* The scheduler's port flush is serialized only on a single processor. */
   if (POK_CONFIG_NB_PROCESSORS != 1)
     return POK_ERRNO_UNAVAILABLE;
@@ -87,7 +94,21 @@ pok_ret_t pok_port_queueing_create_framed(
       max_message_size > POK_PORT_MAX_SIZE - sizeof(pok_port_size_t) ||
       max_messages == 0)
     return POK_ERRNO_SIZE;
-  const pok_port_size_t slot_size = max_message_size + sizeof(pok_port_size_t);
+#ifdef POK_CONFIG_APEX_QUEUEING_PORTS
+  static const struct {
+    pok_port_size_t size, depth;
+    pok_port_direction_t direction;
+  } configured[POK_CONFIG_NB_PORTS] = POK_CONFIG_APEX_QUEUEING_PORTS;
+  pok_port_id_t port;
+  if (pok_port_queueing_id(name, &port) != POK_ERRNO_OK ||
+      port >= POK_CONFIG_NB_PORTS ||
+      !pok_own_port(POK_SCHED_CURRENT_PARTITION, port) ||
+      max_message_size != configured[port].size ||
+      max_messages != configured[port].depth ||
+      direction != configured[port].direction)
+    return POK_ERRNO_EINVAL;
+#endif
+  const pok_port_size_t slot_size = POK_FRAME_SLOT_SIZE(max_message_size);
   if (max_messages > POK_PORT_MAX_SIZE / slot_size)
     return POK_ERRNO_SIZE;
   return create_queue(name, slot_size * max_messages, direction, discipline,

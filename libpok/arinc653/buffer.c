@@ -15,6 +15,9 @@
 #ifdef POK_NEEDS_ARINC653_BUFFER
 #include <arinc653/buffer.h>
 #include <arinc653/types.h>
+
+#include "time-conversion.h"
+
 #include <middleware/buffer.h>
 #include <middleware/port.h>
 #include <types.h>
@@ -22,13 +25,70 @@
 /* The native buffer API takes microseconds; preserve its zero and infinite
  * sentinels. Round positive APEX waits up so they remain blocking waits. */
 static uint64_t buffer_timeout_us(SYSTEM_TIME_TYPE timeout) {
-  return timeout > 0 ? ((uint64_t)timeout + 999) / 1000 : (uint64_t)timeout;
+  return timeout > 0 ? apex_ns_to_us_ceil(timeout) : (uint64_t)timeout;
 }
 
 #if defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL) ||                            \
     defined(POK_NEEDS_BUFFER_BLOCKING)
-static bool_t buffer_id_valid(BUFFER_ID_TYPE id) {
+static bool_t backend_id_valid(BUFFER_ID_TYPE id) {
   return id >= 0 && id < POK_CONFIG_NB_BUFFERS;
+}
+
+static bool_t backend_size_valid(MESSAGE_SIZE_TYPE size,
+                                 MESSAGE_RANGE_TYPE count) {
+  return size && count && (uint64_t)size <= POK_BUFFER_STORAGE_CAPACITY &&
+         (uint64_t)count <= POK_BUFFER_STORAGE_CAPACITY / size;
+}
+
+static pok_ret_t backend_create(BUFFER_NAME_TYPE name, MESSAGE_SIZE_TYPE size,
+                                MESSAGE_RANGE_TYPE count,
+                                pok_queueing_discipline_t discipline,
+                                pok_buffer_id_t *id) {
+  return pok_buffer_create(name, (pok_port_size_t)size * count, size,
+                           discipline, id);
+}
+
+static pok_ret_t backend_lookup(BUFFER_NAME_TYPE name, pok_buffer_id_t *id) {
+  const pok_ret_t result = pok_buffer_id(name, id);
+  return result == POK_ERRNO_UNAVAILABLE ? POK_ERRNO_EINVAL : result;
+}
+
+static pok_ret_t backend_status(BUFFER_ID_TYPE id,
+                                pok_buffer_status_t *status) {
+  const pok_ret_t result = pok_buffer_status(id, status);
+  return result == POK_ERRNO_UNAVAILABLE ? POK_ERRNO_EINVAL : result;
+}
+#else
+static bool_t backend_id_valid(BUFFER_ID_TYPE id) {
+  (void)id;
+  return TRUE;
+}
+
+static bool_t backend_size_valid(MESSAGE_SIZE_TYPE size,
+                                 MESSAGE_RANGE_TYPE count) {
+  (void)size;
+  (void)count;
+  return TRUE;
+}
+
+static pok_ret_t backend_create(BUFFER_NAME_TYPE name, MESSAGE_SIZE_TYPE size,
+                                MESSAGE_RANGE_TYPE count,
+                                pok_queueing_discipline_t discipline,
+                                pok_buffer_id_t *id) {
+  return pok_buffer_create(name, size * count, size, discipline, id);
+}
+
+static pok_ret_t backend_lookup(BUFFER_NAME_TYPE name, pok_buffer_id_t *id) {
+  (void)name;
+  (void)id;
+  return POK_ERRNO_UNAVAILABLE;
+}
+
+static pok_ret_t backend_status(BUFFER_ID_TYPE id,
+                                pok_buffer_status_t *status) {
+  (void)id;
+  (void)status;
+  return POK_ERRNO_UNAVAILABLE;
 }
 #endif
 
@@ -71,22 +131,12 @@ void CREATE_BUFFER(
     return;
   }
 
-#if defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL) ||                            \
-    defined(POK_NEEDS_BUFFER_BLOCKING)
-  if (!MAX_MESSAGE_SIZE || !MAX_NB_MESSAGE ||
-      (uint64_t)MAX_MESSAGE_SIZE > POK_BUFFER_STORAGE_CAPACITY ||
-      (uint64_t)MAX_NB_MESSAGE >
-          POK_BUFFER_STORAGE_CAPACITY / MAX_MESSAGE_SIZE) {
+  if (!backend_size_valid(MAX_MESSAGE_SIZE, MAX_NB_MESSAGE)) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
-  core_ret = pok_buffer_create(
-      BUFFER_NAME, (pok_port_size_t)MAX_MESSAGE_SIZE * MAX_NB_MESSAGE,
-      MAX_MESSAGE_SIZE, core_discipline, &core_id);
-#else
-  core_ret = pok_buffer_create(BUFFER_NAME, MAX_MESSAGE_SIZE * MAX_NB_MESSAGE,
-                               MAX_MESSAGE_SIZE, core_discipline, &core_id);
-#endif
+  core_ret = backend_create(BUFFER_NAME, MAX_MESSAGE_SIZE, MAX_NB_MESSAGE,
+                            core_discipline, &core_id);
 
   if (core_ret == POK_ERRNO_OK) {
     *BUFFER_ID = core_id;
@@ -103,13 +153,10 @@ void SEND_BUFFER(
     /*in */ SYSTEM_TIME_TYPE TIME_OUT,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
-#if defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL) ||                            \
-    defined(POK_NEEDS_BUFFER_BLOCKING)
-  if (!buffer_id_valid(BUFFER_ID)) {
+  if (!backend_id_valid(BUFFER_ID)) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
-#endif
   core_ret = pok_buffer_send_apex(BUFFER_ID, MESSAGE_ADDR, LENGTH,
                                   buffer_timeout_us(TIME_OUT));
   *RETURN_CODE = buffer_result(core_ret);
@@ -123,13 +170,10 @@ void RECEIVE_BUFFER(
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
   pok_port_size_t core_size = 0;
-#if defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL) ||                            \
-    defined(POK_NEEDS_BUFFER_BLOCKING)
-  if (!buffer_id_valid(BUFFER_ID)) {
+  if (!backend_id_valid(BUFFER_ID)) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
-#endif
   core_ret = pok_buffer_receive_apex(BUFFER_ID, buffer_timeout_us(TIME_OUT),
                                      MESSAGE_ADDR, &core_size);
   *LENGTH = (APEX_INTEGER)core_size;
@@ -140,44 +184,33 @@ void GET_BUFFER_ID(
     /*in */ BUFFER_NAME_TYPE BUFFER_NAME,
     /*out*/ BUFFER_ID_TYPE *BUFFER_ID,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
-#if defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL) ||                            \
-    defined(POK_NEEDS_BUFFER_BLOCKING)
   pok_buffer_id_t id;
-  const pok_ret_t rc = pok_buffer_id(BUFFER_NAME, &id);
+  const pok_ret_t rc = backend_lookup(BUFFER_NAME, &id);
   if (rc == POK_ERRNO_OK)
     *BUFFER_ID = id;
-  *RETURN_CODE = rc == POK_ERRNO_OK ? NO_ERROR : INVALID_CONFIG;
-#else
-  (void)BUFFER_NAME;
-  (void)BUFFER_ID;
-  *RETURN_CODE = NOT_AVAILABLE;
-#endif
+  *RETURN_CODE = rc == POK_ERRNO_OK            ? NO_ERROR
+                 : rc == POK_ERRNO_UNAVAILABLE ? NOT_AVAILABLE
+                                               : INVALID_CONFIG;
 }
 
 void GET_BUFFER_STATUS(
     /*in */ BUFFER_ID_TYPE BUFFER_ID,
     /*out*/ BUFFER_STATUS_TYPE *BUFFER_STATUS,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
-#if defined(POK_NEEDS_BUFFER_SINGLE_THREAD_POLL) ||                            \
-    defined(POK_NEEDS_BUFFER_BLOCKING)
-  if (!buffer_id_valid(BUFFER_ID)) {
+  if (!backend_id_valid(BUFFER_ID)) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
   pok_buffer_status_t status;
-  const pok_ret_t rc = pok_buffer_status(BUFFER_ID, &status);
+  const pok_ret_t rc = backend_status(BUFFER_ID, &status);
   if (rc == POK_ERRNO_OK) {
     BUFFER_STATUS->NB_MESSAGE = status.nb_messages;
     BUFFER_STATUS->MAX_NB_MESSAGE = status.max_messages;
     BUFFER_STATUS->MAX_MESSAGE_SIZE = status.message_size;
     BUFFER_STATUS->WAITING_PROCESSES = status.waiting_processes;
   }
-  *RETURN_CODE = buffer_result(rc);
-#else
-  (void)BUFFER_ID;
-  (void)BUFFER_STATUS;
-  *RETURN_CODE = NOT_AVAILABLE;
-#endif
+  *RETURN_CODE =
+      rc == POK_ERRNO_UNAVAILABLE ? NOT_AVAILABLE : buffer_result(rc);
 }
 
 #endif

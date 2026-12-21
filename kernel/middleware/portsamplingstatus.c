@@ -24,6 +24,7 @@
 #include <core/time.h>
 #include <errno.h>
 #include <middleware/port.h>
+#include <middleware/sampling.h>
 #include <types.h>
 
 extern pok_port_t pok_ports[POK_CONFIG_NB_PORTS];
@@ -55,8 +56,8 @@ pok_ret_t pok_port_sampling_status(const pok_port_id_t id,
   status->refresh = pok_ports[id].refresh;
 
   status->validity =
-      !pok_ports[id].empty &&
-      POK_GETTICK() - pok_ports[id].last_receive <= status->refresh;
+      pok_sample_is_fresh(!pok_ports[id].empty, pok_ports[id].sample.timestamp,
+                          status->refresh, POK_GETTICK());
 
   return POK_ERRNO_OK;
 }

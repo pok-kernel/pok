@@ -18,26 +18,45 @@
 #ifdef POK_CONFIG_ARM_FIFO_DEPTH
 #include "../../../libpok/include/arinc653/arm-fifo.h"
 
-static struct {
-  uint8_t bytes[POK_CONFIG_ARM_FIFO_SIZE];
-  uint16_t length;
-} fifo[POK_CONFIG_ARM_FIFO_DEPTH];
-static unsigned fifo_head, fifo_count;
+#include <core/apex-blocking.h>
+#include <middleware/framed-ring.h>
+
+static uint8_t fifo[POK_CONFIG_ARM_FIFO_DEPTH *
+                    POK_FRAME_SLOT_SIZE(POK_CONFIG_ARM_FIFO_SIZE)];
+static pok_framed_ring_t fifo_ring;
 static bool_t fifo_open[2];
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
-/* Local probe: retain one checked transfer per blocked worker. */
+static bool_t fifo_priority[2];
+/* Retain one checked transfer per blocked worker. */
 static struct {
-  bool_t pending, granted;
+  bool_t pending, granted, saved_receive;
   uint32_t op, address, length;
-  uint64_t deadline;
+  uint64_t deadline, order;
 } fifo_wait[POK_CONFIG_NB_THREADS];
+static uint64_t fifo_next_wait_order;
+/* Only one receive can hold a grant at a time. If CLEAR discards the ring
+ * before that receiver runs, retain its already assigned frame separately. */
+static uint8_t fifo_cleared_receive[POK_CONFIG_ARM_FIFO_SIZE];
+static pok_port_size_t fifo_cleared_length;
+
+static void fifo_preserve_granted_receive(uint32_t owner) {
+  const pok_partition_t *part = &pok_partitions[owner];
+  for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t)
+    if (fifo_wait[t].pending && fifo_wait[t].granted &&
+        !fifo_wait[t].saved_receive) {
+      fifo_wait[t].saved_receive =
+          pok_framed_peek(&fifo_ring, fifo, POK_CONFIG_ARM_FIFO_SIZE,
+                          fifo_cleared_receive, sizeof(fifo_cleared_receive),
+                          &fifo_cleared_length) == POK_ERRNO_OK;
+      return;
+    }
+}
 
 static void fifo_restart(uint8_t pid) {
-  if (pid == POK_CONFIG_ARM_FIFO_SOURCE)
-    fifo_open[0] = FALSE;
-  else if (pid == POK_CONFIG_ARM_FIFO_DESTINATION)
-    fifo_open[1] = FALSE;
-  else
+  /* Keep the port association and channel contents, just as on the
+   * generic backend. Only the old processes' pending operations expire. */
+  if (pid != POK_CONFIG_ARM_FIFO_SOURCE &&
+      pid != POK_CONFIG_ARM_FIFO_DESTINATION)
     return;
   const pok_partition_t *part = &pok_partitions[pid];
   for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t)
@@ -100,20 +119,36 @@ static unsigned fifo_wait_count(uint32_t owner) {
 
 static void fifo_wake(uint32_t owner) {
   const pok_partition_t *part = &pok_partitions[owner];
-  if (fifo_reserved(owner) || (owner == POK_CONFIG_ARM_FIFO_SOURCE
-                                   ? fifo_count == POK_CONFIG_ARM_FIFO_DEPTH
-                                   : fifo_count == 0))
+  if (fifo_reserved(owner) ||
+      (owner == POK_CONFIG_ARM_FIFO_SOURCE ? fifo_ring.full
+                                           : pok_framed_empty(&fifo_ring)))
     return;
+  const bool_t priority =
+      fifo_priority[owner == POK_CONFIG_ARM_FIFO_DESTINATION];
+  const uint64_t now = POK_GETTICK();
+  uint32_t first = part->thread_index_high;
+  uint64_t oldest = 0;
   for (uint32_t t = part->thread_index_low; t < part->thread_index_high; ++t)
-    if (fifo_wait[t].pending && POK_GETTICK() < fifo_wait[t].deadline &&
+    if (fifo_wait[t].pending && now < fifo_wait[t].deadline &&
         (pok_threads[t].state == POK_STATE_LOCK ||
          pok_threads[t].state == POK_STATE_WAITING ||
          pok_threads[t].state == POK_STATE_SUSPENDED_EVENT)) {
-      fifo_wait[t].granted = TRUE;
-      if (pok_threads[t].state != POK_STATE_SUSPENDED_EVENT)
-        pok_sched_unlock_thread(t);
-      break;
+      /* Compare ticket ages, so a counter rollover preserves arrival order. */
+      const uint64_t age = fifo_next_wait_order - fifo_wait[t].order;
+      if (first == part->thread_index_high ||
+          (priority && pok_threads[t].priority > pok_threads[first].priority) ||
+          ((!priority ||
+            pok_threads[t].priority == pok_threads[first].priority) &&
+           age > oldest)) {
+        first = t;
+        oldest = age;
+      }
     }
+  if (first != part->thread_index_high) {
+    fifo_wait[first].granted = TRUE;
+    if (pok_threads[first].state != POK_STATE_SUSPENDED_EVENT)
+      pok_sched_unlock_thread(first);
+  }
 }
 
 #else
@@ -127,20 +162,21 @@ static void fifo_wake(uint32_t owner) { (void)owner; }
 
 static uint32_t fifo_transfer(uint32_t op, uint32_t address, uint32_t length) {
   if (op == FIFO_SEND) {
-    if (fifo_count == POK_CONFIG_ARM_FIFO_DEPTH)
-      return FIFO_NOT_AVAILABLE;
-    unsigned tail = (fifo_head + fifo_count) % POK_CONFIG_ARM_FIFO_DEPTH;
-    memcpy(fifo[tail].bytes, (void *)address, length);
-    fifo[tail].length = length;
-    ++fifo_count;
+    const pok_ret_t ret = pok_framed_push(&fifo_ring, fifo, sizeof(fifo),
+                                          POK_CONFIG_ARM_FIFO_SIZE,
+                                          (const void *)address, length);
+    if (ret != POK_ERRNO_OK)
+      return ret == POK_ERRNO_FULL ? FIFO_NOT_AVAILABLE : FIFO_INVALID_PARAM;
     fifo_wake(POK_CONFIG_ARM_FIFO_DESTINATION);
   } else {
-    if (!fifo_count)
-      return FIFO_NOT_AVAILABLE;
-    memcpy((void *)address, fifo[fifo_head].bytes, fifo[fifo_head].length);
-    *(uint32_t *)length = fifo[fifo_head].length;
-    fifo_head = (fifo_head + 1) % POK_CONFIG_ARM_FIFO_DEPTH;
-    --fifo_count;
+    pok_port_size_t actual;
+    const pok_ret_t ret =
+        pok_framed_peek(&fifo_ring, fifo, POK_CONFIG_ARM_FIFO_SIZE,
+                        (void *)address, POK_CONFIG_ARM_FIFO_SIZE, &actual);
+    if (ret != POK_ERRNO_OK)
+      return ret == POK_ERRNO_EMPTY ? FIFO_NOT_AVAILABLE : FIFO_INVALID_PARAM;
+    *(uint32_t *)length = actual;
+    pok_framed_pop(&fifo_ring, sizeof(fifo), POK_CONFIG_ARM_FIFO_SIZE);
     fifo_wake(POK_CONFIG_ARM_FIFO_SOURCE);
   }
   return FIFO_OK;
@@ -152,8 +188,16 @@ static uint32_t fifo_complete(uint32_t tid) {
   fifo_wait[tid].pending = fifo_wait[tid].granted = FALSE;
   if (!granted)
     return FIFO_TIMED_OUT;
-  const uint32_t rc = fifo_transfer(fifo_wait[tid].op, fifo_wait[tid].address,
-                                    fifo_wait[tid].length);
+  uint32_t rc;
+  if (fifo_wait[tid].saved_receive) {
+    memcpy((void *)fifo_wait[tid].address, fifo_cleared_receive,
+           fifo_cleared_length);
+    *(uint32_t *)fifo_wait[tid].length = fifo_cleared_length;
+    rc = FIFO_OK;
+  } else {
+    rc = fifo_transfer(fifo_wait[tid].op, fifo_wait[tid].address,
+                       fifo_wait[tid].length);
+  }
   fifo_wake(pok_threads[tid].partition);
   return rc;
 }
@@ -200,7 +244,7 @@ static uint32_t lab_fifo(uint32_t base, uint32_t owner, uint32_t op,
                               req->direction != !index || req->discipline))
       return FIFO_INVALID_CONFIG;
     if (op == FIFO_ID && !open[index])
-      return FIFO_INVALID_MODE;
+      return FIFO_INVALID_CONFIG;
     *(uint32_t *)req->id = index + 3;
     if (open[index] && op == FIFO_CREATE)
       return FIFO_NO_ACTION;
@@ -259,6 +303,9 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
   if (!contains(base, SLOT_SIZE, addr, sizeof(req)))
     return FIFO_INVALID_PARAM;
   memcpy(&req, (void *)addr, sizeof(req));
+  if (op == FIFO_CREATE &&
+      pok_partitions[owner].mode == POK_PARTITION_MODE_NORMAL)
+    return FIFO_INVALID_MODE;
 #ifndef POK_CONFIG_ARM_FIFO_BLOCKING
   if ((op == FIFO_SEND || op == FIFO_RECV) && (req.depth || req.direction))
     return FIFO_INVALID_PARAM;
@@ -270,7 +317,8 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
 #endif
   if (owner != POK_CONFIG_ARM_FIFO_SOURCE &&
       owner != POK_CONFIG_ARM_FIFO_DESTINATION)
-    return FIFO_INVALID_CONFIG;
+    return op == FIFO_CREATE || op == FIFO_ID ? FIFO_INVALID_CONFIG
+                                              : FIFO_INVALID_PARAM;
   if (op == FIFO_CREATE || op == FIFO_ID) {
     for (unsigned i = 0;; ++i) {
       if (!contains(base, SLOT_SIZE, req.address, i + 1))
@@ -282,30 +330,43 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
     }
     if ((req.id & 3) || !fifo_writable(base, req.id, 4))
       return FIFO_INVALID_PARAM;
-    if (op == FIFO_CREATE && (req.length != POK_CONFIG_ARM_FIFO_SIZE ||
-                              req.depth != POK_CONFIG_ARM_FIFO_DEPTH ||
-                              req.direction != end || req.discipline != 0))
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    const uint32_t max_discipline = 1;
+#else
+    const uint32_t max_discipline = 0;
+#endif
+    if (op == FIFO_CREATE &&
+        (req.length != POK_CONFIG_ARM_FIFO_SIZE ||
+         req.depth != POK_CONFIG_ARM_FIFO_DEPTH || req.direction != end ||
+         req.discipline > max_discipline))
       return FIFO_INVALID_CONFIG;
     if (op == FIFO_ID && !fifo_open[end])
-      return FIFO_INVALID_MODE;
+      return FIFO_INVALID_CONFIG;
     *(uint32_t *)req.id = end + 1;
     if (op == FIFO_CREATE && fifo_open[end])
       return FIFO_NO_ACTION;
+#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
+    if (op == FIFO_CREATE)
+      fifo_priority[end] = req.discipline == 1;
+#endif
     fifo_open[end] = TRUE;
     return FIFO_OK;
   }
   if (req.id != end + 1)
     return FIFO_INVALID_PARAM;
   if (!fifo_open[end])
-    return FIFO_INVALID_MODE;
+    return FIFO_INVALID_PARAM;
   switch (op) {
   case FIFO_SEND:
   case FIFO_RECV: {
     if (source != (op == FIFO_SEND))
       return FIFO_INVALID_MODE;
     if (source) {
-      if (!req.length || req.length > POK_CONFIG_ARM_FIFO_SIZE ||
-          !contains(base, SLOT_SIZE, req.address, req.length))
+      if (!req.length)
+        return FIFO_INVALID_PARAM;
+      if (req.length > POK_CONFIG_ARM_FIFO_SIZE)
+        return FIFO_INVALID_CONFIG;
+      if (!contains(base, SLOT_SIZE, req.address, req.length))
         return FIFO_INVALID_PARAM;
     } else if ((req.length & 3) || !fifo_writable(base, req.length, 4) ||
                !fifo_writable(base, req.address, POK_CONFIG_ARM_FIFO_SIZE) ||
@@ -315,26 +376,29 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
     }
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
     const uint64_t timeout = ((uint64_t)req.direction << 32) | req.depth;
-    if (timeout &&
-        (pok_partitions[owner].mode != POK_PARTITION_MODE_NORMAL ||
-         POK_SCHED_CURRENT_THREAD == pok_partitions[owner].thread_main ||
-         (timeout > (uint64_t)0x7fffffffffffffff && timeout != ~(uint64_t)0)))
+    if (timeout > (uint64_t)0x7fffffffffffffff && timeout != ~(uint64_t)0)
       return FIFO_INVALID_PARAM;
     const uint32_t result = fifo_reserved(owner)
                                 ? FIFO_NOT_AVAILABLE
                                 : fifo_transfer(op, req.address, req.length);
     if (result != FIFO_NOT_AVAILABLE || !timeout)
       return result;
+    if (!pok_apex_can_block()) {
+      if (!source)
+        *(uint32_t *)req.length = 0;
+      return FIFO_INVALID_MODE;
+    }
     const uint32_t t = POK_SCHED_CURRENT_THREAD;
     const uint64_t now = POK_GETTICK();
     const uint64_t deadline =
         timeout > ~(uint64_t)0 - now ? ~(uint64_t)0 : now + timeout;
     fifo_wait[t].pending = TRUE;
-    fifo_wait[t].granted = FALSE;
+    fifo_wait[t].granted = fifo_wait[t].saved_receive = FALSE;
     fifo_wait[t].op = op;
     fifo_wait[t].address = req.address;
     fifo_wait[t].length = req.length;
     fifo_wait[t].deadline = deadline;
+    fifo_wait[t].order = fifo_next_wait_order++;
     if (timeout == ~(uint64_t)0)
       POK_CURRENT_THREAD.state = POK_STATE_LOCK;
     else
@@ -345,9 +409,10 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
 #endif
   }
   case FIFO_STATUS: {
-    struct arm_fifo_status status = {fifo_count, POK_CONFIG_ARM_FIFO_DEPTH,
-                                     POK_CONFIG_ARM_FIFO_SIZE, end,
-                                     fifo_wait_count(owner)};
+    struct arm_fifo_status status = {
+        pok_framed_count(&fifo_ring, sizeof(fifo), POK_CONFIG_ARM_FIFO_SIZE),
+        POK_CONFIG_ARM_FIFO_DEPTH, POK_CONFIG_ARM_FIFO_SIZE, end,
+        fifo_wait_count(owner)};
     if (!fifo_writable(base, req.address, sizeof(status)))
       return FIFO_INVALID_PARAM;
     memcpy((void *)req.address, &status, sizeof(status));
@@ -357,10 +422,9 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
     if (source)
       return FIFO_INVALID_MODE;
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
-    if (fifo_reserved(owner))
-      return FIFO_NOT_AVAILABLE;
+    fifo_preserve_granted_receive(owner);
 #endif
-    fifo_head = fifo_count = 0;
+    fifo_ring = (pok_framed_ring_t){0};
     fifo_wake(POK_CONFIG_ARM_FIFO_SOURCE);
     return FIFO_OK;
   default:

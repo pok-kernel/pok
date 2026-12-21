@@ -312,11 +312,13 @@ uint32_t pok_arm_tick(uint32_t sp) {
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
     part->mode = restart_warm[pid] ? POK_PARTITION_MODE_INIT_WARM
                                    : POK_PARTITION_MODE_INIT_COLD;
+    part->start_condition =
+        restart_warm[pid] ? PARTITION_RESTART : HM_PARTITION_RESTART;
     restart_warm[pid] = FALSE;
 #else
     part->mode = POK_PARTITION_MODE_INIT_COLD;
-#endif
     part->start_condition = HM_PARTITION_RESTART;
+#endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
     pok_small_event_restart(pid);
 #endif
@@ -394,6 +396,8 @@ uint32_t pok_arm_prepare_return(uint32_t sp) {
 
 #include <core/small-partition-fifo.h>
 #include <core/small-partition-sampling.h>
+
+#include <core/small-partition-dispatch.h>
 
 uint32_t pok_arm_syscall(uint32_t sp) {
   struct exception_frame *frame = (struct exception_frame *)sp;
@@ -491,35 +495,8 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     defined(POK_CONFIG_ARM_FIFO_BLOCKING) ||                                   \
     defined(POK_NEEDS_SMALL_APEX_WORKER)
   case POK_SYSCALL_THREAD_STOP:
-#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
-    if (fifo_pending_peer(POK_CURRENT_THREAD.partition, frame->r12, addr,
-                          frame->r2)) {
-      fifo_cancel(addr);
-      pok_sched_stop_thread(addr);
-      result = POK_ERRNO_OK;
-      break;
-    }
-#endif
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-    if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
-                                         frame->r12, addr, frame->r2)) {
-      result = pok_thread_stop_apex(addr);
-      break;
-    }
-#endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    result = pok_small_event_stop_peer(POK_CURRENT_THREAD.partition, frame->r12,
-                                       addr, frame->r2);
-#endif
-#ifdef POK_NEEDS_SMALL_APEX_WORKER
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
-        !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
-#endif
-      result = pok_small_worker_ready_peer(POK_CURRENT_THREAD.partition,
-                                           POK_SYSCALL_THREAD_STOP, frame->r12,
-                                           addr, frame->r2);
-#endif
+    result = small_dispatch_stop(POK_CURRENT_THREAD.partition, frame->r12, addr,
+                                 frame->r2);
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
@@ -549,16 +526,8 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     return current_sp;
 #endif
   case POK_SYSCALL_LOCKOBJ_CREATE:
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    result = pok_small_event_create(POK_CURRENT_THREAD.partition, frame->r12,
-                                    addr, frame->r2, REGION_SIZE);
-    if (result != POK_ERRNO_EINVAL && result != POK_ERRNO_EPERM)
-      break;
-#endif
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-    result = pok_small_semaphore_create(
-        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
-#endif
+    result = small_dispatch_lockobj_create(POK_CURRENT_THREAD.partition,
+                                           frame->r12, addr, frame->r2);
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
@@ -618,69 +587,30 @@ uint32_t pok_arm_syscall(uint32_t sp) {
       result = pok_small_worker_create(POK_CURRENT_THREAD.partition, addr,
                                        frame->r2, REGION_SIZE);
     break;
-  case POK_SYSCALL_THREAD_RESUME:
-#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
-    if (fifo_pending_peer(POK_CURRENT_THREAD.partition, frame->r12, addr,
-                          frame->r2)) {
-      result = fifo_suspend_resume(addr, TRUE);
-      break;
-    }
-#endif
+  case POK_SYSCALL_THREAD_RESUME: {
+    const small_peer_route_t route =
+        small_dispatch_suspend_resume(POK_CURRENT_THREAD.partition, frame->r12,
+                                      addr, frame->r2, TRUE, &result);
 #ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-    if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
-                                         frame->r12, addr, frame->r2)) {
+    if (route == SMALL_PEER_RESUME_SEMAPHORE) {
       current_sp = sp;
       frame->r0 = pok_thread_resume_apex(addr);
       return current_sp;
     }
 #endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    result = pok_small_event_suspend_resume(POK_CURRENT_THREAD.partition,
-                                            frame->r12, addr, frame->r2, TRUE);
-    if (result == POK_ERRNO_OK) {
+    if (route == SMALL_PEER_DISPATCH_EVENT) {
       current_sp = sp;
       frame->r0 = result;
       pok_sched_thread(TRUE);
       return current_sp;
     }
-#endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-    if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
-        !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
-#endif
-      result = pok_small_worker_ready_peer(POK_CURRENT_THREAD.partition,
-                                           POK_SYSCALL_THREAD_RESUME,
-                                           frame->r12, addr, frame->r2);
     break;
+  }
   case POK_SYSCALL_THREAD_SUSPEND_TARGET:
-#ifdef POK_CONFIG_ARM_FIFO_BLOCKING
-    if (fifo_pending_peer(POK_CURRENT_THREAD.partition, frame->r12, addr,
-                          frame->r2)) {
-      result = fifo_suspend_resume(addr, FALSE);
+    if (small_dispatch_suspend_resume(POK_CURRENT_THREAD.partition, frame->r12,
+                                      addr, frame->r2, FALSE,
+                                      &result) != SMALL_PEER_STARTUP_CHECK)
       break;
-    }
-#endif
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-    if (pok_small_semaphore_pending_peer(POK_CURRENT_THREAD.partition,
-                                         frame->r12, addr, frame->r2)) {
-      result = pok_thread_suspend_apex(addr);
-      break;
-    }
-#endif
-    if (frame->r2 == 1) {
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-      result = pok_small_event_suspend_resume(
-          POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, FALSE);
-#endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-      if ((result == POK_ERRNO_MODE || result == POK_ERRNO_EPERM) &&
-          !(addr < POK_CONFIG_NB_THREADS && small_event_waiting[addr]))
-#endif
-        result = pok_small_worker_ready_peer(POK_CURRENT_THREAD.partition,
-                                             POK_SYSCALL_THREAD_SUSPEND_TARGET,
-                                             frame->r12, addr, frame->r2);
-      break;
-    }
     __attribute__((fallthrough)); /* Keep the startup dormant check. */
   case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:
@@ -698,16 +628,8 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     if (frame->r12 == 2 && frame->r2 == 0 &&
         addr == POK_PARTITION_MODE_INIT_WARM) {
       const uint8_t pid = POK_CURRENT_THREAD.partition;
-      if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) ||
-          pid != POK_SCHED_CURRENT_PARTITION || restart_after[pid] ||
-          POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_NORMAL ||
-          POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)
+      if (!small_dispatch_request_warm_restart(pid))
         break;
-      restart_warm[pid] = TRUE;
-      restart_after[pid] = pok_sched_next_deadline;
-      POK_CURRENT_PARTITION.mode = POK_PARTITION_MODE_RESTART;
-      POK_CURRENT_THREAD.state = POK_STATE_STOPPED;
-      POK_SCHED_CURRENT_THREAD = IDLE_THREAD;
       return pok_threads[IDLE_THREAD].sp;
     }
 #endif

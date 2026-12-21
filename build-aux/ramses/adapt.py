@@ -63,7 +63,7 @@ def adapt(root):
     # requests a 1 MB stack. Reference POK uses fixed 8 KiB stack slots.
     dispatch = root / 'runtime/arinc653/c_src/aadl_dispatch_arinc653.c'
     dispatch.write_text(replace(dispatch.read_text(),
-        r'tattr\.STACK_SIZE = 1000000;', 'tattr.STACK_SIZE = 8192;'))
+        r'tattr\.STACK_SIZE = 1000000;', 'tattr.STACK_SIZE = 8192;'))
     for part in ('pr1', 'pr2'):
         header = cpu / part / 'main.h'
         text = replace(header.read_text(), r'^#define POK_CONFIG_STACKS_SIZE \d+$',

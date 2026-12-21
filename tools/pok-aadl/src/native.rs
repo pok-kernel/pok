@@ -311,7 +311,7 @@ uint8_t pok_local_ports_to_global_ports[] = {{0,1}};
             partition_error =
                 "#define POK_NEEDS_ERROR_HANDLING 1\n#define POK_USE_GENERATED_ERROR_HANDLER 1"
                     .into();
-            handler = "#include <core/error.h>\nvoid pok_error_handler_worker(void) { for (;;) { pok_error_status_t status; pok_thread_stop_self(); ASSERT_RET(pok_error_get(&status)); if (status.error_kind != POK_ERROR_KIND_NUMERIC_ERROR) pok_shutdown(); ASSERT_RET(pok_partition_set_mode(POK_PARTITION_MODE_INIT_WARM)); } }";
+            handler = "#include <core/error.h>\nvoid pok_error_handler_worker(void) { for (;;) { pok_error_status_t status; ASSERT_RET(pok_error_get(&status)); if (status.error_kind != POK_ERROR_KIND_NUMERIC_ERROR) pok_shutdown(); ASSERT_RET(pok_partition_set_mode(POK_PARTITION_MODE_INIT_WARM)); } }";
             register = "ASSERT_RET(pok_error_handler_create());";
         }
         fs::write(dir.join("config.h"), format!("#pragma once\n#define POK_NEEDS_LIBC_STDIO 1\n#define POK_NEEDS_LIBC_STRING 1\n#define POK_NEEDS_THREADS 1\n#define POK_NEEDS_PARTITIONS 1\n#define POK_NEEDS_TIME 1\n#define POK_NEEDS_PORTS_{ipc} 1\n#define POK_NEEDS_SHUTDOWN 1\n#define POK_CONFIG_NB_THREADS {partition_threads}\n{partition_error}\n#define POK_CONFIG_STACKS_SIZE 16384\n")).unwrap();

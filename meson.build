@@ -1046,6 +1046,9 @@ foreach scenario : scenarios + example_directories.keys()
     if scenario == 'arinc653_buffer_reservations'
       config_name = 'config-reservations.yaml'
     endif
+    if scenario == 'arinc653_blackboard_lifecycle' and get_option('apex_blackboard_shared_probe')
+      config_name = 'config-blocking.yaml'
+    endif
     if sparc and scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_time', 'arinc653_partition', 'arinc653_process', 'arinc653_process_start_overflow', 'arinc653_process_start_overflow_periodic', 'arinc653_error_fallback', 'arinc653_error_backlog', 'arinc653_error_backlog_overflow', 'arinc653_error_backlog_restart', 'arinc653_error_backlog_cold_restart', 'arinc653_error_create_normal', 'arinc653_error_unread', 'arinc653_error_hm_restart', 'arinc653_error_hm_cold_restart', 'arinc653_error_module_fallback', 'arinc653_error_module_handler', 'arinc653_error_module_shutdown', 'arinc653_error_faulted', 'arinc653_error_faulted_aperiodic', 'arinc653_error_fault_retry', 'arinc653_error_fault_retry_aperiodic', 'arinc653_sampling', 'arinc653_event_lifecycle', 'arinc653_resource_lifecycle']
       config_name = 'config-leon3.yaml'
     endif
@@ -1285,10 +1288,6 @@ foreach scenario : scenarios + example_directories.keys()
         args += ['-DPOK_NEEDS_ARINC653_SEMAPHORE=1', '-DPOK_CONFIG_ARINC653_NB_SEMAPHORES=4']
       elif scenario == 'standalone_semaphores' and name == 'pr1'
         args += ['-DPOK_NEEDS_ARINC653_SEMAPHORE=1', '-DPOK_CONFIG_ARINC653_NB_SEMAPHORES=1']
-      endif
-      if scenario == 'arinc653_blackboard_lifecycle' and name == 'pr1'
-        args += ['-DPOK_NEEDS_MIDDLEWARE=1', '-DPOK_NEEDS_BLACKBOARDS=1', '-DPOK_NEEDS_ARINC653_BLACKBOARD=1',
-          '-DPOK_CONFIG_NB_BLACKBOARDS=3', '-DPOK_CONFIG_BLACKBOARDS_SIZE=32', '-DPOK_CONFIG_NB_BUFFERS=1']
       endif
       if is_standalone_test
         args += ['-DPOK_NEEDS_SHUTDOWN=1']
@@ -1583,7 +1582,6 @@ foreach scenario : scenarios + example_directories.keys()
     endif
     if scenario == 'arinc653_blackboard_lifecycle'
       receiver_filter = ['[apex-process] ']
-      kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
     asm_args = ['-include', meson.current_build_dir() / (scenario + '-asm.h')]
     if is_arm_lab

@@ -154,6 +154,9 @@ option('apex_assigned_cores_probe', type: 'boolean', value: false,
 option('apex_cold_restart_probe', type: 'boolean', value: false,
   description: 'Exercise explicit COLD_START instead of WARM_START in the reference recovery and small-board numeric fixtures')
 
+option('apex_blackboard_shared_probe', type: 'boolean', value: false,
+  description: 'Run the reference blackboard lifecycle on the shared copy-lock profile')
+
 option('apex_module_clock_probe', type: 'boolean', value: false,
   description: 'Check the module clock from two APEX partitions')
 

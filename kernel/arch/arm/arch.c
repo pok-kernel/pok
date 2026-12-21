@@ -440,11 +440,11 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     return current_sp;
 #endif
 #ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
-  case ARM_SAMPLING_SVC:
+  case POK_SYSCALL_APEX_SAMPLING:
     frame->r0 =
         frame->r12 == 2
             ? sampling_call(base, POK_CURRENT_THREAD.partition, addr, frame->r2)
-            : 3;
+            : APEX_SAMPLE_INVALID_PARAM;
     return sp;
 #endif
   case POK_SYSCALL_CONSWRITE:
@@ -515,51 +515,13 @@ uint32_t pok_arm_syscall(uint32_t sp) {
                                  frame->r2);
     break;
 #endif
-#ifdef POK_CONFIG_SMALL_EVENT_MASK
-  case POK_SMALL_EVENT_WAIT_SVC:
-    current_sp = sp;
-    frame->r0 = pok_small_event_wait(POK_CURRENT_THREAD.partition, frame->r12,
-                                     addr, (uint64_t)frame->r2 * 1000);
-    return current_sp;
-  case POK_SMALL_EVENT_WAIT_NS_SVC:
-    current_sp = sp;
-    frame->r0 = pok_small_event_wait_ns(
-        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
-    return current_sp;
-  case POK_SMALL_EVENT_STATUS_SVC:
-    result = pok_small_event_status(POK_CURRENT_THREAD.partition, frame->r12,
-                                    addr, frame->r2, REGION_SIZE);
-    break;
-  case POK_SMALL_EVENT_WAITER_COUNT_SVC:
-    result = pok_small_event_waiter_count(
-        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
-    break;
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
-  case POK_SMALL_BLACKBOARD_WAITER_COUNT_SVC:
-    result = pok_small_blackboard_waiter_count(
-        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
-    break;
-#endif
-  case POK_SMALL_EVENT_STATE_SVC:
-    result = pok_small_event_state(POK_CURRENT_THREAD.partition, frame->r12,
-                                   addr, frame->r2);
-    if (result == POK_ERRNO_OK && frame->r2 == POK_SMALL_EVENT_SET) {
-      current_sp = sp;
-      frame->r0 = result;
-      pok_sched_thread(TRUE);
-      return current_sp;
-    }
-    break;
-#endif
 #if defined(POK_CONFIG_SMALL_EVENT_MASK) ||                                    \
     defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
-#ifdef POK_CONFIG_SMALL_SEMAPHORE_MASK
   case POK_SYSCALL_LOCKOBJ_OPERATION:
     current_sp = sp;
-    frame->r0 = pok_small_semaphore_operation(
-        POK_CURRENT_THREAD.partition, frame->r12, addr, frame->r2, REGION_SIZE);
+    frame->r0 = small_dispatch_lockobj_operation(POK_CURRENT_THREAD.partition,
+                                                 frame->r12, addr, frame->r2);
     return current_sp;
-#endif
   case POK_SYSCALL_LOCKOBJ_CREATE:
     result = small_dispatch_lockobj_create(POK_CURRENT_THREAD.partition,
                                            frame->r12, addr, frame->r2);
@@ -817,8 +779,9 @@ void pok_context_switch(uint32_t *old_sp, uint32_t new_sp) {
         pok_lockobj_complete_apex_sem_wait(POK_SCHED_CURRENT_THREAD);
 #endif
 #ifdef POK_CONFIG_SMALL_EVENT_MASK
-  if (pok_small_event_take_grant(POK_SCHED_CURRENT_THREAD))
-    ((struct exception_frame *)new_sp)->r0 = POK_ERRNO_OK;
+  if (POK_CURRENT_THREAD.apex_event_pending)
+    ((struct exception_frame *)new_sp)->r0 =
+        pok_lockobj_complete_apex_event_wait(POK_SCHED_CURRENT_THREAD);
 #endif
 }
 

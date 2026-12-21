@@ -18,12 +18,12 @@ target:
 partitions:
     - name: pr1
       features: [arinc653_process, arinc653_time, timer, console, libc, shutdown]
-      events: 3
+      blackboards: 3
       scheduler: fifo
       threads:
           count: 4
           features: [sleep]
-      size: 120kB
+      size: 256kB
       objects: ["main.o"]
 
 kernel:

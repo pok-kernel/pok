@@ -2439,3 +2439,293 @@ The handler restart code needs an initial context in this profile
 as well. The architecture declaration, thread field, and context
 initialization now share that feature guard. The three polling
 fixtures and three handler backlog controls passed with the fix.
+
+## Single APEX backend migration
+
+The target is one implementation of each implemented APEX service
+across the six ports, not a common wrapper over two service
+implementations. Native APIs and intentionally unimplemented APEX
+services are separately inventoried. Preserve necessary platform
+mechanisms: trap entry and result delivery, translation and validation
+of user addresses, context frame construction and switching, tick
+sources, and hardware transport. Those mechanisms should not choose
+APEX return codes, deadlines, waiter order, or public process states.
+
+| Family | Current split to remove | Boundary to preserve |
+| --- | --- | --- |
+| Partition, process and time | Generic syscall dispatch versus small-partition worker and dispatch helpers; keep the already shared scheduler and time rules | Trap return and context switching; per-port memory windows and stack layout |
+| Health monitoring | Shared report/FIFO core with separate handler registration and restart dispatch | Fault decoding, context construction and restart execution |
+| Events and semaphores | Lock objects versus direct event state; small ports already use the shared lock-object semaphore implementation | How a blocked syscall result reaches the saved context |
+| Buffers and blackboards | Polling, event-backed and reservation-backed middleware paths; distinct copy-lock and cancellation mechanisms | Dispatch and memory checks; documented unsupported configurations and native callers |
+| Sampling and queuing ports | Generic middleware port storage and flush versus direct small-port sampling and framed FIFO | Transport and partition-switch hooks, deployment wiring, and board memory limits |
+
+Migrate in locally testable slices, but do not count a family as
+unified until every configured implementation uses the same service
+state machine and the redundant branch is removed. Establish a common
+request/result boundary, bring events under one implementation, then
+reuse that boundary for the other families. Retain the audit's shared
+assertions and run the relevant six-target fixtures before removing an
+old path. Finish by checking for remaining architecture-specific APEX
+policy and rerunning the six-target regressions. No formal conformance
+claim follows from the migration.
+
+### Shared kernel APEX event latch
+
+The two event implementations now store the UP/DOWN latch in the
+same kernel lock object and use one implementation for set, reset,
+and poll. This removes the reference guest latch and the small-port
+latch array. Creation initializes the shared latch to DOWN; native
+event signaling does not modify it.
+
+The event lifecycle and recovery controls passed on all six QEMU
+targets. Native x86 events and the tested x86 and small-board
+blackboard controls also passed (17 focused checks total). Event
+wait queues and blocked-call completion are still separate; this
+change does not complete the event or broader APEX backend migration.
+
+### Shared APEX event queue and blocked-call completion
+
+STM32L475 and both Pico 2 ports now use the same event wait queue,
+grant traversal, and wait-result cleanup as the reference ports.
+Their separate waiter, timeout, and grant arrays are removed.
+Reference synchronous continuations also use the common cleanup
+routine. On deferred ports, the architecture adapter writes that
+result into the elected thread's saved frame. The Cortex-M RESUME
+adapter must save the caller's frame before scheduling; the new path
+keeps that order.
+
+All 20 focused QEMU checks passed across the six targets: event
+lifecycle, small-board broadcast and warm restart, native x86
+events, x86 recovery, and blackboard controls. The syscall-facing
+adapters and guest event branches are still separate; those remain
+work for the single-backend migration.
+
+### One public APEX event backend
+
+CREATE_EVENT uses the common lock-object allocator. SET_EVENT,
+RESET_EVENT, WAIT_EVENT and GET_EVENT_STATUS now use one
+lock-object request interface and one guest implementation on all
+six ports. The event lock serializes latch checks with enqueue,
+set with broadcast, and status with the waiter snapshot. The
+small-port dispatcher validates the request and permits only the
+public APEX event operations on its event objects. Deferred ports
+still deliver the shared result through their saved frames.
+
+All 23 focused QEMU checks passed, including event lifecycle,
+broadcast, restart, native x86 events, blackboards and small-port
+semaphores. Native event calls and private small-port middleware
+event adapters remain, but the public APEX wrapper no longer
+selects a backend by architecture. This does not unify the other
+APEX service families.
+
+### Small-port blackboards use the shared event interface
+
+STM32L475 and both Pico 2 ports now send blackboard display, clear,
+and wait requests through the same guest helper and kernel event
+operations used by public APEX events. The native small-port
+blackboard path still converts its microsecond timeout to
+nanoseconds. The old private event wait, state, and status
+selectors and the separate object-created array are removed.
+Restart uses the existing common lock-object reset; it still
+clears the per-thread pending state before reuse.
+
+All 22 focused checks passed across the six QEMU targets,
+including the small-port blocking, STOP, suspend and warm-restart
+cases, plus the native x86 blackboard control. Blackboard
+copy locking and the combined waiter-count query are not yet
+unified across board profiles.
+
+### Shared blackboard waiter query
+
+Blocking APEX blackboards now use one lock-object operation to
+query waiting processes. The caller supplies its display event and,
+if present, its copy-lock semaphore. The single-core combined
+query verifies both objects belong to the partition, samples one
+tick, and counts each process at most once. Profiles without a
+copy lock query only the display event; the polling profile still
+has no waiters. The last private small-port event ABI is removed.
+
+All 19 focused QEMU checks passed across the six ports. These
+include the small-port mixed display/copy-lock case, suspension,
+STOP and expiry, the reference lifecycle fixtures, and the native
+x86 blackboard control. Blackboard copy locking and transfer paths
+are still separate.
+
+### Shared blackboard copy-lock profile on reference ports
+
+With -Dapex_blackboard_shared_probe=true, the reference lifecycle
+fixture uses the same blocking copy-lock and event transfer path
+as STM32L475 and Pico 2. YAML allocates one display event and one
+copy lock per board, and enables the clock required by blocking
+blackboards. The opt-in fixture no longer supplies the clock or
+blackboard library profile on the Meson command line.
+
+Generator tests passed. The opt-in lifecycle fixture passed on
+x86, PReP, and LEON3 with its original transcript, including
+waiter expiry, clear, and redisplay. The x86 legacy lifecycle
+and native middleware controls also passed. The opt-in does not
+change existing APEX deployment defaults or remove the legacy
+transfer path.
+
+### Shared default for generated single-core blackboards
+
+Generated single-core YAML deployments now select the shared
+blocking blackboard path by default, with one display event and
+one copy lock per board. Explicit single-thread polling,
+blackboard_legacy_event, handwritten deployments, and the previous
+multicore default are preserved. The reference lifecycle fixture
+now uses the generated default rather than hand-counted event
+slots or Meson overrides.
+
+The PReP recovery fixture exposed a timeout-precedence mismatch:
+a short APEX read on an empty board could return TIMED_OUT before
+the kernel checked whether the handler could block. The shared
+copy-lock path now passes the original absolute deadline to the
+kernel event wait, which checks eligibility before expiry for a
+would-block call. Native read timing is unchanged.
+
+Generator tests and all 19 focused QEMU checks passed across the
+six ports, including reference recovery, mutex and lifecycle
+fixtures, small-board polling and blocking profiles, and the
+handwritten native x86 control. Explicit legacy and polling
+paths remain; this is not removal of all blackboard profiles.
+
+### One small-port lock-object operation adapter
+
+STM32L475 and both Pico 2 ports now validate and copy a lock-object
+operation request once before dispatching it to the common kernel
+implementation. The adapter still checks the partition feature mask,
+allowed operations, and any nested buffer-ring address, and copies
+query results back only on success. Object creation and trap-frame
+handling are unchanged.
+
+All 18 focused QEMU checks passed: event lifecycle and broadcast,
+semaphore lifecycle and STOP, blackboard suspension, and buffer
+copy-lock cancellation on each small port. Reference dispatch was
+not changed or retested in this slice.
+
+### One small-port lock-object creation adapter
+
+STM32L475 and both Pico 2 ports now validate and copy one creation
+request before selecting the event or semaphore kind and calling the
+shared allocator. The adapter retains the partition feature masks,
+standard locking-policy check, and semaphore discipline and count
+bounds. It writes the object ID only on success. Reference dispatch
+and the allocator are unchanged.
+
+All 21 focused QEMU checks passed on the three affected ports:
+event lifecycle and broadcast, semaphore lifecycle and STOP,
+blackboard suspension, buffer copy-lock cancellation, and warm restart.
+
+### Shared single-core APEX semaphore wait completion
+
+The synchronous x86 and PReP wait continuations now use the same
+completion routine as the deferred LEON3, Cortex-M and Hazard3 paths.
+That routine removes an ungranted waiter, reports success or timeout,
+and clears the wait state. The point at which the syscall result is
+delivered remains port-specific. Native and multicore wait behavior
+is unchanged.
+
+All 28 focused QEMU checks passed across the six targets, including
+APEX semaphore lifecycle and buffer reservation or copy-lock cases,
+and the x86 native standalone semaphore control.
+
+### Shared sampling read state transition
+
+Generic and small-board sampling reads now share the routine that copies
+the current payload, reports its actual length, and records the last-read
+validity. An empty read returns length zero and invalid without copying.
+Both paths use a tick sampled before copying. Endpoint and pointer checks,
+storage, and publication transport remain port-specific.
+
+The opt-in expiry probes passed on x86, PReP, and LEON3, along with the
+native x86 middleware control and both Pico 2 sampling fixtures. The
+isolated STM32L475 source-first image matched the known-good sampling
+transcript and exited cleanly in direct QEMU. Its registered Meson test
+selects a scheduler transcript, not the sampling transcript; neither that
+verifier nor the checked-in schedule was changed.
+
+### Shared sampling creation and write validation
+
+The generic and direct sampling adapters now use the same checks for
+creation size and refresh-period bounds, and for write length and
+direction. Endpoint lookup, deployment-specific limits, guest address
+checks, and sample transport remain in the adapters. Native sampling
+write and creation entry points are unchanged.
+
+All seven focused QEMU checks passed: the three reference expiry
+probes, both Pico 2 sampling fixtures, the isolated STM32L475
+source-first sampling run, and the x86 native middleware control.
+The STM32 schedule and registered verifier were not changed.
+
+### One guest APEX sampling request interface
+
+All five public sampling calls now use one guest wrapper and a
+fixed-layout request ABI across the six ports. The reference
+dispatcher translates guest offsets and local middleware port IDs;
+the small-board dispatcher uses its existing direct channels.
+The five old reference-only APEX selectors are removed, so
+reference APEX guests must be rebuilt with the kernel. Public
+APEX signatures and native sampling syscall numbers are unchanged.
+Storage and publication still use distinct implementations.
+
+All seven focused QEMU checks passed: three reference expiry probes,
+the native x86 middleware control, both Pico 2 sampling fixtures, and
+the isolated STM32L475 source-first sampling transcript. The checked-in
+STM32 schedule and verifier were not changed.
+
+### Shared sampling read output layout
+
+Both APEX sampling adapters now reject misaligned scalar outputs and
+overlap among the payload, length and validity outputs before copying
+data or changing last-read validity. Range and permission checks still
+belong to the port adapters. Native reads are unchanged.
+
+All six target fixtures verified that an overlapping payload and length
+output returns INVALID_PARAM without changing the sentinel outputs.
+The native x86 middleware control also passed. STM32L475 was verified
+with the isolated source-first transcript; the checked-in schedule and
+verifiers were not changed.
+
+### Shared framed queue deadline validation
+
+Reference framed sends and receives and the small-board blocking FIFO
+now use one deadline calculation for polls, infinite waits and finite
+APEX timeouts. Reference receive rejects an overflowing timeout before
+acquiring the port lock, without attempting to release that lock.
+Native byte-queue deadline arithmetic is unchanged.
+
+All 17 focused QEMU checks passed across the six targets, including the
+native x86 byte-queue control. PReP's first run failed the previously
+observed source-status and frame-clear timing assertions; the unchanged
+image passed on rerun.
+
+### Shared framed queue wait admission
+
+When a framed transfer cannot complete immediately, both backends now
+apply the same order: return NOT_AVAILABLE for a poll, INVALID_MODE for
+a caller that cannot block, or TIMED_OUT if the finite deadline has
+already passed. Only an eligible wait with time remaining (or an
+infinite timeout) enters the wait queue. The direct FIFO previously
+relied on later completion to handle expiry before enqueue. Native
+byte queues and the existing grant and trap-return paths are unchanged.
+
+All 20 focused QEMU checks passed across the six targets, including the
+small-board error-handler, deadline, suspension and sender-order probes
+and the native x86 byte-queue control. The tests did not independently
+force expiry in the interval between the initial deadline calculation
+and queue admission.
+
+### Shared framed queue waiter ranking
+
+Both framed queue backends now compare waiters with one priority and
+arrival-order rule. In PRIORITY mode, higher current priority wins;
+equal priorities go to the earlier arrival. FIFO considers only
+arrival order. Reference ports derive arrival rank from FIFO
+traversal (and still take the head directly in FIFO mode), while
+the small ports use rollover-safe ticket age. Eligibility,
+reservation, and trap-return mechanisms are unchanged.
+
+All 30 focused QEMU checks passed: FIFO receiver and sender order,
+priority receiver and sender order, and equal-priority receiver
+arrival order on each of the six targets.

@@ -19,6 +19,7 @@
 #include "../../../libpok/include/arinc653/arm-fifo.h"
 
 #include <core/apex-blocking.h>
+#include <core/apex-period-time.h>
 #include <middleware/framed-ring.h>
 
 static uint8_t fifo[POK_CONFIG_ARM_FIFO_DEPTH *
@@ -140,10 +141,9 @@ static void fifo_wake(uint32_t owner) {
       /* Compare ticket ages, so a counter rollover preserves arrival order. */
       const uint64_t age = fifo_next_wait_order - fifo_wait[t].order;
       if (first == part->thread_index_high ||
-          (priority && pok_threads[t].priority > pok_threads[first].priority) ||
-          ((!priority ||
-            pok_threads[t].priority == pok_threads[first].priority) &&
-           age > oldest)) {
+          pok_apex_framed_waiter_precedes(priority, pok_threads[t].priority,
+                                          age, pok_threads[first].priority,
+                                          oldest)) {
         first = t;
         oldest = age;
       }
@@ -380,19 +380,22 @@ static uint32_t fifo_call(uint32_t base, uint32_t owner, uint32_t op,
     }
 #ifdef POK_CONFIG_ARM_FIFO_BLOCKING
     const uint64_t timeout = ((uint64_t)req.direction << 32) | req.depth;
-    uint64_t deadline = ~(uint64_t)0;
-    if (timeout && timeout != ~(uint64_t)0 &&
-        !pok_apex_time_add(POK_GETTICK(), timeout, &deadline))
+    uint64_t deadline;
+    if (!pok_apex_framed_deadline(POK_GETTICK(), timeout, &deadline))
       return FIFO_INVALID_PARAM;
     const uint32_t result = fifo_reserved(owner)
                                 ? FIFO_NOT_AVAILABLE
                                 : fifo_transfer(op, req.address, req.length);
-    if (result != FIFO_NOT_AVAILABLE || !timeout)
+    if (result != FIFO_NOT_AVAILABLE)
       return result;
-    if (!pok_apex_can_block()) {
-      if (!source)
+    const pok_ret_t admission = pok_apex_framed_wait_check(
+        timeout, deadline, timeout ? POK_GETTICK() : 0);
+    if (admission != POK_ERRNO_OK) {
+      if (!source && admission != POK_ERRNO_UNAVAILABLE)
         *(uint32_t *)req.length = 0;
-      return FIFO_INVALID_MODE;
+      return admission == POK_ERRNO_UNAVAILABLE ? FIFO_NOT_AVAILABLE
+             : admission == POK_ERRNO_MODE      ? FIFO_INVALID_MODE
+                                                : FIFO_TIMED_OUT;
     }
     const uint32_t t = POK_SCHED_CURRENT_THREAD;
     fifo_wait[t].pending = TRUE;

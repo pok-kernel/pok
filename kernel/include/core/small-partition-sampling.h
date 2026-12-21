@@ -16,7 +16,7 @@
 #define POK_SMALL_PARTITION_SAMPLING_H
 
 #ifdef POK_CONFIG_ARM_SAMPLING_CHANNELS
-#include "../../../libpok/include/arinc653/arm-sampling.h"
+#include "../../../libpok/include/arinc653/sampling-request.h"
 #include <middleware/sampling.h>
 
 static const struct {
@@ -39,15 +39,14 @@ static bool_t sample_writable(uint32_t base, uint32_t addr, uint32_t size) {
 
 static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
                               uint32_t addr) {
-  enum { OK, NO_SAMPLE, INVALID_PARAM = 3, INVALID_CONFIG, INVALID_MODE };
-  struct arm_sampling_request req;
+  struct apex_sampling_request req;
   const unsigned channels = sizeof(samples) / sizeof(samples[0]);
   if (!contains(base, SLOT_SIZE, addr, sizeof(req)))
-    return INVALID_PARAM;
+    return APEX_SAMPLE_INVALID_PARAM;
   memcpy(&req, (void *)addr, sizeof(req));
   if (op == SAMPLING_CREATE &&
       pok_partitions[owner].mode == POK_PARTITION_MODE_NORMAL)
-    return INVALID_MODE;
+    return APEX_SAMPLE_INVALID_MODE;
 
   unsigned index, end;
 #if defined(POK_ARM_LAB) && defined(POK_CONFIG_ARM_LAB_MODE_OWNER)
@@ -59,27 +58,27 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
               : req.id == mode_id)) {
     if (lookup) {
       if ((req.id & 3) || !sample_writable(base, req.id, 4))
-        return INVALID_PARAM;
+        return APEX_SAMPLE_INVALID_PARAM;
       if (op == SAMPLING_CREATE &&
           (req.length != 1 || req.direction || req.refresh != 250000000ull))
-        return INVALID_CONFIG;
+        return APEX_SAMPLE_INVALID_CONFIG;
       if (op == SAMPLING_ID && !mode_open)
-        return INVALID_CONFIG;
+        return APEX_SAMPLE_INVALID_CONFIG;
       *(uint32_t *)req.id = mode_id;
       if (op == SAMPLING_CREATE && mode_open)
-        return NO_SAMPLE;
+        return APEX_SAMPLE_NO_ACTION;
       mode_open = TRUE;
-      return OK;
+      return APEX_SAMPLE_OK;
     }
     if (op != SAMPLING_WRITE || !mode_open)
-      return INVALID_MODE;
+      return APEX_SAMPLE_INVALID_MODE;
     if (req.length != 1 || !contains(base, SLOT_SIZE, req.address, 1))
-      return INVALID_PARAM;
+      return APEX_SAMPLE_INVALID_PARAM;
     const unsigned mode = *(const uint8_t *)req.address;
     if ((mode >> 1) > LAB_WAVE_PHASE_MASK)
-      return INVALID_PARAM;
+      return APEX_SAMPLE_INVALID_PARAM;
     pok_lab_link(mode & 1, mode >> 1);
-    return OK;
+    return APEX_SAMPLE_OK;
   }
 #endif
   if (op == SAMPLING_CREATE || op == SAMPLING_ID) {
@@ -91,95 +90,93 @@ static uint32_t sampling_call(uint32_t base, uint32_t owner, uint32_t op,
       unsigned i = 0;
       for (;; ++i) {
         if (!contains(base, SLOT_SIZE, req.address, i + 1))
-          return INVALID_PARAM;
+          return APEX_SAMPLE_INVALID_PARAM;
         if (((const char *)req.address)[i] != name[i])
           break;
         if (!name[i])
           goto found;
       }
     }
-    return INVALID_CONFIG;
+    return APEX_SAMPLE_INVALID_CONFIG;
   found:
     if ((req.id & 3) || !sample_writable(base, req.id, 4))
-      return INVALID_PARAM;
+      return APEX_SAMPLE_INVALID_PARAM;
     if (op == SAMPLING_CREATE &&
-        (!req.refresh || req.refresh > (uint64_t)0x7fffffffffffffff ||
+        (!pok_apex_sample_config_valid(
+             req.length, sampling_channels[index].capacity, req.refresh) ||
          req.length != sampling_channels[index].capacity ||
          req.direction != end))
-      return INVALID_CONFIG;
+      return APEX_SAMPLE_INVALID_CONFIG;
     const bool_t existed = samples[index].open[end];
     if (op == SAMPLING_ID && !existed)
-      return INVALID_CONFIG;
+      return APEX_SAMPLE_INVALID_CONFIG;
     *(uint32_t *)req.id = 2 * index + end + 1;
     if (op == SAMPLING_CREATE && !existed) {
       samples[index].refresh[end] = req.refresh;
       samples[index].open[end] = TRUE;
     }
-    return existed && op == SAMPLING_CREATE ? NO_SAMPLE : OK;
+    return existed && op == SAMPLING_CREATE ? APEX_SAMPLE_NO_ACTION
+                                            : APEX_SAMPLE_OK;
   }
   if (!req.id || req.id > 2 * channels)
-    return INVALID_PARAM;
+    return APEX_SAMPLE_INVALID_PARAM;
   index = (req.id - 1) / 2;
   end = (req.id - 1) % 2;
   if (sampling_channels[index].owner[end] != owner)
-    return INVALID_PARAM;
+    return APEX_SAMPLE_INVALID_PARAM;
   if (!samples[index].open[end])
-    return INVALID_PARAM;
+    return APEX_SAMPLE_INVALID_PARAM;
 
   const bool_t source = end == 0;
   const uint32_t capacity = sampling_channels[index].capacity;
   const uint64_t refresh = samples[index].refresh[end];
   const uint64_t now = POK_GETTICK();
-  const bool_t present = samples[index].sample.length != 0;
-  const bool_t valid = pok_sample_is_fresh(
-      present, samples[index].sample.timestamp, refresh, now);
   switch (op) {
-  case SAMPLING_WRITE:
-    if (!source)
-      return INVALID_MODE;
-    if (!req.length)
-      return INVALID_PARAM;
-    if (req.length > capacity)
-      return INVALID_CONFIG;
+  case SAMPLING_WRITE: {
+    const pok_ret_t rc =
+        pok_apex_sample_write_check(source, capacity, req.length);
+    if (rc != POK_ERRNO_OK)
+      return rc == POK_ERRNO_DIRECTION ? APEX_SAMPLE_INVALID_MODE
+             : rc == POK_ERRNO_SIZE    ? APEX_SAMPLE_INVALID_CONFIG
+                                       : APEX_SAMPLE_INVALID_PARAM;
     if (!contains(base, SLOT_SIZE, req.address, req.length))
-      return INVALID_PARAM;
+      return APEX_SAMPLE_INVALID_PARAM;
     /* Before creation the destination has no sample storage association. */
     if (!samples[index].open[1])
-      return OK;
+      return APEX_SAMPLE_OK;
     return pok_sample_publish(&samples[index].sample, samples[index].bytes,
                               capacity, (const void *)req.address, req.length,
                               now) == POK_ERRNO_OK
-               ? OK
-               : INVALID_PARAM;
+               ? APEX_SAMPLE_OK
+               : APEX_SAMPLE_INVALID_PARAM;
+  }
   case SAMPLING_READ: {
     if (source)
-      return INVALID_MODE;
-    if (((req.length | req.validity) & 3) || req.length == req.validity ||
-        !sample_writable(base, req.length, 4) ||
-        !sample_writable(base, req.validity, 4) ||
-        !sample_writable(base, req.address, capacity) ||
-        (req.length < req.address + capacity && req.address < req.length + 4) ||
-        (req.validity < req.address + capacity &&
-         req.address < req.validity + 4))
-      return INVALID_PARAM;
-    const pok_ret_t ret =
-        pok_sample_copy(&samples[index].sample, present, samples[index].bytes,
-                        (void *)req.address, samples[index].sample.length);
-    samples[index].last_read_valid = valid;
-    *(uint32_t *)req.length = samples[index].sample.length;
-    *(uint32_t *)req.validity = valid;
-    return ret == POK_ERRNO_OK ? OK : NO_SAMPLE;
+      return APEX_SAMPLE_INVALID_MODE;
+    if (!apex_sampling_read_layout_valid(&req, capacity) ||
+        !sample_writable(base, req.length, sizeof(uint32_t)) ||
+        !sample_writable(base, req.validity, sizeof(uint32_t)) ||
+        !sample_writable(base, req.address, capacity))
+      return APEX_SAMPLE_INVALID_PARAM;
+    pok_port_size_t length;
+    const pok_ret_t ret = pok_sample_read(
+        &samples[index].sample, samples[index].sample.length != 0,
+        samples[index].bytes, (void *)req.address, refresh, now, &length,
+        &samples[index].last_read_valid);
+    *(uint32_t *)req.length = length;
+    *(uint32_t *)req.validity = samples[index].last_read_valid;
+    return ret == POK_ERRNO_OK ? APEX_SAMPLE_OK : APEX_SAMPLE_NO_ACTION;
   }
   case SAMPLING_STATUS: {
-    struct arm_sampling_status out = {
+    struct apex_sampling_status out = {
         refresh, capacity, end, !source && samples[index].last_read_valid, 0};
     if (!sample_writable(base, req.address, sizeof(out)))
-      return INVALID_PARAM;
+      return APEX_SAMPLE_INVALID_PARAM;
     memcpy((void *)req.address, &out, sizeof(out));
-    return OK;
+    return APEX_SAMPLE_OK;
   }
   default:
-    return INVALID_PARAM;
+    return APEX_SAMPLE_INVALID_PARAM;
   }
 }
 #endif

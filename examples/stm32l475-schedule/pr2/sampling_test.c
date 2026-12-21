@@ -84,6 +84,11 @@ int main(void) {
                         &rc);
   if (rc != INVALID_PARAM || size != -1 || valid != VALID || value != 0x5a)
     return 15;
+  MESSAGE_SIZE_TYPE overlapping = -1;
+  READ_SAMPLING_MESSAGE(id, (MESSAGE_ADDR_TYPE)&overlapping, &overlapping,
+                        &valid, &rc);
+  if (rc != INVALID_PARAM || overlapping != -1 || valid != VALID)
+    return 17;
   READ_SAMPLING_MESSAGE(id, (MESSAGE_ADDR_TYPE)&value, &size, &valid, &rc);
   if (rc != NO_ACTION || size != 0 || valid != INVALID || value != 0x5a)
     return 11;

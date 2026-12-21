@@ -19,9 +19,8 @@
 #include <core/event.h>
 #include <core/time.h>
 #ifdef POK_NEEDS_BLACKBOARD_BLOCKING
+#include <core/apex-event.h>
 #include <core/semaphore.h>
-#include <core/syscall.h>
-#include <pok-small-event-abi.h>
 #endif
 #include <errno.h>
 #include <libc/string.h>
@@ -91,21 +90,20 @@ static pok_ret_t blackboard_read(const pok_blackboard_id_t id,
       return rc;
     if (timeout == 0)
       return POK_ERRNO_EMPTY;
-    if (finite) {
+    if (!apex && finite) {
       pok_time_t now;
       if (pok_time_get(&now) != POK_ERRNO_OK)
         return POK_ERRNO_EINVAL;
-      const uint64_t elapsed = apex ? now - started : (now - started) / 1000;
+      const uint64_t elapsed = (now - started) / 1000;
       if (elapsed >= timeout)
         return POK_ERRNO_TIMEOUT;
       remaining = timeout - elapsed;
     }
-    if (apex)
-      rc = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_NS_SVC,
-                        board->lock, (uint32_t)&remaining);
-    else
-      rc = pok_syscall2((pok_syscall_id_t)POK_SMALL_EVENT_WAIT_SVC, board->lock,
-                        (uint32_t)remaining);
+    uint64_t time = apex ? (finite ? started + timeout : 0) : remaining * 1000;
+    rc = pok_event_apex_operation(board->lock,
+                                  apex ? LOCKOBJ_OPERATION_EVENT_APEX_WAIT_UNTIL
+                                       : LOCKOBJ_OPERATION_EVENT_APEX_WAIT,
+                                  &time);
     if (rc != POK_ERRNO_OK)
       return rc;
     /* A successful APEX event wait grants the last displayed message even

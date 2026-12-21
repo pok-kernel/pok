@@ -27,6 +27,17 @@ static inline bool_t pok_apex_time_add(uint64_t now, uint64_t delay,
   return TRUE;
 }
 
+/* Framed APEX waits encode an infinite timeout as UINT64_MAX.
+ * Polling has no finite deadline to validate. */
+static inline bool_t pok_apex_framed_deadline(uint64_t now, uint64_t timeout,
+                                              uint64_t *deadline) {
+  if (timeout == ~(uint64_t)0 || timeout == 0) {
+    *deadline = timeout ? timeout : now;
+    return TRUE;
+  }
+  return pok_apex_time_add(now, timeout, deadline);
+}
+
 /* Find the next designated window strictly after now. The schedule repeats
  * from clock zero, the origin used by the partition scheduler. */
 static inline bool_t

@@ -18,6 +18,7 @@
 #include <core/partition.h>
 #include <core/sched.h>
 #include <core/thread.h>
+#include <errno.h>
 
 /* Call only on a path that would put the caller to sleep. Internal port
  * locks are not process-owned ceiling mutexes. */
@@ -33,6 +34,29 @@ static inline bool_t pok_apex_can_block(void) {
     return FALSE;
 #endif
   return TRUE;
+}
+
+/* After an immediate framed transfer has failed, decide whether to enqueue. */
+static inline pok_ret_t
+pok_apex_framed_wait_check(uint64_t timeout, uint64_t deadline, uint64_t now) {
+  if (!timeout)
+    return POK_ERRNO_UNAVAILABLE;
+  if (!pok_apex_can_block())
+    return POK_ERRNO_MODE;
+  if (timeout != ~(uint64_t)0 && now >= deadline)
+    return POK_ERRNO_TIMEOUT;
+  return POK_ERRNO_OK;
+}
+
+/* Larger age means earlier arrival. Equal ranks keep the first candidate. */
+static inline bool_t pok_apex_framed_waiter_precedes(bool_t by_priority,
+                                                     uint8_t priority,
+                                                     uint64_t age,
+                                                     uint8_t selected_priority,
+                                                     uint64_t selected_age) {
+  if (by_priority && priority != selected_priority)
+    return priority > selected_priority;
+  return age > selected_age;
 }
 
 #endif

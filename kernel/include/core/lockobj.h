@@ -93,6 +93,7 @@ typedef struct pok_lockobj {
 
   pok_lockobj_kind_t kind;
 
+  bool_t apex_event_up;
   bool_t initialized;
   /* Is the mutex initialized ? */
 
@@ -129,7 +130,14 @@ typedef enum {
   LOCKOBJ_OPERATION_SEM_BEGIN_BUFFER_COPY = 16,
   LOCKOBJ_OPERATION_SEM_TRYWAIT_BUFFER = 17,
   LOCKOBJ_OPERATION_SEM_STAGE_BUFFER_PUBLICATION = 18,
-  LOCKOBJ_OPERATION_SEM_STATUS = 19
+  LOCKOBJ_OPERATION_SEM_STATUS = 19,
+  LOCKOBJ_OPERATION_EVENT_APEX_POLL = 20,
+  LOCKOBJ_OPERATION_EVENT_APEX_SET = 21,
+  LOCKOBJ_OPERATION_EVENT_APEX_RESET = 22,
+  LOCKOBJ_OPERATION_EVENT_APEX_WAIT = 23,
+  LOCKOBJ_OPERATION_EVENT_APEX_STATUS = 24,
+  LOCKOBJ_OPERATION_BLACKBOARD_APEX_WAITERS = 25,
+  LOCKOBJ_OPERATION_EVENT_APEX_WAIT_UNTIL = 26
 } pok_lockobj_operation_t;
 
 typedef struct {
@@ -139,6 +147,8 @@ typedef struct {
   uint64_t timeout;
 } pok_lockobj_lockattr_t;
 
+pok_ret_t pok_lockobj_apex_event_latch(pok_lockobj_t *obj,
+                                       pok_lockobj_operation_t op);
 pok_ret_t pok_lockobj_create(pok_lockobj_t *obj,
                              const pok_lockobj_attr_t *attr);
 pok_ret_t pok_lockobj_init();
@@ -164,21 +174,19 @@ void pok_lockobj_forget_framed_wait(pok_lockobj_t *obj, uint32_t id);
 uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventsignal(pok_lockobj_t *obj);
 pok_ret_t pok_lockobj_eventbroadcast(pok_lockobj_t *obj);
+bool_t pok_lockobj_event_grant_all(pok_lockobj_t *obj);
+pok_ret_t pok_lockobj_eventwait_direct(pok_lockobj_t *obj, uint64_t timeout);
 pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
                                         pok_lockobj_lockattr_t *attr);
 #if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_cancel_apex_sem_wait(uint32_t id);
 void pok_lockobj_stop_buffer_transfer(uint32_t id);
-#if defined(POK_ARCH_SPARC) || defined(POK_CONFIG_SMALL_SEMAPHORE_MASK)
 pok_ret_t pok_lockobj_complete_apex_sem_wait(uint32_t id);
-#endif
 #endif
 #if (defined(POK_NEEDS_LOCKOBJECTS) || defined(POK_NEEDS_PORTS_QUEUEING)) &&   \
     POK_CONFIG_NB_PROCESSORS == 1
 pok_ret_t pok_lockobj_cancel_apex_event_wait(uint32_t id);
-#ifdef POK_ARCH_SPARC
 pok_ret_t pok_lockobj_complete_apex_event_wait(uint32_t id);
-#endif
 #endif
 void pok_lockobj_fifo_init(pok_lockobj_fifo_t *fifo);
 uint32_t pok_lockobj_get_head(pok_lockobj_fifo_t *fifo);

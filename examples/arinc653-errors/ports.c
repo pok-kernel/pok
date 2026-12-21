@@ -18,7 +18,11 @@
 static uint8_t sender_ports[] = {0};
 static uint8_t receiver_ports[] = {1};
 uint8_t pok_ports_nb_ports_by_partition[] = {1, 1};
+#ifdef POK_QUEUE_HANDLER_SEND_TEST
+uint8_t *pok_ports_by_partition[] = {receiver_ports, sender_ports};
+#else
 uint8_t *pok_ports_by_partition[] = {sender_ports, receiver_ports};
+#endif
 char *pok_ports_names[] = {"dataout", "datain"};
 uint32_t pok_ports_names_max_len = sizeof("dataout") - 1;
 uint8_t pok_ports_identifiers[] = {0, 1};

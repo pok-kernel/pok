@@ -28,7 +28,7 @@ partitions:
       features: [arm_fifo]
       threads: {count: 1, features: []}
       size: 32kB
-      objects: [main.o]
+      objects: [feed.o]
 
 kernel:
     features: [assert]

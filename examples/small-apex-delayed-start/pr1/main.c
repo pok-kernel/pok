@@ -258,8 +258,6 @@ int main(void) {
   attr.PERIOD = 80000000;
 #endif
   static const SYSTEM_TIME_TYPE invalid_times[][2] = {
-      {-2, INFINITE_TIME_VALUE},
-      {INFINITE_TIME_VALUE, -2},
       {400000000, 400000001},
   };
   for (unsigned int i = 0; i < sizeof(invalid_times) / sizeof(invalid_times[0]);

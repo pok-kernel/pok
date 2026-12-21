@@ -44,7 +44,8 @@ static void check_partition_status(OPERATING_MODE_TYPE mode) {
   if (rc != NO_ERROR || status.IDENTIFIER != 0 ||
       status.OPERATING_MODE != mode || status.PERIOD != 5000000000LL ||
       status.DURATION != 5000000000LL || status.LOCK_LEVEL != 0 ||
-      status.START_CONDITION != NORMAL_START) {
+      status.START_CONDITION != NORMAL_START ||
+      status.NUM_ASSIGNED_CORES != 1) {
     printf("[apex-mode] Unexpected partition status: rc=%d id=%ld mode=%d\n",
            rc, status.IDENTIFIER, status.OPERATING_MODE);
     finish();
@@ -67,6 +68,8 @@ int main(void) {
                             .period = INFINITE_TIME_VALUE};
 
   /* The generic kernel boots this fixture in warm initialization mode. */
+  check_partition_status(WARM_START);
+  check_mode(WARM_START, INVALID_MODE);
   check_partition_status(WARM_START);
   check_mode((OPERATING_MODE_TYPE)99, INVALID_PARAM);
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {

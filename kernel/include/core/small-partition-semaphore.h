@@ -97,7 +97,8 @@ static inline pok_ret_t pok_small_semaphore_operation(uint8_t pid,
        requested.operation != LOCKOBJ_OPERATION_SEM_COMPLETE_BUFFER &&
        requested.operation != LOCKOBJ_OPERATION_SEM_STAGE_BUFFER_PUBLICATION &&
        requested.operation != LOCKOBJ_OPERATION_SEM_BEGIN_BUFFER_COPY &&
-       requested.operation != LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT))
+       requested.operation != LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT &&
+       requested.operation != LOCKOBJ_OPERATION_SEM_STATUS))
     return POK_ERRNO_EINVAL;
   if (requested.operation == LOCKOBJ_OPERATION_SEM_BEGIN_BUFFER_COPY &&
       (requested.timeout > 0xffffffffu ||
@@ -120,7 +121,8 @@ static inline pok_ret_t pok_small_semaphore_operation(uint8_t pid,
   };
   const pok_ret_t rc = pok_lockobj_partition_wrapper(id, &attr);
   if (rc == POK_ERRNO_OK &&
-      requested.operation == LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT)
+      (requested.operation == LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT ||
+       requested.operation == LOCKOBJ_OPERATION_SEM_STATUS))
     ((pok_lockobj_lockattr_t *)in)->timeout = attr.timeout;
   return rc;
 }

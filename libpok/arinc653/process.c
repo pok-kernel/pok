@@ -49,15 +49,13 @@ static RETURN_CODE_TYPE process_result(pok_ret_t result) {
 void GET_PROCESS_ID(PROCESS_NAME_TYPE *process_name,
                     PROCESS_ID_TYPE *process_id,
                     RETURN_CODE_TYPE *return_code) {
-  int id;
-
-  if ((id = process_name_exist(process_name)) == 0) {
-    *process_id = id;
+  const uint32_t id = process_name_exist(process_name);
+  if (!id) {
     *return_code = INVALID_CONFIG;
-  } else {
-    *process_id = id;
-    *return_code = NO_ERROR;
+    return;
   }
+  *process_id = id;
+  *return_code = NO_ERROR;
 }
 
 void GET_MY_ID(PROCESS_ID_TYPE *process_id, RETURN_CODE_TYPE *return_code) {
@@ -136,11 +134,9 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
     *return_code = NO_ACTION;
     return;
   }
-  if (attributes->STACK_SIZE == 0 ||
+  if (attributes->STACK_SIZE == 0 || attributes->PERIOD == 0 ||
       attributes->BASE_PRIORITY > MAX_PRIORITY_VALUE ||
       attributes->BASE_PRIORITY < MIN_PRIORITY_VALUE ||
-      attributes->PERIOD < INFINITE_TIME_VALUE ||
-      attributes->TIME_CAPACITY < INFINITE_TIME_VALUE ||
       (attributes->PERIOD > 0 &&
        attributes->TIME_CAPACITY > attributes->PERIOD)) {
     *return_code = INVALID_PARAM;
@@ -148,9 +144,12 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
   }
   core_attr.priority = (uint8_t)attributes->BASE_PRIORITY;
   core_attr.entry = attributes->ENTRY_POINT;
-  core_attr.period = attributes->PERIOD;
+  core_attr.period =
+      attributes->PERIOD < 0 ? INFINITE_TIME_VALUE : attributes->PERIOD;
   core_attr.deadline = attributes->DEADLINE;
-  core_attr.time_capacity = attributes->TIME_CAPACITY;
+  core_attr.time_capacity = attributes->TIME_CAPACITY < 0
+                                ? INFINITE_TIME_VALUE
+                                : attributes->TIME_CAPACITY;
   core_attr.stack_size = attributes->STACK_SIZE;
   core_attr.processor_affinity = 0;
 
@@ -208,7 +207,8 @@ void SET_PRIORITY(PROCESS_ID_TYPE process_id, PRIORITY_TYPE priority,
     *return_code = INVALID_MODE;
     return;
   }
-  core_ret = pok_thread_set_priority(core_process_id, priority);
+  core_ret =
+      pok_syscall2(POK_SYSCALL_APEX_SET_PRIORITY, core_process_id, priority);
   *return_code = process_result(core_ret);
 }
 

@@ -54,7 +54,7 @@ static void waiter(void) {
   if (clock_rc != NO_ERROR || ended - started < 2000000)
     finish("finite receive returned before its deadline");
   ready_for_send = 1;
-  RECEIVE_BUFFER(buffer, 4294967296001LL, value, &length, &rc);
+  RECEIVE_BUFFER(buffer, -2, value, &length, &rc);
 #ifdef POK_APEX_BUFFER_STOP_TEST
   finish("stopped receiver ran again");
 #else

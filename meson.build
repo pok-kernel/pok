@@ -523,16 +523,19 @@ libpok_c = libpok_arch + files(
 )
 
 scenarios = ppc ? ['ppc_hello'] : get_option('pok_tests')
+if not cross_arch and get_option('apex_assigned_cores_probe')
+  scenarios += ['smp_assigned_cores']
+endif
 if not cross_arch and scenarios.contains('arinc653_buffer_lifecycle')
   scenarios += ['arinc653_buffer_reservations']
 endif
 if not cross_arch and get_option('apex_framed_queue_waiter_probe')
-  scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+  scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_queue_restart_handler_send', 'arinc653_queue_restart_handler_receive']
 endif
 if ppc and get_option('prep_warm_recovery')
   scenarios += ['arinc653_errors', 'arinc653_errors_numeric']
   if get_option('apex_framed_queue_waiter_probe')
-    scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+    scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_queue_restart_handler_send', 'arinc653_queue_restart_handler_receive']
   endif
 endif
 if ppc and get_option('prep_apex_time')
@@ -596,7 +599,7 @@ if sparc
   if get_option('leon3_warm_recovery')
     scenarios += ['arinc653_errors', 'arinc653_errors_numeric']
     if get_option('apex_framed_queue_waiter_probe')
-      scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+      scenarios += ['arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_queue_restart_handler_send', 'arinc653_queue_restart_handler_receive']
     endif
   endif
   if get_option('leon3_apex_time')
@@ -633,6 +636,9 @@ endif
 if get_option('apex_framed_queue_waiter_probe')
   if not (not cross_arch or ((ppc or sparc) and scenarios.contains('apex_framed_queueing')))
     error('The generic waiter probe needs x86 or an enabled PReP/LEON3 framed queue fixture')
+  endif
+  if ppc or sparc
+    scenarios += ['apex_framed_queueing_suspend', 'apex_framed_queueing_sender_suspend']
   endif
   scenarios += ['apex_framed_queueing_waiter_order', 'apex_framed_queueing_receiver_priority', 'apex_framed_queueing_receiver_priority_tie', 'apex_framed_queueing_clear_grant', 'apex_framed_queueing_stop_grant', 'apex_framed_queueing_sender_order', 'apex_framed_queueing_sender_priority']
 endif
@@ -681,7 +687,7 @@ if scenarios.contains('small-apex-report') or ((rp2350 or riscv) and get_option(
   scenarios += ['small-apex-event-broadcast', 'small-apex-event-reference']
 endif
 if (arm or riscv) and scenarios.contains('small-apex-report')
-  scenarios += ['small-apex-numeric']
+  scenarios += ['small-apex-numeric', 'small-apex-queue-handler-send']
 endif
 if scenarios.contains('small-apex-report')
   scenarios += ['small-apex-semaphore', 'small-apex-semaphore-blocking', 'small-apex-semaphore-lifecycle', 'small-apex-semaphore-stop']
@@ -693,6 +699,10 @@ endif
 
 if (arm and scenarios.contains('stm32l475-schedule')) or (rp2350_qemu and (scenarios.contains('rp2350-schedule') or scenarios.contains('rp2350-riscv-schedule')))
   scenarios += ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-periodic-peer-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-restart-populated-probe', 'yaml-framed-queue-deadline-probe', 'yaml-framed-queue-waiter-order-probe', 'yaml-framed-queue-receiver-priority-probe', 'yaml-framed-queue-receiver-priority-tie-probe', 'yaml-framed-queue-clear-grant-probe', 'yaml-framed-queue-stop-grant-probe', 'yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
+endif
+
+if get_option('apex_idle_probe') or get_option('apex_idle_worker_probe')
+  scenarios += ['arinc653_idle']
 endif
 
 standalone_tests = {
@@ -757,7 +767,7 @@ foreach scenario : scenarios + example_directories.keys()
   framed_receiver_priority = scenario.startswith('apex_framed_queueing_receiver_priority') or scenario.startswith('yaml-framed-queue-receiver-priority-')
   framed_priority_tie = scenario.endswith('_tie') or scenario.endswith('-tie-probe')
   framed_waiter_probe = scenario == 'apex_framed_queueing_waiter_order' or framed_receiver_priority or framed_clear_grant or framed_stop_grant or framed_sender_order
-  cross_queue_fixture = (scenario == 'apex_framed_queueing' or framed_waiter_probe) and ((ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue')) or (arm and not rp2350))
+  cross_queue_fixture = (scenario in ['apex_framed_queueing', 'apex_framed_queueing_suspend', 'apex_framed_queueing_sender_suspend'] or framed_waiter_probe) and ((ppc and get_option('prep_apex_framed_queue')) or (sparc and get_option('leon3_apex_framed_queue')) or (arm and not rp2350))
   if local_middleware and cross_arch and not cross_queue_fixture
     error('Handwritten middleware examples require the x86/QEMU target')
   endif
@@ -773,7 +783,7 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'testsuite/unitary_tests/arinc653_buffer_lifecycle'
   elif is_standalone_test
     directory = standalone_tests[scenario][0]
-  elif scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+  elif scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_queue_restart_handler_send', 'arinc653_queue_restart_handler_receive']
     directory = 'examples/arinc653-errors'
   elif scenario in ['yaml-framed-queue-probe', 'yaml-framed-queue-stop-probe', 'yaml-framed-queue-suspend-probe', 'yaml-framed-queue-periodic-peer-probe', 'yaml-framed-queue-sender-stop-probe', 'yaml-framed-queue-sender-suspend-probe', 'yaml-framed-queue-restart-probe', 'yaml-framed-queue-restart-populated-probe', 'yaml-framed-queue-deadline-probe', 'yaml-framed-queue-waiter-order-probe', 'yaml-framed-queue-receiver-priority-probe', 'yaml-framed-queue-receiver-priority-tie-probe', 'yaml-framed-queue-clear-grant-probe', 'yaml-framed-queue-stop-grant-probe', 'yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
     directory = 'examples/middleware-queueing/local_impl'
@@ -799,8 +809,8 @@ foreach scenario : scenarios + example_directories.keys()
     directory = 'examples' / scenario.substring(11)
   elif small_partitions and scenario == 'small-apex-event-reference'
     directory = 'testsuite/unitary_tests/arinc653_event_lifecycle'
-  elif small_partitions
-    if scenario == 'small-apex-warm-restart'
+  elif small_partitions and scenario != 'arinc653_idle'
+    if scenario in ['small-apex-warm-restart', 'small-apex-queue-handler-send']
       directory = 'examples/small-apex-handler'
     else
       directory = 'examples' / (is_example ? scenario.substring(8) : scenario)
@@ -858,6 +868,9 @@ foreach scenario : scenarios + example_directories.keys()
           args += ['-DPOK_FRAMED_CLEAR_TEST=1']
         elif framed_sender_order
           args += ['-DPOK_FRAMED_SENDER_ORDER_TEST=1']
+          if name == 'pr1' and not framed_sender_priority and get_option('apex_framed_sender_grant_deadline_probe')
+            args += ['-DPOK_FRAMED_SENDER_GRANT_DEADLINE_TEST=1', '-DPOK_FRAMED_SENDER_TEST=1', '-DPOK_NEEDS_ARINC653_PROCESS=1']
+          endif
           if framed_sender_priority
             args += ['-DPOK_FRAMED_SENDER_PRIORITY_TEST=1']
           endif
@@ -870,7 +883,7 @@ foreach scenario : scenarios + example_directories.keys()
             endif
           endif
           if framed_clear_grant
-            args += ['-DPOK_FRAMED_CLEAR_GRANT_TEST=1']
+            args += ['-DPOK_FRAMED_CLEAR_GRANT_TEST=1', '-DPOK_APEX_FRAMED_QUEUE_TEST=1', '-DPOK_NEEDS_ARINC653_PROCESS=1']
           elif framed_stop_grant
             args += ['-DPOK_FRAMED_STOP_GRANT_TEST=1', '-DPOK_APEX_FRAMED_QUEUE_TEST=1', '-DPOK_NEEDS_ARINC653_PROCESS=1']
           endif
@@ -948,11 +961,20 @@ foreach scenario : scenarios + example_directories.keys()
         if framed_sender or framed_sender_order
           kernel_args += ['-DPOK_NEEDS_THREAD_ID=1', '-DPOK_FRAMED_SENDER_TEST=1']
         endif
-        if framed_lifecycle or framed_stop_grant
+        if framed_lifecycle or framed_stop_grant or framed_clear_grant
           kernel_args += ['-DPOK_NEEDS_THREAD_ID=1']
         endif
-        if framed_stop_grant and ppc
-          kernel_args += ['-DPOK_FRAMED_STOP_GRANT_LARGE_RECEIVER=1']
+        if (ppc and (framed_stop_grant or scenario == 'apex_framed_queueing_suspend')) or ((ppc or sparc) and framed_clear_grant)
+          kernel_args += ['-DPOK_FRAMED_LARGE_RECEIVER=1']
+        endif
+        if (ppc or sparc) and scenario == 'apex_framed_queueing_sender_order' and get_option('apex_framed_sender_grant_deadline_probe')
+          kernel_args += ['-DPOK_FRAMED_LARGE_SENDER=1']
+        endif
+        if scenario == 'apex_framed_queueing_sender_suspend'
+          kernel_args += ['-DPOK_FRAMED_SENDER_EXPIRY_WINDOW=1']
+          if ppc or sparc
+            kernel_args += ['-DPOK_FRAMED_LARGE_SENDER=1']
+          endif
         endif
       endif
     endif
@@ -1007,6 +1029,22 @@ foreach scenario : scenarios + example_directories.keys()
     elif scenario.startswith('apex-event-')
       config_name = 'config-apex-event.yaml'
     endif
+    if scenario == 'arinc653_idle'
+      if ppc
+        config_name = 'config-prep.yaml'
+      elif sparc
+        config_name = 'config-leon3.yaml'
+      elif riscv
+        config_name = 'config-hazard3.yaml'
+      elif rp2350
+        config_name = 'config-pico.yaml'
+      elif arm
+        config_name = 'config-stm.yaml'
+      endif
+      if small_partitions and get_option('apex_idle_worker_probe')
+        config_name = config_name.substring(0, -5) + '-worker.yaml'
+      endif
+    endif
     if scenario == 'small-apex-numeric' and (rp2350 or riscv)
       config_name = riscv ? 'config-hazard3.yaml' : 'config-pico.yaml'
     endif
@@ -1049,6 +1087,15 @@ foreach scenario : scenarios + example_directories.keys()
     elif rp2350 and scenario.startswith('yaml-framed-queue-')
       config_name = 'config-pico.yaml'
     endif
+    if scenario == 'small-apex-queue-handler-send'
+      if riscv
+        config_name = 'config-hazard3-send.yaml'
+      elif rp2350
+        config_name = 'config-pico-send.yaml'
+      else
+        config_name = 'config-send.yaml'
+      endif
+    endif
     config = files((generated_arm ? spar_output : directory) / config_name)
     # configure_file tracks config and the generator, and leaves unchanged outputs intact.
     # The header configure_file calls below register the YAML and generator
@@ -1064,10 +1111,10 @@ foreach scenario : scenarios + example_directories.keys()
     partitions = []
     slot = 0
     partition_source_dir = riscv ? 'examples/rp2350-schedule' : directory
-    if scenario.startswith('yaml-framed-queue-')
+    if scenario == 'arinc653_idle' or scenario.startswith('yaml-framed-queue-')
       partition_source_dir = directory
     endif
-    if scenario in ['small-apex-event-broadcast', 'small-apex-event-reference', 'small-apex-numeric']
+    if scenario in ['small-apex-event-broadcast', 'small-apex-event-reference', 'small-apex-numeric', 'small-apex-queue-handler-send']
       partition_source_dir = directory
     endif
     if scenario in ['rp2350-sampling', 'rp2350-riscv-sampling']
@@ -1095,6 +1142,9 @@ foreach scenario : scenarios + example_directories.keys()
           args += ['-DPOK_FRAMED_CLEAR_TEST=1']
         elif scenario in ['yaml-framed-queue-sender-order-probe', 'yaml-framed-queue-sender-priority-probe']
           args += ['-DPOK_FRAMED_SENDER_ORDER_TEST=1']
+          if name == 'pr1' and not framed_sender_priority and get_option('apex_framed_sender_grant_deadline_probe')
+            args += ['-DPOK_FRAMED_SENDER_GRANT_DEADLINE_TEST=1', '-DPOK_FRAMED_SENDER_TEST=1', '-DPOK_NEEDS_ARINC653_PROCESS=1']
+          endif
           if framed_sender_priority
             args += ['-DPOK_FRAMED_SENDER_PRIORITY_TEST=1']
           endif
@@ -1161,6 +1211,9 @@ foreach scenario : scenarios + example_directories.keys()
       endif
       if scenario in ['small-apex-warm-restart', 'small-apex-numeric']
         args += ['-DPOK_APEX_WARM_RESTART_TEST=1']
+        if scenario == 'small-apex-numeric' and get_option('apex_cold_restart_probe')
+          args += ['-DPOK_APEX_COLD_RESTART_PROBE=1']
+        endif
       endif
       if scenario == 'arinc653_resource_lifecycle' and name == 'pr1'
         args += ['-DPOK_NEEDS_ARINC653_SEMAPHORE=1', '-DPOK_CONFIG_ARINC653_NB_SEMAPHORES=4']
@@ -1182,12 +1235,19 @@ foreach scenario : scenarios + example_directories.keys()
       if (scenario in ['arinc653_errors', 'arinc653_errors_numeric'] and name == 'receiver') or (scenario in ['small-apex-handler', 'small-apex-warm-restart'] and name == 'pr1')
         args += ['-DPOK_NEEDS_ARINC653_EVENT=1', '-DPOK_CONFIG_ARINC653_NB_EVENTS=1']
       endif
+      if scenario == 'mutex_ceiling'
+        args += ['-DPOK_NEEDS_ARINC653_QUEUEING=1']
+      endif
       if scenario.startswith('arinc653_queue_restart')
         args += ['-DPOK_NEEDS_ARINC653_QUEUEING=1']
         if scenario == 'arinc653_queue_restart_grant'
           args += ['-DPOK_QUEUE_RESTART_GRANT=1']
         elif scenario == 'arinc653_queue_restart_init_send'
           args += ['-DPOK_QUEUE_INIT_SEND_TEST=1']
+        elif scenario == 'arinc653_queue_restart_handler_send'
+          args += ['-DPOK_QUEUE_HANDLER_SEND_TEST=1']
+        elif scenario == 'arinc653_queue_restart_handler_receive'
+          args += ['-DPOK_QUEUE_HANDLER_RECEIVE_TEST=1']
         endif
       endif
       if scenario == 'arinc653_buffer_reservations' and get_option('apex_buffer_stop_before_copy_probe')
@@ -1284,8 +1344,14 @@ foreach scenario : scenarios + example_directories.keys()
       if scenario.startswith('smp_')
         source_args += ['-DPOK_SMP_SMOKE=1', '-DAFFINITY_1=1', '-DAFFINITY_2=2']
       endif
+      if scenario == 'arinc653_idle' and get_option('apex_idle_worker_probe')
+        source_args += ['-DPOK_APEX_IDLE_WORKER_PROBE=1']
+      endif
       if scenario == 'small-apex-event-reference'
         source_args += ['-DPOK_SMALL_EVENT_REFERENCE=1']
+      endif
+      if scenario == 'arinc653_errors' and name == 'receiver' and get_option('apex_cold_restart_probe')
+        source_args += ['-DPOK_APEX_COLD_RESTART_PROBE=1']
       endif
       if scenario == 'arinc653_errors_numeric'
         source_args += [ppc ? '-DPOK_PREP_NUMERIC_RECOVERY' : '-DPOK_LEON3_NUMERIC_RECOVERY']
@@ -1302,6 +1368,9 @@ foreach scenario : scenarios + example_directories.keys()
         source_args += ['-DPOK_SMALL_THREE_SLOT_TEST=1']
       elif scenario.startswith('apex-event-') and (name == 'pr1' or rp2350 or riscv)
         source_args += ['-DPOK_SMALL_EVENT_TEST=1']
+      endif
+      if scenario == 'arinc653_sampling' and get_option('apex_sampling_expiry_probe')
+        source_args += ['-DPOK_APEX_SAMPLING_EXPIRY_PROBE=1']
       endif
       if scenario == 'stm32l475-aadl-schedule'
         source_args += ['-DPOK_AADL_SCHEDULE_TEST']
@@ -1337,14 +1406,17 @@ foreach scenario : scenarios + example_directories.keys()
       endif
     endforeach
 
-    if scenario in ['sched_fifo', 'arinc653_time', 'arinc653_time_rr', 'arinc653_process', 'standalone_events', 'local_middleware_buffer']
+    if scenario in ['arinc653_idle', 'sched_fifo', 'arinc653_time', 'arinc653_time_rr', 'arinc653_process', 'standalone_events', 'local_middleware_buffer']
       extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
     endif
-    if scenario in ['arinc653_sampling', 'arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+    if scenario in ['arinc653_sampling', 'arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_queue_restart_handler_send', 'arinc653_queue_restart_handler_receive']
       extra_kernel = files(directory / 'ports.c')
       extra_kernel_args = ['-include', meson.project_source_root() / directory / 'ports.h']
+      if scenario == 'arinc653_sampling' and get_option('apex_sampling_expiry_probe')
+        extra_kernel_args += ['-DPOK_NEEDS_GETTICK=1']
+      endif
     endif
-    if scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send']
+    if scenario in ['arinc653_errors', 'arinc653_errors_numeric', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_queue_restart_handler_send', 'arinc653_queue_restart_handler_receive']
       receiver_filter = ['[hm] ']
     endif
     if scenario.startswith('arinc653_process_start_overflow') or scenario.startswith('small-apex-start-overflow')
@@ -1362,12 +1434,17 @@ foreach scenario : scenarios + example_directories.keys()
       receiver_filter = ['[apex-time] ']
     endif
     kernel_args = ['-include', meson.current_build_dir() / (scenario + '-kernel.h')]
-    if scenario == 'arinc653_buffer_reservations'
+    if scenario == 'mutex_ceiling'
+      extra_kernel = files(directory / 'ports.c')
       kernel_args += ['-DPOK_NEEDS_GETTICK=1']
+      extra_kernel_args += ['-include', meson.project_source_root() / directory / 'ports.h']
     endif
     if scenario.startswith('arinc653_queue_restart')
       kernel_args += ['-DPOK_NEEDS_GETTICK=1']
-      if scenario == 'arinc653_queue_restart_grant'
+      if scenario == 'arinc653_queue_restart_handler_send'
+        kernel_args += ['-DPOK_QUEUE_HANDLER_SEND_TEST=1']
+      endif
+      if scenario in ['arinc653_queue_restart_grant', 'arinc653_queue_restart_handler_receive']
         kernel_args += ['-DPOK_NEEDS_THREAD_SLEEP=1']
       endif
     endif
@@ -1402,10 +1479,22 @@ foreach scenario : scenarios + example_directories.keys()
       receiver_filter = [standalone_tests[scenario][2]]
     endif
     if not is_example and not cross_arch
-      if scenario.startswith('arinc653_process_start_overflow')
+      if scenario == 'arinc653_idle'
+        receiver_filter = ['[apex-idle] ']
+        expected = files(directory / 'expected.txt')
+      elif scenario == 'arinc653_errors' and get_option('apex_cold_restart_probe')
+        expected = files(directory / 'expected-cold.txt')
+      elif scenario == 'arinc653_sampling' and get_option('apex_sampling_expiry_probe')
+        expected = files(directory / 'expected-expiry.txt')
+        receiver_filter = ['[sampling-expiry] ']
+      elif scenario.startswith('arinc653_process_start_overflow')
         expected = files(directory / 'expected-startup-overflow.txt')
       elif scenario == 'arinc653_queue_restart_init_send'
         expected = files(directory / 'expected-queue-init-send.txt')
+      elif scenario == 'arinc653_queue_restart_handler_send'
+        expected = files(directory / 'expected-queue-handler-send.txt')
+      elif scenario == 'arinc653_queue_restart_handler_receive'
+        expected = files(directory / 'expected-queue-handler-receive.txt')
       elif scenario.startswith('arinc653_queue_restart')
         expected = files(directory / (scenario.endswith('_grant') ? 'expected-queue-grant.txt' : 'expected-queue.txt'))
       else
@@ -1455,7 +1544,7 @@ foreach scenario : scenarios + example_directories.keys()
   # These fixtures rely on PIT timing; use the guest clock rather than
   # making test progress depend on how often the CI runner services QEMU.
   use_icount = local_middleware or is_standalone_test or scenario in [
-    'arinc653_errors', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_time', 'arinc653_time_rr', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
+    'arinc653_errors', 'arinc653_queue_restart', 'arinc653_queue_restart_grant', 'arinc653_queue_restart_init_send', 'arinc653_queue_restart_handler_send', 'arinc653_queue_restart_handler_receive', 'arinc653_time', 'arinc653_time_rr', 'spar_data_arrays', 'sched_fifo', 'smp_events', 'ocarina_middleware_queueing_timed',
     'ocarina_simulink', 'ocarina_arinc653_threads', 'mutex_ceiling', 'ocarina_case_study_sigada09',
   ]
   framed_queue_test = scenario.startswith('yaml-framed-queue-')
@@ -1493,10 +1582,17 @@ foreach scenario : scenarios + example_directories.keys()
       runner_mode += ['stop-self']
     elif scenario == 'small-apex-report'
       runner_mode += ['report']
+    elif scenario == 'small-apex-queue-handler-send'
+      runner_mode += ['handler-send']
     elif scenario == 'small-apex-handler'
       runner_mode += ['handler']
+    elif scenario == 'arinc653_idle'
+      runner_mode += [scenario]
     elif scenario == 'small-apex-numeric'
       runner_mode += [scenario]
+      if get_option('apex_cold_restart_probe')
+        runner_mode += ['cold-restart']
+      endif
     elif scenario == 'small-apex-warm-restart'
       runner_mode += ['handler', 'warm-restart']
     elif scenario == 'small-apex-buffer'
@@ -1556,7 +1652,7 @@ foreach scenario : scenarios + example_directories.keys()
   endif
   if arm and not rp2350 and not arm_rtt and qemu_arm.found() and not framed_queue_test
     test(scenario, python, args: [files('build-aux/test-stm32l475.py'),
-      qemu_arm.full_path(), image, scenario], timeout: 20)
+      qemu_arm.full_path(), image, scenario == 'small-apex-numeric' and get_option('apex_cold_restart_probe') ? 'small-apex-numeric-cold' : scenario], timeout: 20)
   endif
   if not is_example and not cross_arch and not (scenario == ocarina_scenario and ocarina_distributed)
     test(scenario, python, args: [runner, qemu.full_path(), image, expected] + receiver_filter +

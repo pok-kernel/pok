@@ -78,6 +78,7 @@ static uint32_t current_context;
 static uint64_t restart_after[POK_CONFIG_NB_PARTITIONS], next_tick;
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
 static bool_t restart_warm[POK_CONFIG_NB_PARTITIONS];
+static bool_t restart_requested[POK_CONFIG_NB_PARTITIONS];
 #endif
 
 static __attribute__((noreturn)) void fatal(void) {
@@ -187,6 +188,9 @@ static void syscall(struct context *ctx, uint32_t pid) {
   case POK_SMALL_EVENT_WAIT_NS_SVC:
     result = pok_small_event_wait_ns(pid, arity, addr, length, REGION_SIZE);
     break;
+  case POK_SMALL_EVENT_STATUS_SVC:
+    result = pok_small_event_status(pid, arity, addr, length, REGION_SIZE);
+    break;
   case POK_SMALL_EVENT_WAITER_COUNT_SVC:
     result =
         pok_small_event_waiter_count(pid, arity, addr, length, REGION_SIZE);
@@ -254,6 +258,7 @@ static void syscall(struct context *ctx, uint32_t pid) {
   case POK_SYSCALL_PARTITION_GET_LOCK_LEVEL:
   case POK_SYSCALL_PARTITION_GET_OPERATING_MODE:
   case POK_SYSCALL_PARTITION_GET_START_CONDITION:
+  case POK_SYSCALL_PARTITION_GET_ASSIGNED_CORES:
     result = pok_partition_status_syscall(ctx->x[10], arity, addr,
                                           base + REGION_SIZE, REGION_SIZE);
     break;
@@ -273,10 +278,20 @@ static void syscall(struct context *ctx, uint32_t pid) {
     pok_sched_stop_self();
     return;
   case POK_SYSCALL_THREAD_SET_PRIORITY:
+  case POK_SYSCALL_APEX_SET_PRIORITY: {
+    bool_t reschedule = FALSE;
     if (arity != 2 || !(POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       break;
-    result = pok_small_worker_set_priority(pid, addr, length);
+    result = pok_small_worker_set_priority(
+        pid, addr, length,
+        ctx->x[10] == POK_SYSCALL_APEX_SET_PRIORITY ? &reschedule : NULL);
+    if (reschedule) {
+      ctx->x[10] = result;
+      pok_sched_thread(TRUE);
+      return;
+    }
     break;
+  }
   case POK_SYSCALL_THREAD_CREATE:
     if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       result = pok_small_worker_create(pid, addr, length, REGION_SIZE);
@@ -309,10 +324,19 @@ static void syscall(struct context *ctx, uint32_t pid) {
       result =
           pok_small_worker_control(pid, ctx->x[10], addr, length, REGION_SIZE);
     break;
+#endif
   case POK_SYSCALL_PARTITION_SET_MODE:
+    if (arity == 2 && length == 0 && addr == POK_PARTITION_MODE_IDLE) {
+      result = pok_partition_set_mode_current(POK_PARTITION_MODE_IDLE);
+      break;
+    }
+#ifdef POK_NEEDS_SMALL_APEX_WORKER
 #ifdef POK_CONFIG_SMALL_APEX_HANDLER_MASK
-    if (arity == 2 && length == 0 && addr == POK_PARTITION_MODE_INIT_WARM) {
-      if (!small_dispatch_request_warm_restart(pid))
+    if (arity == 2 && length == 0 &&
+        (addr == POK_PARTITION_MODE_INIT_WARM ||
+         addr == POK_PARTITION_MODE_INIT_COLD)) {
+      if (!small_dispatch_request_restart(pid,
+                                          addr == POK_PARTITION_MODE_INIT_WARM))
         break;
       current_context = pok_threads[IDLE_THREAD].sp;
       return;
@@ -320,9 +344,9 @@ static void syscall(struct context *ctx, uint32_t pid) {
 #endif
     if (arity == 2 && length == 0 && addr == POK_PARTITION_MODE_NORMAL &&
         (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
-      result = pok_partition_set_mode_current(POK_PARTITION_MODE_NORMAL);
-    break;
+      result = pok_partition_set_mode_current(addr);
 #endif
+    break;
 #if defined(POK_NEEDS_THREAD_SLEEP) && defined(POK_NEEDS_SMALL_APEX_WORKER)
   case POK_SYSCALL_THREAD_PERIOD:
     if (arity != 2 || addr != 1 || length != 0 ||
@@ -412,8 +436,9 @@ static void tick(void) {
     part->mode = restart_warm[pid] ? POK_PARTITION_MODE_INIT_WARM
                                    : POK_PARTITION_MODE_INIT_COLD;
     part->start_condition =
-        restart_warm[pid] ? PARTITION_RESTART : HM_PARTITION_RESTART;
+        restart_requested[pid] ? PARTITION_RESTART : HM_PARTITION_RESTART;
     restart_warm[pid] = FALSE;
+    restart_requested[pid] = FALSE;
 #else
     part->mode = POK_PARTITION_MODE_INIT_COLD;
     part->start_condition = HM_PARTITION_RESTART;

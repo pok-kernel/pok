@@ -51,7 +51,7 @@ static void waiter(void) {
     PROCESS_ID_TYPE self;
     GET_MY_ID(&self, &rc);
     check(rc == NO_ERROR, "identify ordering waiter");
-    WAIT_SEMAPHORE(ordering_sem, INFINITE_TIME_VALUE, &rc);
+    WAIT_SEMAPHORE(ordering_sem, -2, &rc);
     check(rc == NO_ERROR, "ordering waiter did not get a token");
     granted = self;
     STOP_SELF();
@@ -113,14 +113,27 @@ static void controller(void) {
   check(rc == INVALID_MODE && rejected == -1, "new semaphore in NORMAL");
   check(pok_thread_sleep(1000) == POK_ERRNO_OK, "clock before timeout test");
   SIGNAL_SEMAPHORE(sem, &rc);
-  check(rc == NO_ERROR, "seed token before invalid waits");
-  WAIT_SEMAPHORE(sem, -2, &rc);
-  check(rc == INVALID_PARAM, "reject negative semaphore timeout");
+  check(rc == NO_ERROR, "seed token before overflowing wait");
+  SIGNAL_SEMAPHORE(sem, &rc);
+  check(rc == NO_ACTION, "signal at positive semaphore maximum");
+  SEMAPHORE_STATUS_TYPE snapshot;
+  GET_SEMAPHORE_STATUS(sem, &snapshot, &rc);
+  check(rc == NO_ERROR && snapshot.CURRENT_VALUE == 1 &&
+            snapshot.MAXIMUM_VALUE == 1 && snapshot.WAITING_PROCESSES == 0,
+        "semaphore status with available token");
+  GET_SEMAPHORE_STATUS(-1, &snapshot, &rc);
+  check(rc == INVALID_PARAM && snapshot.CURRENT_VALUE == 1 &&
+            snapshot.MAXIMUM_VALUE == 1 && snapshot.WAITING_PROCESSES == 0,
+        "invalid semaphore status preserves output");
   WAIT_SEMAPHORE(sem, 0x7fffffffffffffffLL, &rc);
   check(rc == INVALID_PARAM, "reject overflowing semaphore deadline");
   WAIT_SEMAPHORE(sem, 0, &rc);
-  check(rc == NO_ERROR, "invalid waits must not consume the token");
+  check(rc == NO_ERROR, "overflowing wait must not consume the token");
   start_waiter(peers[0], 4294967296001LL, NO_ERROR);
+  GET_SEMAPHORE_STATUS(sem, &snapshot, &rc);
+  check(rc == NO_ERROR && snapshot.CURRENT_VALUE == 0 &&
+            snapshot.MAXIMUM_VALUE == 1 && snapshot.WAITING_PROCESSES == 1,
+        "semaphore status with queued waiter");
   RESUME(peers[0], &rc);
   check(rc == NO_ACTION, "RESUME of unsuspended semaphore waiter");
   GET_PROCESS_STATUS(peers[0], &status, &rc);
@@ -141,6 +154,10 @@ static void controller(void) {
   check(rc == NO_ERROR, "suspend second semaphore waiter");
   SIGNAL_SEMAPHORE(sem, &rc);
   check(rc == NO_ERROR && !ran, "signaling made the suspended waiter run");
+  GET_SEMAPHORE_STATUS(sem, &snapshot, &rc);
+  check(rc == NO_ERROR && snapshot.CURRENT_VALUE == 0 &&
+            snapshot.MAXIMUM_VALUE == 1 && snapshot.WAITING_PROCESSES == 0,
+        "granted waiter is not queued and token is reserved");
   GET_PROCESS_STATUS(peers[1], &status, &rc);
   check(rc == NO_ERROR && status.PROCESS_STATE == WAITING,
         "granted waiter did not remain suspended");
@@ -155,6 +172,10 @@ static void controller(void) {
   GET_PROCESS_STATUS(peers[2], &status, &rc);
   check(rc == NO_ERROR && status.PROCESS_STATE == DORMANT,
         "stopped semaphore waiter is not DORMANT");
+  GET_SEMAPHORE_STATUS(sem, &snapshot, &rc);
+  check(rc == NO_ERROR && snapshot.CURRENT_VALUE == 0 &&
+            snapshot.MAXIMUM_VALUE == 1 && snapshot.WAITING_PROCESSES == 0,
+        "stopped waiter is not queued and no token was created");
   SIGNAL_SEMAPHORE(sem, &rc);
   check(rc == NO_ERROR, "signal after stopping waiter");
   WAIT_SEMAPHORE(sem, 0, &rc);
@@ -165,6 +186,10 @@ static void controller(void) {
   check(rc == NO_ERROR, "suspend expiring timed waiter");
   check(pok_thread_sleep(150000) == POK_ERRNO_OK,
         "wait past semaphore deadline");
+  GET_SEMAPHORE_STATUS(sem, &snapshot, &rc);
+  check(rc == NO_ERROR && snapshot.CURRENT_VALUE == 0 &&
+            snapshot.MAXIMUM_VALUE == 1 && snapshot.WAITING_PROCESSES == 0,
+        "expired waiter is not queued before RESUME");
   SIGNAL_SEMAPHORE(sem, &rc);
   check(rc == NO_ERROR && !ran, "signal after expiry dispatched a waiter");
   RESUME(peers[3], &rc);

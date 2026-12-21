@@ -76,6 +76,10 @@
 #define POK_CONFIG_PARTITIONS_PORTS {0, 1}
 
 #define POK_CONFIG_NB_PORTS 2
+#define POK_CONFIG_APEX_SAMPLING_PORTS                                         \
+  {                                                                            \
+    {4, POK_PORT_DIRECTION_IN}, { 4, POK_PORT_DIRECTION_OUT }                  \
+  }
 
 #define POK_CONFIG_NB_GLOBAL_PORTS 2
 

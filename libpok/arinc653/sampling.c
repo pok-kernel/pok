@@ -142,8 +142,6 @@ static RETURN_CODE_TYPE sampling_create(char *name, MESSAGE_SIZE_TYPE size,
 static RETURN_CODE_TYPE sampling_write(SAMPLING_PORT_ID_TYPE id,
                                        MESSAGE_ADDR_TYPE data,
                                        MESSAGE_SIZE_TYPE length) {
-  if (id < 0 || length <= 0)
-    return INVALID_PARAM;
   const pok_ret_t ret =
       pok_syscall3(POK_SYSCALL_APEX_SAMPLING_WRITE, id, (uint32_t)data, length);
   return ret == POK_ERRNO_SIZE ? INVALID_CONFIG : sampling_return_code(ret);
@@ -199,7 +197,8 @@ void CREATE_SAMPLING_PORT(SAMPLING_PORT_NAME_TYPE name, MESSAGE_SIZE_TYPE size,
 
 void WRITE_SAMPLING_MESSAGE(SAMPLING_PORT_ID_TYPE id, MESSAGE_ADDR_TYPE data,
                             MESSAGE_SIZE_TYPE length, RETURN_CODE_TYPE *rc) {
-  *rc = sampling_write(id, data, length);
+  *rc =
+      id < 0 || length <= 0 ? INVALID_PARAM : sampling_write(id, data, length);
 }
 
 void READ_SAMPLING_MESSAGE(SAMPLING_PORT_ID_TYPE id, MESSAGE_ADDR_TYPE data,

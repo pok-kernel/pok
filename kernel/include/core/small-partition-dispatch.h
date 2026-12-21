@@ -113,13 +113,14 @@ small_dispatch_suspend_resume(uint32_t pid, uint32_t arity, uint32_t addr,
 
 #if defined(POK_NEEDS_SMALL_APEX_WORKER) &&                                    \
     defined(POK_CONFIG_SMALL_APEX_HANDLER_MASK)
-static bool_t small_dispatch_request_warm_restart(uint32_t pid) {
+static bool_t small_dispatch_request_restart(uint32_t pid, bool_t warm) {
   if (!(POK_CONFIG_SMALL_APEX_HANDLER_MASK & (1u << pid)) ||
       pid != POK_SCHED_CURRENT_PARTITION || restart_after[pid] ||
       POK_CURRENT_PARTITION.mode != POK_PARTITION_MODE_NORMAL ||
       POK_SCHED_CURRENT_THREAD != POK_CURRENT_PARTITION.thread_error)
     return FALSE;
-  restart_warm[pid] = TRUE;
+  restart_warm[pid] = warm;
+  restart_requested[pid] = TRUE;
   restart_after[pid] = pok_sched_next_deadline;
   POK_CURRENT_PARTITION.mode = POK_PARTITION_MODE_RESTART;
   POK_CURRENT_THREAD.state = POK_STATE_STOPPED;

@@ -95,6 +95,11 @@ int main(void) {
   GET_SAMPLING_PORT_ID(missing, &found, &rc);
   if (rc != INVALID_CONFIG || found != -1)
     return 9;
+  for (MESSAGE_SIZE_TYPE length = 0; length >= -1; --length) {
+    WRITE_SAMPLING_MESSAGE(id, (MESSAGE_ADDR_TYPE)&value, length, &rc);
+    if (rc != INVALID_PARAM)
+      return 16;
+  }
   WRITE_SAMPLING_MESSAGE(id, (MESSAGE_ADDR_TYPE)&value, sizeof(value), &rc);
   if (rc != INVALID_MODE)
     return 3;

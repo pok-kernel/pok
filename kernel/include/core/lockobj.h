@@ -128,7 +128,8 @@ typedef enum {
   LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT = 15,
   LOCKOBJ_OPERATION_SEM_BEGIN_BUFFER_COPY = 16,
   LOCKOBJ_OPERATION_SEM_TRYWAIT_BUFFER = 17,
-  LOCKOBJ_OPERATION_SEM_STAGE_BUFFER_PUBLICATION = 18
+  LOCKOBJ_OPERATION_SEM_STAGE_BUFFER_PUBLICATION = 18,
+  LOCKOBJ_OPERATION_SEM_STATUS = 19
 } pok_lockobj_operation_t;
 
 typedef struct {
@@ -153,7 +154,8 @@ pok_ret_t pok_lockobj_unlock(pok_lockobj_t *obj,
 pok_ret_t pok_lockobj_eventwait(pok_lockobj_t *obj, const uint64_t timeout);
 pok_ret_t pok_lockobj_eventwait_apex(pok_lockobj_t *obj, uint64_t timeout);
 #if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
-pok_ret_t pok_lockobj_eventwait_framed(pok_lockobj_t *obj, uint64_t timeout);
+pok_ret_t pok_lockobj_eventwait_framed_until(pok_lockobj_t *obj,
+                                             uint64_t deadline);
 void pok_lockobj_grant_framed(pok_lockobj_t *obj, uint32_t *grant,
                               pok_queueing_discipline_t discipline);
 void pok_lockobj_forget_framed_wait(pok_lockobj_t *obj, uint32_t id);

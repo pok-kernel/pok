@@ -12,6 +12,8 @@
  *                                      Copyright (c) 2007-2025 POK team
  */
 
+#include "time-conversion.h"
+
 #include <core/dependencies.h>
 
 #ifdef POK_NEEDS_ARINC653_QUEUEING
@@ -237,17 +239,13 @@ void CREATE_QUEUING_PORT(QUEUING_PORT_NAME_TYPE name, MESSAGE_SIZE_TYPE size,
 void SEND_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, MESSAGE_ADDR_TYPE data,
                           MESSAGE_SIZE_TYPE size, SYSTEM_TIME_TYPE timeout,
                           RETURN_CODE_TYPE *rc) {
-  *rc = timeout < INFINITE_TIME_VALUE
-            ? INVALID_PARAM
-            : queue_transfer(TRUE, id, data, size, NULL, (uint64_t)timeout);
+  *rc = queue_transfer(TRUE, id, data, size, NULL, apex_timeout_ns(timeout));
 }
 
 void RECEIVE_QUEUING_MESSAGE(QUEUING_PORT_ID_TYPE id, SYSTEM_TIME_TYPE timeout,
                              MESSAGE_ADDR_TYPE data, MESSAGE_SIZE_TYPE *size,
                              RETURN_CODE_TYPE *rc) {
-  *rc = timeout < INFINITE_TIME_VALUE
-            ? INVALID_PARAM
-            : queue_transfer(FALSE, id, data, 0, size, (uint64_t)timeout);
+  *rc = queue_transfer(FALSE, id, data, 0, size, apex_timeout_ns(timeout));
   if (*rc == NOT_AVAILABLE || *rc == TIMED_OUT)
     *size = 0;
 }

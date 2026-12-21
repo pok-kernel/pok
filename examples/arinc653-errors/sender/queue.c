@@ -24,12 +24,16 @@
 static QUEUING_PORT_ID_TYPE port;
 
 static void send(void) {
-#ifdef POK_QUEUE_RESTART_GRANT
-  /* The first receiver window lets it block and suspend before delivery. */
-  APEX_BYTE frame = 42;
+#if defined(POK_QUEUE_RESTART_GRANT) || defined(POK_QUEUE_HANDLER_RECEIVE_TEST)
+  /* Let the receiver open its destination before the first send. */
+#ifdef POK_QUEUE_HANDLER_RECEIVE_TEST
+  APEX_BYTE frame[] = {42, 43};
+#else
+  APEX_BYTE frame[] = {42};
+#endif
   RETURN_CODE_TYPE rc;
   if (pok_thread_sleep(1000000) == POK_ERRNO_OK) {
-    SEND_QUEUING_MESSAGE(port, &frame, 1, 0, &rc);
+    SEND_QUEUING_MESSAGE(port, frame, sizeof(frame), 0, &rc);
     if (rc != NO_ERROR)
       printf("[hm] queue send failed\n");
   } else {
@@ -41,6 +45,11 @@ static void send(void) {
 }
 
 int main(void) {
+#ifdef POK_QUEUE_HANDLER_SEND_TEST
+  /* Leave the destination unopened so no window flush can free a slot. */
+  for (;;)
+    ;
+#endif
   QUEUING_PORT_NAME_TYPE name = "dataout";
   uint32_t worker;
   RETURN_CODE_TYPE rc;

@@ -490,6 +490,49 @@ pok_ret_t pok_thread_set_priority(const uint32_t id, const uint32_t priority) {
   return POK_ERRNO_OK;
 }
 
+pok_ret_t pok_thread_update_priority_apex(uint32_t id, uint32_t priority,
+                                          bool_t *reschedule) {
+  *reschedule = FALSE;
+  if (id < POK_CURRENT_PARTITION.thread_index_low ||
+      id >= POK_CURRENT_PARTITION.thread_index_high || priority < 1 ||
+      priority > 63)
+    return POK_ERRNO_PARAM;
+  if (pok_threads[id].state == POK_STATE_STOPPED)
+    return POK_ERRNO_MODE;
+
+#if defined(POK_NEEDS_LOCKOBJECTS) && POK_CONFIG_NB_PROCESSORS == 1
+  pok_lockobj_t *outer = pok_threads[id].ceiling_top;
+  if (outer) {
+    while (outer->previous_ceiling)
+      outer = outer->previous_ceiling;
+    /* Leave effective ceilings unchanged until the last unlock. */
+    outer->saved_priority = priority;
+    return POK_ERRNO_OK;
+  }
+#endif
+#ifdef POK_NEEDS_LOCKOBJECTS
+  if (pok_threads[id].ceiling_top || pok_threads[id].ceiling_wait)
+    return POK_ERRNO_MODE;
+#endif
+  pok_threads[id].priority = priority;
+  if (pok_threads[id].state == POK_STATE_RUNNABLE) {
+#ifdef POK_HAS_FIFO_SCHEDULER
+    pok_sched_requeue_ready(id);
+#endif
+    *reschedule = TRUE;
+  }
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_thread_set_priority_apex(uint32_t id, uint32_t priority) {
+  bool_t reschedule;
+  const pok_ret_t result =
+      pok_thread_update_priority_apex(id, priority, &reschedule);
+  if (reschedule)
+    pok_global_sched();
+  return result;
+}
+
 pok_ret_t pok_thread_resume(const uint32_t id) {
   if (POK_CURRENT_PARTITION.thread_index_low > id ||
       POK_CURRENT_PARTITION.thread_index_high < id)

@@ -1,0 +1,1 @@
+[sampling-expiry] last-read validity retained until stale read

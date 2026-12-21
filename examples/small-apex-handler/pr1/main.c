@@ -14,6 +14,7 @@
 
 #include "../../../testsuite/unitary_tests/apex-application-report-check.h"
 #include "../../../testsuite/unitary_tests/apex-buffer-would-block-check.h"
+#include "../../../testsuite/unitary_tests/apex-queue-handler-receive-check.h"
 #include <arinc653/error.h>
 #include <arinc653/event.h>
 #include <arinc653/partition.h>
@@ -26,18 +27,6 @@
 
 static PROCESS_ID_TYPE reporter;
 static QUEUING_PORT_ID_TYPE input_queue;
-
-static bool_t queue_rejects_handler_wait(void) {
-  APEX_BYTE payload[4];
-  MESSAGE_SIZE_TYPE length = -1;
-  RETURN_CODE_TYPE rc;
-  RECEIVE_QUEUING_MESSAGE(input_queue, 0, payload, &length, &rc);
-  if (rc != NOT_AVAILABLE || length != 0)
-    return FALSE;
-  length = -1;
-  RECEIVE_QUEUING_MESSAGE(input_queue, 1000000, payload, &length, &rc);
-  return rc == INVALID_MODE && length == 0;
-}
 
 char *pok_buffers_names[] = {"handler-buffer"};
 static BUFFER_ID_TYPE handler_buffer;
@@ -156,7 +145,7 @@ static void handler(void) {
       status.FAILED_PROCESS_ID == reporter && status.FAILED_ADDRESS == 0 &&
       status.LENGTH == 3 && status.MESSAGE[0] == 'P' &&
       status.MESSAGE[1] == 'O' && status.MESSAGE[2] == 'K' &&
-      queue_rejects_handler_wait()) {
+      apex_queue_handler_receive_check(input_queue)) {
     printf("[hm] application error attributed to worker\n");
 #ifdef POK_APEX_WARM_RESTART_TEST
     SET_EVENT(handler_event, &rc);
@@ -203,6 +192,18 @@ static void report_error(void) {
   if (rc != NO_ERROR)
     return;
 #endif
+  /* Let the source partition run, without consuming its frame here. */
+  QUEUING_PORT_STATUS_TYPE queue;
+  do {
+    GET_QUEUING_PORT_STATUS(input_queue, &queue, &rc);
+    if (rc != NO_ERROR)
+      return;
+    if (queue.NB_MESSAGE == 1)
+      break;
+    TIMED_WAIT(1000000, &rc);
+    if (rc != NO_ERROR)
+      return;
+  } while (TRUE);
   GET_ERROR_STATUS(&status, &rc);
   if (rc == INVALID_CONFIG && apex_application_report_checks()) {
     APEX_BYTE message[] = {'P', 'O', 'K'};

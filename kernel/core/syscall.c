@@ -243,6 +243,8 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 #endif
   case POK_SYSCALL_THREAD_SET_PRIORITY:
     return pok_thread_set_priority(args->arg1, args->arg2);
+  case POK_SYSCALL_APEX_SET_PRIORITY:
+    return pok_thread_set_priority_apex(args->arg1, args->arg2);
   case POK_SYSCALL_THREAD_RESUME:
     if (args->arg2 != 0)
       return pok_thread_resume_apex(args->arg1);
@@ -297,6 +299,11 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 
     return pok_current_partition_get_operating_mode(
         (pok_partition_mode_t *)(args->arg1 + infos->base_addr));
+
+  case POK_SYSCALL_PARTITION_GET_ASSIGNED_CORES:
+    CHECK_PTR((void *)args->arg1, sizeof(uint32_t));
+    return pok_current_partition_get_assigned_cores(
+        (uint32_t *)(args->arg1 + infos->base_addr));
 
   case POK_SYSCALL_PARTITION_GET_START_CONDITION:
     CHECK_PTR((void *)args->arg1, sizeof(pok_start_condition_t));
@@ -434,7 +441,6 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
         (char *)(args->arg1 + infos->base_addr),
         (pok_port_id_t *)(args->arg2 + infos->base_addr));
 
-#ifndef POK_GENERATED_CODE
   case POK_SYSCALL_APEX_SAMPLING_STATUS: {
     if (args->arg1 >= POK_CONFIG_NB_PORTS)
       return POK_ERRNO_EINVAL;
@@ -448,6 +454,7 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
     return POK_ERRNO_OK;
   }
 
+#ifndef POK_GENERATED_CODE
   case POK_SYSCALL_MIDDLEWARE_SAMPLING_STATUS:
     CHECK_PTR((void *)args->arg2, sizeof(pok_port_sampling_status_t));
 

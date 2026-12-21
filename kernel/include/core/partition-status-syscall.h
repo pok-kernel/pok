@@ -44,6 +44,8 @@ pok_partition_status_syscall(uint32_t number, uint32_t arity, uint32_t addr,
   case POK_SYSCALL_PARTITION_GET_OPERATING_MODE:
     READ_PARTITION_FIELD(pok_partition_mode_t,
                          pok_current_partition_get_operating_mode);
+  case POK_SYSCALL_PARTITION_GET_ASSIGNED_CORES:
+    READ_PARTITION_FIELD(uint32_t, pok_current_partition_get_assigned_cores);
   case POK_SYSCALL_PARTITION_GET_START_CONDITION:
     READ_PARTITION_FIELD(pok_start_condition_t,
                          pok_current_partition_get_start_condition);

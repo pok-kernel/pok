@@ -55,6 +55,16 @@ static void waiter(void) {
   STOP_SELF();
 }
 
+static void check_event_status(EVENT_STATE_TYPE state,
+                               WAITING_RANGE_TYPE count) {
+  EVENT_STATUS_TYPE status;
+  RETURN_CODE_TYPE rc;
+  GET_EVENT_STATUS(event, &status, &rc);
+  check(rc == NO_ERROR && status.EVENT_STATE == state &&
+            status.WAITING_PROCESSES == count,
+        "GET_EVENT_STATUS snapshot");
+}
+
 static void start_waiter(PROCESS_ID_TYPE peer, SYSTEM_TIME_TYPE delay,
                          RETURN_CODE_TYPE result) {
   PROCESS_STATUS_TYPE status;
@@ -87,7 +97,12 @@ static void controller(void) {
   check(pok_thread_sleep(1000) == POK_ERRNO_OK, "clock before overflow check");
   WAIT_EVENT(event, 0x7fffffffffffffffLL, &rc);
   check(rc == INVALID_PARAM, "event wait deadline overflow");
+  check_event_status(DOWN, 0);
   start_waiter(peers[0], 4294967296001LL, NO_ERROR);
+  check_event_status(DOWN, 1);
+  RESET_EVENT(event, &rc);
+  check(rc == NO_ERROR && !ran, "reset disturbed a queued waiter");
+  check_event_status(DOWN, 1);
   RESUME(peers[0], &rc);
   check(rc == NO_ACTION, "RESUME of unsuspended event waiter");
   GET_PROCESS_STATUS(peers[0], &status, &rc);
@@ -102,6 +117,7 @@ static void controller(void) {
         "RESUME canceled a still-pending event wait");
   SET_EVENT(event, &rc);
   check(rc == NO_ERROR && ran, "resumed waiter did not observe event");
+  check_event_status(UP, 0);
   WAIT_EVENT(event, 0x7fffffffffffffffLL, &rc);
   check(rc == INVALID_PARAM, "event deadline overflow while event is up");
   WAIT_EVENT(event, 1000000, &rc);
@@ -112,6 +128,10 @@ static void controller(void) {
   check(rc == NO_ERROR, "suspend second event waiter");
   SET_EVENT(event, &rc);
   check(rc == NO_ERROR && !ran, "setting event dispatched suspended waiter");
+  check_event_status(UP, 0);
+  RESET_EVENT(event, &rc);
+  check(rc == NO_ERROR && !ran, "reset dispatched a granted waiter");
+  check_event_status(DOWN, 0);
   check(pok_thread_sleep(150000) == POK_ERRNO_OK, "wait past event deadline");
   RESUME(peers[1], &rc);
   check(rc == NO_ERROR && ran, "resumed waiter lost its event");
@@ -132,6 +152,10 @@ static void controller(void) {
   SET_EVENT(event, &rc);
   check(rc == NO_ERROR && !ran, "setting event dispatched a stopped waiter");
 
+  start_waiter(peers[0], -2, NO_ERROR);
+  SET_EVENT(event, &rc);
+  check(rc == NO_ERROR && ran, "negative infinite event wait completes on set");
+
   start_waiter(peers[0], INFINITE_TIME_VALUE, NO_ERROR);
   STOP(peers[0], &rc);
   check(rc == NO_ERROR, "STOP rejected an aperiodic event waiter");
@@ -142,6 +166,7 @@ static void controller(void) {
   SUSPEND(peers[3], &rc);
   check(rc == NO_ERROR, "suspend expiring event waiter");
   check(pok_thread_sleep(150000) == POK_ERRNO_OK, "wait past event expiry");
+  check_event_status(DOWN, 0);
   SET_EVENT(event, &rc);
   check(rc == NO_ERROR && !ran, "expired waiter ran before RESUME");
   RESUME(peers[3], &rc);
@@ -153,6 +178,12 @@ static void controller(void) {
 
 static void check_invalid_event_id(EVENT_ID_TYPE id) {
   RETURN_CODE_TYPE rc;
+  EVENT_STATUS_TYPE invalid_status = {.EVENT_STATE = UP,
+                                      .WAITING_PROCESSES = 7};
+  GET_EVENT_STATUS(id, &invalid_status, &rc);
+  check(rc == INVALID_PARAM && invalid_status.EVENT_STATE == UP &&
+            invalid_status.WAITING_PROCESSES == 7,
+        "invalid event status output");
   SET_EVENT(id, &rc);
   check(rc == INVALID_PARAM, "SET_EVENT of nonexistent event");
   RESET_EVENT(id, &rc);

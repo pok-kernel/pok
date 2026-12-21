@@ -329,6 +329,33 @@ def configured_partition_durations(periods, major_frame, slots, owners, starts):
     return durations
 
 
+def uses_reservation_buffer(partition, nb_processors):
+    """Select the same buffer profile for the kernel and partition headers.
+
+    >>> apex = {"buffers": 1, "features": ["arinc653_buffer"]}
+    >>> uses_reservation_buffer(apex, 1)
+    True
+    >>> uses_reservation_buffer(apex, 2)
+    False
+    >>> uses_reservation_buffer({"buffers": 1, "features": []}, 1)
+    False
+    >>> for mode in ("buffer_single_thread_poll", "buffer_legacy_event"):
+    ...     assert not uses_reservation_buffer(
+    ...         {"buffers": 1, "features": ["arinc653_buffer", mode]}, 1)
+    >>> uses_reservation_buffer({"buffers": 1, "features": ["buffer_blocking"]}, 2)
+    True
+    """
+    if not partition.get("buffers"):
+        return False
+    features = set(partition.get("features") or [])
+    if "buffer_blocking" in features:
+        if features & {"buffer_legacy_event", "buffer_single_thread_poll"}:
+            raise ValueError("conflicting partition buffer profiles")
+        return True
+    return (nb_processors == 1 and "arinc653_buffer" in features
+            and not features & {"buffer_legacy_event", "buffer_single_thread_poll"})
+
+
 def gen_kernel_deployment_h(fd, config):
     """Generate the kernel deployment header.
 
@@ -389,17 +416,22 @@ def gen_kernel_deployment_h(fd, config):
     blocking_blackboards = [
         count if enabled else 0 for count, enabled in
         zip(blackboards, has_feature(config, "partitions.blackboard_blocking"))]
-    blocking_buffer_slots = [
-        3 * count if enabled else 0 for count, enabled in
-        zip(buffers, has_feature(config, "partitions.buffer_blocking"))]
-    buffer_event_slots = [
-        0 if enabled else count for count, enabled in
-        zip(buffers, has_feature(config, "partitions.buffer_blocking"))]
+    reservation_buffers = [uses_reservation_buffer(partition, nb_processors)
+                           for partition in option_value(config, "partitions")]
+    blocking_buffer_slots = [3 * count if enabled else 0
+                             for count, enabled in zip(buffers, reservation_buffers)]
+    buffer_event_slots = [0 if enabled else count
+                          for count, enabled in zip(buffers, reservation_buffers)]
+    if any(reservation_buffers):
+        needs.add("GETTICK")
     lockobjects = add_lists([semaphores, mutexes, events, buffer_event_slots,
                              blackboards, blocking_blackboards, blocking_buffer_slots])
-    if sum(lockobjects):
+    total_lockobjects = sum(lockobjects)
+    if total_lockobjects > 255:
+        raise ValueError("deployment exceeds the 255 lock-object limit")
+    if total_lockobjects:
         needs.add("LOCKOBJECTS")
-        configs["NB_LOCKOBJECTS"] =  sum(lockobjects)
+        configs["NB_LOCKOBJECTS"] = total_lockobjects
     for (partopt, need) in [("console", "CONSOLE"), ("timer", "TIME"), ("assert", "DEBUG"),
                             ("assert", "SHUTDOWN"), ("shutdown", "SHUTDOWN"),
                             ("threads.sleep", "THREAD_SLEEP"), ("threads.suspend", "THREAD_SUSPEND"),
@@ -578,7 +610,7 @@ def gen_kernel_deployment_h(fd, config):
 
     add(fd, ["", "#endif // {}".format(guard)])
 
-def gen_partition_deployment_h(fd, config):
+def gen_partition_deployment_h(fd, config, nb_processors=1):
     """Generate the partition deployment header.
 
     The polling-only paths must never be enabled with multiple threads.
@@ -645,7 +677,7 @@ def gen_partition_deployment_h(fd, config):
             if option_value(config, "threads.count") != 1:
                 raise ValueError("buffer polling without a kernel lock requires exactly one thread")
             needs.add("BUFFER_SINGLE_THREAD_POLL")
-        if has_feature(config, "buffer_blocking"):
+        if uses_reservation_buffer(config, nb_processors):
             needs.update(("BUFFER_BLOCKING", "SEMAPHORES"))
         needs.update(("MIDDLEWARE", "BUFFERS"))
         if has_feature(config, "arinc653_buffer"):
@@ -705,7 +737,8 @@ def gen_meson_header(config, target):
     else:
         for partition in option_value(config, "partitions"):
             if option_value(partition, "name") == target:
-                gen_partition_deployment_h(sys.stdout, partition)
+                gen_partition_deployment_h(sys.stdout, partition,
+                                           get_option_or(config, "target.nb_processors_number", 1))
                 return
         sys.exit("Unknown partition: " + target)
 

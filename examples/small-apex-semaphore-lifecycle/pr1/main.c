@@ -28,6 +28,8 @@ static volatile PROCESS_ID_TYPE granted = -1;
 static volatile int ready_for_signal;
 static volatile int waiter_returned;
 static PROCESS_ID_TYPE waiter_id;
+static bool_t expiry_probe;
+static volatile RETURN_CODE_TYPE expiry_result;
 
 static void waiter(void) {
   RETURN_CODE_TYPE rc;
@@ -41,10 +43,16 @@ static void waiter(void) {
       if (rc != NO_ERROR)
         return;
     }
-    WAIT_SEMAPHORE(ordering_sem, INFINITE_TIME_VALUE, &rc);
+    WAIT_SEMAPHORE(ordering_sem, -2, &rc);
     if (rc != NO_ERROR)
       return;
     granted = self;
+    STOP_SELF();
+    return;
+  }
+  if (expiry_probe) {
+    WAIT_SEMAPHORE(id, 20000000, &rc);
+    expiry_result = rc;
     STOP_SELF();
     return;
   }
@@ -100,6 +108,38 @@ static bool_t verify_order(SEMAPHORE_ID_TYPE target, PROCESS_ID_TYPE raised,
                       expected == ordering_peer ? waiter_id : ordering_peer);
 }
 
+static bool_t check_waiter_expiry(void) {
+  RETURN_CODE_TYPE rc;
+  SEMAPHORE_STATUS_TYPE status;
+  expiry_probe = TRUE;
+  expiry_result = NO_ERROR;
+  START(waiter_id, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  TIMED_WAIT(1000000, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  SUSPEND(waiter_id, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  GET_SEMAPHORE_STATUS(id, &status, &rc);
+  if (rc != NO_ERROR || status.WAITING_PROCESSES != 1)
+    return FALSE;
+  TIMED_WAIT(25000000, &rc);
+  if (rc != NO_ERROR || expiry_result != NO_ERROR)
+    return FALSE;
+  GET_SEMAPHORE_STATUS(id, &status, &rc);
+  if (rc != NO_ERROR || status.CURRENT_VALUE != 0 ||
+      status.MAXIMUM_VALUE != 1 || status.WAITING_PROCESSES != 0)
+    return FALSE;
+  RESUME(waiter_id, &rc);
+  if (rc != NO_ERROR)
+    return FALSE;
+  TIMED_WAIT(1000000, &rc);
+  expiry_probe = FALSE;
+  return rc == NO_ERROR && expiry_result == TIMED_OUT;
+}
+
 static void signaler(void) {
   RETURN_CODE_TYPE rc;
   SEMAPHORE_NAME_TYPE late = "late";
@@ -114,6 +154,10 @@ static void signaler(void) {
     return;
   }
   ordering_sem = -1;
+  if (!check_waiter_expiry()) {
+    printf("[semaphore] suspended waiter expiry status failed\n");
+    return;
+  }
   START(waiter_id, &rc);
   if (rc != NO_ERROR)
     return;
@@ -122,9 +166,18 @@ static void signaler(void) {
     if (rc != NO_ERROR)
       break;
     if (ready_for_signal) {
+      SEMAPHORE_STATUS_TYPE snapshot;
+      GET_SEMAPHORE_STATUS(id, &snapshot, &rc);
+      if (rc != NO_ERROR || snapshot.CURRENT_VALUE != 0 ||
+          snapshot.MAXIMUM_VALUE != 1 || snapshot.WAITING_PROCESSES != 1)
+        break;
 #ifdef POK_APEX_SEM_STOP_TEST
       STOP(waiter_id, &rc);
       if (rc != NO_ERROR)
+        break;
+      GET_SEMAPHORE_STATUS(id, &snapshot, &rc);
+      if (rc != NO_ERROR || snapshot.CURRENT_VALUE != 0 ||
+          snapshot.MAXIMUM_VALUE != 1 || snapshot.WAITING_PROCESSES != 0)
         break;
       SIGNAL_SEMAPHORE(id, &rc);
       if (rc != NO_ERROR)
@@ -156,6 +209,10 @@ static void signaler(void) {
         break;
       TIMED_WAIT(1000000, &rc);
       if (rc != NO_ERROR || waiter_returned)
+        break;
+      GET_SEMAPHORE_STATUS(id, &snapshot, &rc);
+      if (rc != NO_ERROR || snapshot.CURRENT_VALUE != 0 ||
+          snapshot.MAXIMUM_VALUE != 1 || snapshot.WAITING_PROCESSES != 0)
         break;
       RESUME(waiter_id, &rc);
       if (rc == NO_ERROR)
@@ -201,6 +258,15 @@ int main(void) {
   CREATE_SEMAPHORE(name, 1, 1, FIFO, &id, &rc);
   if (rc != NO_ERROR)
     return 1;
+  SEMAPHORE_STATUS_TYPE snapshot;
+  GET_SEMAPHORE_STATUS(id, &snapshot, &rc);
+  if (rc != NO_ERROR || snapshot.CURRENT_VALUE != 1 ||
+      snapshot.MAXIMUM_VALUE != 1 || snapshot.WAITING_PROCESSES != 0)
+    return 1;
+  GET_SEMAPHORE_STATUS(-1, &snapshot, &rc);
+  if (rc != INVALID_PARAM || snapshot.CURRENT_VALUE != 1 ||
+      snapshot.MAXIMUM_VALUE != 1 || snapshot.WAITING_PROCESSES != 0)
+    return 1;
   GET_SEMAPHORE_ID(name, &found, &rc);
   if (rc != NO_ERROR || found != id)
     return 1;
@@ -209,6 +275,10 @@ int main(void) {
     return 1;
   SIGNAL_SEMAPHORE(id, &rc);
   if (rc != NO_ACTION)
+    return 1;
+  GET_SEMAPHORE_STATUS(id, &snapshot, &rc);
+  if (rc != NO_ERROR || snapshot.CURRENT_VALUE != 1 ||
+      snapshot.MAXIMUM_VALUE != 1 || snapshot.WAITING_PROCESSES != 0)
     return 1;
   WAIT_SEMAPHORE(id, 0, &rc);
   if (rc != NO_ERROR)
@@ -224,9 +294,6 @@ int main(void) {
     return 1;
   SIGNAL_SEMAPHORE(id, &rc);
   if (rc != NO_ERROR)
-    return 1;
-  WAIT_SEMAPHORE(id, -2, &rc);
-  if (rc != INVALID_PARAM)
     return 1;
   WAIT_SEMAPHORE(id, 0x7fffffffffffffffLL, &rc);
   if (rc != INVALID_PARAM)

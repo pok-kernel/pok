@@ -21,6 +21,12 @@
 #include <core/shutdown.h>
 #include <libc/stdio.h>
 
+#ifdef POK_APEX_COLD_RESTART_PROBE
+#define REQUESTED_RESTART COLD_START
+#else
+#define REQUESTED_RESTART WARM_START
+#endif
+
 static PROCESS_ID_TYPE reporter;
 char *pok_blackboards_names[] = {"handler-board"};
 static BLACKBOARD_ID_TYPE board;
@@ -37,7 +43,7 @@ static void handler(void) {
       return;
     }
     printf("[numeric] divide attributed to worker\n");
-    SET_PARTITION_MODE(WARM_START, &rc);
+    SET_PARTITION_MODE(REQUESTED_RESTART, &rc);
   }
   printf("[numeric] handler failed or WARM_START returned\n");
   pok_shutdown();
@@ -62,7 +68,11 @@ int main(void) {
   PARTITION_STATUS_TYPE start;
   RETURN_CODE_TYPE start_rc;
   GET_PARTITION_STATUS(&start, &start_rc);
-  if (start_rc == NO_ERROR && start.START_CONDITION == HM_PARTITION_RESTART &&
+  if (start_rc != NO_ERROR || start.NUM_ASSIGNED_CORES != 1) {
+    printf("Unexpected APEX assigned core count\n");
+    return 1;
+  }
+  if (start.START_CONDITION == HM_PARTITION_RESTART &&
       start.OPERATING_MODE != WARM_START) {
     printf("[numeric] cold recovery without handler\n");
     pok_shutdown();
@@ -74,9 +84,18 @@ int main(void) {
   GET_PARTITION_STATUS(&partition, &init_rc);
   if (init_rc != NO_ERROR)
     return 1;
-  if (partition.OPERATING_MODE == WARM_START &&
+  if (partition.OPERATING_MODE == REQUESTED_RESTART &&
       partition.START_CONDITION == PARTITION_RESTART) {
+    SET_PARTITION_MODE(WARM_START, &init_rc);
+    if (init_rc != INVALID_MODE) {
+      printf("Unexpected APEX warm restart from initialization\n");
+      return 1;
+    }
+#ifdef POK_APEX_COLD_RESTART_PROBE
+    printf("[hm] public cold restart verified\n");
+#else
     printf("[hm] public warm restart verified\n");
+#endif
     pok_shutdown();
     return 1;
   }

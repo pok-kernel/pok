@@ -14,6 +14,7 @@
 
 #ifdef POK_NEEDS_PORTS_QUEUEING
 
+#include <core/apex-period-time.h>
 #include <core/thread.h>
 #include <errno.h>
 #include <types.h>
@@ -81,8 +82,13 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
 
   const bool_t infinite = framed && timeout == ~(uint64_t)0;
   const uint64_t now = POK_GETTICK();
-  const uint64_t deadline =
+  uint64_t deadline =
       timeout > ~(uint64_t)0 - now ? ~(uint64_t)0 : now + timeout;
+  if (framed && timeout && !infinite &&
+      !pok_apex_time_add(now, timeout, &deadline)) {
+    pok_lockobj_unlock(&pok_ports[id].lock, NULL);
+    return POK_ERRNO_EINVAL;
+  }
 
 #if POK_CONFIG_NB_PROCESSORS == 1
   if (framed)
@@ -101,7 +107,6 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
         return POK_ERRNO_MODE;
       }
-      /* The event API takes a relative duration, not an absolute deadline. */
       const uint64_t now = POK_GETTICK();
       if (!infinite && now >= deadline) {
         pok_lockobj_unlock(&pok_ports[id].lock, NULL);
@@ -112,9 +117,11 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
       if (framed) {
         const uint32_t tid = POK_SCHED_CURRENT_THREAD;
         pok_threads[tid].apex_framed_queue_pending = TRUE;
-        ret = pok_lockobj_eventwait_framed(&pok_ports[id].lock, wait);
+        ret = pok_lockobj_eventwait_framed_until(&pok_ports[id].lock,
+                                                 infinite ? 0 : deadline);
         if (!pok_threads[tid].apex_event_pending) {
           pok_threads[tid].apex_framed_queue_pending = FALSE;
+          pok_lockobj_unlock(&pok_ports[id].lock, NULL);
           return ret;
         }
         /* The trap exit supplies timeout or retry when this thread runs. */
@@ -122,7 +129,8 @@ pok_ret_t pok_port_queueing_send(const pok_port_id_t id, const void *data,
       }
 #endif
 #if POK_CONFIG_NB_PROCESSORS == 1
-      ret = framed ? pok_lockobj_eventwait_framed(&pok_ports[id].lock, wait)
+      ret = framed ? pok_lockobj_eventwait_framed_until(&pok_ports[id].lock,
+                                                        infinite ? 0 : deadline)
                    : pok_lockobj_eventwait(&pok_ports[id].lock, wait);
 #else
       ret = pok_lockobj_eventwait(&pok_ports[id].lock, wait);

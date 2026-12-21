@@ -2,10 +2,10 @@
  <System_HM_Table/>
  <Module_HM_Table/>
  <Partition PartitionName="pr2" PartitionIdentifier="1" EntryPoint="main" SystemPartition="true">
-   <Sampling_Port Direction="DESTINATION" Name="pdatain" RefreshRateSeconds=" 0.0250" MaxMessageSize="1"/>
+   <Sampling_Port Direction="DESTINATION" Name="pdatain" RefreshRateSeconds=" 0.0250" MaxMessageSize="4"/>
  </Partition>
  <Partition PartitionName="pr1" PartitionIdentifier="2" EntryPoint="main" SystemPartition="true">
-   <Sampling_Port Direction="SOURCE" Name="pdataout" RefreshRateSeconds=" 0.0150" MaxMessageSize="1"/>
+   <Sampling_Port Direction="SOURCE" Name="pdataout" RefreshRateSeconds=" 0.0150" MaxMessageSize="4"/>
  </Partition>
  <Partition_Memory PartitionName="pr2" PartitionIdentifier="1">
    <Memory_Requirements SizeBytes="80000" Type="DATA" Access="WRITE"/>

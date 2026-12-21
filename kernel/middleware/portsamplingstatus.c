@@ -14,12 +14,6 @@
 
 #ifdef POK_NEEDS_PORTS_SAMPLING
 
-/**
- * Generated code does not use this syscall
- */
-
-#ifndef POK_GENERATED_CODE
-
 #include <core/sched.h>
 #include <core/time.h>
 #include <errno.h>
@@ -61,7 +55,5 @@ pok_ret_t pok_port_sampling_status(const pok_port_id_t id,
 
   return POK_ERRNO_OK;
 }
-
-#endif
 
 #endif

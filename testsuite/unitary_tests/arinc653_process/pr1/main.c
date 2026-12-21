@@ -28,6 +28,8 @@ static volatile bool_t peer_ran;
 static volatile bool_t peer_should_sleep;
 static volatile bool_t peer_entered_sleep;
 static bool_t peer_long_wait;
+static volatile bool_t priority_order_probe;
+static volatile unsigned priority_order;
 
 static PROCESS_ID_TYPE delayed_id;
 static PROCESS_ID_TYPE periodic_id, overflow_id;
@@ -54,6 +56,20 @@ static void check(bool_t ok, const char *why) {
 }
 
 static void peer(void) {
+  if (priority_order_probe) {
+    PROCESS_ID_TYPE self;
+    RETURN_CODE_TYPE rc;
+    GET_MY_ID(&self, &rc);
+    check(rc == NO_ERROR, "identify priority-order peer");
+    if (self == sleep_stop_id)
+      priority_order = priority_order * 10 + 1;
+    else if (self == sleep_resume_id)
+      priority_order = priority_order * 10 + 2;
+    else
+      check(FALSE, "unexpected priority-order peer");
+    STOP_SELF();
+    check(FALSE, "priority-order peer STOP_SELF returned");
+  }
   if (peer_should_sleep) {
     peer_entered_sleep = TRUE;
     if (peer_long_wait) {
@@ -238,6 +254,13 @@ static void worker(void) {
         "executing APEX process is not RUNNING");
   check(status.DEADLINE_TIME == INFINITE_TIME_VALUE,
         "startup START must preserve the infinite deadline");
+  check(status.ATTRIBUTES.ENTRY_POINT == worker,
+        "GET_PROCESS_STATUS changed the accepted entry point");
+  GET_PROCESS_STATUS(-1, &status, &rc);
+  check(rc == INVALID_PARAM && status.PROCESS_STATE == RUNNING &&
+            status.ATTRIBUTES.ENTRY_POINT == worker &&
+            status.DEADLINE_TIME == INFINITE_TIME_VALUE,
+        "invalid process ID changed status output");
   check(pok_thread_sleep(20000) == POK_ERRNO_OK, "worker sleep");
   check(peer_ran, "resumed aperiodic peer did not execute");
   GET_PROCESS_STATUS(peer_id, &status, &rc);
@@ -265,6 +288,17 @@ static void worker(void) {
   TIMED_WAIT(3000000, &rc);
   check(rc == NO_ERROR && !peer_ran, "stopped suspended peer executed");
   check_sleeping_peer_lifecycle();
+  priority_order_probe = TRUE;
+  START(sleep_stop_id, &rc);
+  check(rc == NO_ERROR, "start first READY priority peer");
+  START(sleep_resume_id, &rc);
+  check(rc == NO_ERROR, "start second READY priority peer");
+  SET_PRIORITY(sleep_stop_id, 3, &rc);
+  check(rc == NO_ERROR && priority_order == 0, "reapply READY peer priority");
+  TIMED_WAIT(5000000, &rc);
+  check(rc == NO_ERROR && priority_order == 21,
+        "SET_PRIORITY must move a READY peer behind its equal-priority peer");
+  priority_order_probe = FALSE;
   SYSTEM_TIME_TYPE before;
   GET_TIME(&before, &rc);
   check(rc == NO_ERROR, "delayed start clock");
@@ -365,8 +399,8 @@ int main(void) {
   PROCESS_ATTRIBUTE_TYPE process = {
       .ENTRY_POINT = worker,
       .BASE_PRIORITY = 10,
-      .PERIOD = INFINITE_TIME_VALUE,
-      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .PERIOD = -2,
+      .TIME_CAPACITY = -3,
       .STACK_SIZE = 1536,
       .DEADLINE = SOFT,
       .NAME = "worker",
@@ -379,8 +413,7 @@ int main(void) {
   check(partition.DURATION == 100000000,
         "partition duration must report allocation per period");
   static const SYSTEM_TIME_TYPE invalid_times[][2] = {
-      {-2, INFINITE_TIME_VALUE},
-      {INFINITE_TIME_VALUE, -2},
+      {0, 0},
       {400000000, 400000001},
   };
   for (unsigned int i = 0; i < sizeof(invalid_times) / sizeof(invalid_times[0]);
@@ -403,9 +436,14 @@ int main(void) {
     check(rc == INVALID_PARAM && rejected_id == -1,
           "invalid stack size changed result or output");
   }
+  PROCESS_ID_TYPE id = -1;
+  GET_PROCESS_ID(&process.NAME, &id, &rc);
+  check(rc == INVALID_CONFIG && id == -1, "uncreated process name lookup");
   CREATE_PROCESS(&process, &worker_id, &rc);
   check(rc == NO_ERROR, "APEX CREATE_PROCESS");
-  PROCESS_ID_TYPE id = -1;
+  PROCESS_NAME_TYPE missing = "missing";
+  GET_PROCESS_ID(&missing, &id, &rc);
+  check(rc == INVALID_CONFIG && id == -1, "unknown process name lookup");
   GET_PROCESS_ID(&process.NAME, &id, &rc);
   check(rc == NO_ERROR && id == worker_id, "APEX GET_PROCESS_ID");
   PROCESS_STATUS_TYPE status;
@@ -414,6 +452,9 @@ int main(void) {
             status.ATTRIBUTES.NAME[0] == 'w',
         "APEX GET_PROCESS_STATUS attributes");
   check(status.ATTRIBUTES.DEADLINE == SOFT, "APEX status changed SOFT to HARD");
+  check(status.ATTRIBUTES.PERIOD == INFINITE_TIME_VALUE &&
+            status.ATTRIBUTES.TIME_CAPACITY == INFINITE_TIME_VALUE,
+        "negative process durations must be reported as infinite");
   check(status.ATTRIBUTES.STACK_SIZE == process.STACK_SIZE,
         "APEX status must report the accepted stack request");
   check(status.PROCESS_STATE == DORMANT, "new APEX process is not DORMANT");

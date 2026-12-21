@@ -21,7 +21,7 @@ partitions:
       size: 256kB
       objects: [main.o]
     - name: receiver
-      features: [arinc653_error, arinc653_event, arinc653_buffer, arinc653_semaphore, arinc653_time, arinc653_partition, ports_queueing, console]
+      features: [arinc653_error, arinc653_event, arinc653_buffer, buffer_blocking, arinc653_semaphore, arinc653_time, arinc653_partition, ports_queueing, console]
       buffers: 1
       blackboards: 1
       events: 1

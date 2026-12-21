@@ -13,6 +13,8 @@
  */
 
 #ifdef POK_NEEDS_ARINC653_BUFFER
+#include "time-conversion.h"
+
 #include <arinc653/buffer.h>
 #include <arinc653/types.h>
 
@@ -96,13 +98,12 @@ void SEND_BUFFER(
     /*in */ SYSTEM_TIME_TYPE TIME_OUT,
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
-  if (!backend_id_valid(BUFFER_ID) || LENGTH <= 0 ||
-      TIME_OUT < INFINITE_TIME_VALUE) {
+  if (!backend_id_valid(BUFFER_ID) || LENGTH <= 0) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
-  core_ret =
-      pok_buffer_send_apex(BUFFER_ID, MESSAGE_ADDR, LENGTH, (uint64_t)TIME_OUT);
+  core_ret = pok_buffer_send_apex(BUFFER_ID, MESSAGE_ADDR, LENGTH,
+                                  apex_timeout_ns(TIME_OUT));
   *RETURN_CODE = buffer_result(core_ret);
 }
 
@@ -114,11 +115,11 @@ void RECEIVE_BUFFER(
     /*out*/ RETURN_CODE_TYPE *RETURN_CODE) {
   pok_ret_t core_ret;
   pok_port_size_t core_size = 0;
-  if (!backend_id_valid(BUFFER_ID) || TIME_OUT < INFINITE_TIME_VALUE) {
+  if (!backend_id_valid(BUFFER_ID)) {
     *RETURN_CODE = INVALID_PARAM;
     return;
   }
-  core_ret = pok_buffer_receive_apex(BUFFER_ID, (uint64_t)TIME_OUT,
+  core_ret = pok_buffer_receive_apex(BUFFER_ID, apex_timeout_ns(TIME_OUT),
                                      MESSAGE_ADDR, &core_size);
   *RETURN_CODE = buffer_result(core_ret);
   if (*RETURN_CODE != INVALID_PARAM)

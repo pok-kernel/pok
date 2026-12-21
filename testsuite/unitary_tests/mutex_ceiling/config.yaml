@@ -16,7 +16,7 @@ target:
 
 partitions:
     - name: pr1
-      features: [console, libc, shutdown, arinc653_time, arinc653_semaphore, arinc653_buffer]
+      features: [console, libc, shutdown, arinc653_time, arinc653_semaphore, arinc653_buffer, buffer_blocking, ports_queueing]
       buffers: 1
       blackboards: 1
       mutexes: 2
@@ -29,10 +29,18 @@ partitions:
       size: 256kB
       objects: ["main.o"]
 
+    - name: idle
+      features: []
+      threads: {count: 1}
+      size: 128kB
+      objects: [main.o]
+
 kernel:
     features: [debug, shutdown]
     scheduler:
-        major_frame: 1s
+        major_frame: 1010ms
         slots:
             - partition: pr1
               duration: 1s
+            - partition: idle
+              duration: 10ms

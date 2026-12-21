@@ -218,6 +218,10 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
     SPIN_UNLOCK(obj->eventspin);
     return POK_ERRNO_MODE;
   }
+  if (absolute && deadline && POK_GETTICK() >= deadline) {
+    SPIN_UNLOCK(obj->eventspin);
+    return POK_ERRNO_TIMEOUT;
+  }
 
   if (absolute && deadline && POK_GETTICK() >= deadline) {
     SPIN_UNLOCK(obj->eventspin);
@@ -310,8 +314,9 @@ pok_ret_t pok_lockobj_eventwait_apex(pok_lockobj_t *obj, uint64_t timeout) {
 }
 
 #if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
-pok_ret_t pok_lockobj_eventwait_framed(pok_lockobj_t *obj, uint64_t timeout) {
-  return event_wait(obj, timeout, TRUE, FALSE, POK_QUEUEING_DISCIPLINE_FIFO);
+pok_ret_t pok_lockobj_eventwait_framed_until(pok_lockobj_t *obj,
+                                             uint64_t deadline) {
+  return event_wait(obj, deadline, TRUE, TRUE, POK_QUEUEING_DISCIPLINE_FIFO);
 }
 #endif
 
@@ -396,10 +401,22 @@ uint32_t pok_lockobj_event_waiter_count(pok_lockobj_t *obj) {
   const pok_lockobj_fifo_t *fifo = &obj->event_fifo;
   uint32_t count = 0;
   if (!fifo->is_empty) {
+#if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
+    const uint64_t now = POK_GETTICK();
+    uint32_t slot = fifo->head;
+    do {
+      const pok_thread_t *thread = &pok_threads[fifo->buffer[slot]];
+      if (thread->apex_event_wait != obj || !thread->apex_event_deadline ||
+          now < thread->apex_event_deadline)
+        ++count;
+      slot = (slot + 1) % POK_CONFIG_NB_THREADS;
+    } while (slot != fifo->last);
+#else
     if (fifo->last > fifo->head)
       count = fifo->last - fifo->head;
     else
       count = POK_CONFIG_NB_THREADS - fifo->head + fifo->last;
+#endif
   }
   SPIN_UNLOCK(obj->eventspin);
   return count;
@@ -932,9 +949,13 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
   }
 
   switch (attr->operation) {
+  case LOCKOBJ_OPERATION_SEM_STATUS:
   case LOCKOBJ_OPERATION_BUFFER_WAITER_COUNT: {
     pok_lockobj_t *obj = &pok_partitions_lockobjs[id];
     const bool_t event = obj->kind == POK_LOCKOBJ_KIND_EVENT;
+    const bool_t status = attr->operation == LOCKOBJ_OPERATION_SEM_STATUS;
+    if (status && obj->kind != POK_LOCKOBJ_KIND_SEMAPHORE)
+      return POK_ERRNO_EINVAL;
     if (!obj->initialized ||
         (!event && obj->kind != POK_LOCKOBJ_KIND_SEMAPHORE))
       return POK_ERRNO_EINVAL;
@@ -961,11 +982,16 @@ pok_ret_t pok_lockobj_partition_wrapper(const pok_lockobj_id_t id,
         slot = (slot + 1) % POK_CONFIG_NB_THREADS;
       } while (slot != fifo->last);
     }
+    /* The status operation returns two 16-bit values and a 32-bit count. */
+    const uint64_t snapshot = status ? ((uint64_t)count << 32) |
+                                           ((uint32_t)obj->max_value << 16) |
+                                           obj->current_value
+                                     : count;
     if (event)
       SPIN_UNLOCK(obj->eventspin);
     else
       SPIN_UNLOCK(obj->spin);
-    attr->timeout = count;
+    attr->timeout = snapshot;
     return POK_ERRNO_OK;
   }
 

@@ -23,4 +23,9 @@ static inline uint64_t apex_ns_to_us_ceil(uint64_t ns) {
   return ns / 1000 + (ns % 1000 != 0);
 }
 
+/* These APEX backends encode an infinite wait as all bits set. */
+static inline uint64_t apex_timeout_ns(int64_t timeout) {
+  return timeout < 0 ? ~(uint64_t)0 : (uint64_t)timeout;
+}
+
 #endif

@@ -17,7 +17,7 @@ target:
 
 partitions:
     - name: pr1
-      features: [arinc653_process, arinc653_time, timer, console, libc, shutdown, arinc653_buffer, buffer_blocking]
+      features: [arinc653_process, arinc653_time, timer, console, libc, shutdown, arinc653_buffer]
       buffers: 3
       semaphores: 2
       scheduler: fifo

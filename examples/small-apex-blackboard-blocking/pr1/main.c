@@ -165,7 +165,7 @@ static void waiter(void) {
 #elif defined(POK_APEX_BLACKBOARD_SUSPEND_TEST)
   read_grant(1);
 #else
-  if (apex_blackboard_read_matches(id, 5000000000001LL, 42))
+  if (apex_blackboard_read_matches(id, -2, 42))
     printf("[blackboard] timeout and blocking wakeup verified\n");
   else
     printf("[blackboard] blocking read did not return the displayed value\n");

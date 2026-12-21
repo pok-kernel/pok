@@ -424,5 +424,282 @@
       "section": "3.8.2.5",
       "default": "absent"
     }
+  },
+  "follow_up_audit": {
+    "scope": "Selected post-baseline evidence for configured single-core C APEX deployments; not a service conformance claim.",
+    "source_revision": "366ec76b",
+    "evidence": [
+      {
+        "service": "SET_PRIORITY",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "set_priority-ready-queue-order",
+        "case": "Reapplying the same priority moves a READY process behind its equal-priority peer in FIFO order."
+      },
+      {
+        "service": "CREATE_SAMPLING_PORT",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "configured-sampling-port-creation",
+        "case": "Deployments with size and direction metadata reject smaller, larger, and wrong-direction requests."
+      },
+      {
+        "service": "CREATE_SAMPLING_PORT",
+        "status": "configuration-limit",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3"
+        ],
+        "audit_anchor": "configured-sampling-port-creation",
+        "case": "Generic deployments without size and direction metadata accept caller-supplied values."
+      },
+      {
+        "service": "READ_SAMPLING_MESSAGE",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "sampling-read-port-ids",
+        "case": "An out-of-range ID returns INVALID_PARAM and preserves payload, length and validity outputs."
+      },
+      {
+        "service": "GET_SAMPLING_PORT_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "sampling-status-and-last-read-validity",
+        "case": "Status records the last read. On all six targets, expiry leaves status VALID until the next read returns INVALID."
+      },
+      {
+        "service": "CLEAR_QUEUING_PORT",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "arinc-653-part-1-5-implementation-audit",
+        "case": "Clearing a destination keeps the frame already granted to a receiver and discards unassigned frames."
+      },
+      {
+        "service": "STOP",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "stop-rollback-before-buffer-publication-is-staged",
+        "case": "Single-core semaphore-backed buffer rollback preserves FIFO contents and reservations when stopped before staging."
+      },
+      {
+        "service": "GET_EVENT_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "case": "Returns the latch and queued waiter count. Granted and expired waiters are excluded, and an invalid ID leaves the output unchanged.",
+        "audit_anchor": "apex-event-status"
+      },
+      {
+        "service": "CREATE_MUTEX",
+        "status": "absent",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "case": "No public C APEX mutex creation service. Native ceiling mutexes are distinct."
+      },
+      {
+        "service": "RECEIVE_QUEUING_MESSAGE",
+        "status": "unverified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "arinc-653-part-1-5-implementation-audit",
+        "case": "Overflow notification after an incoming frame is dropped is not verified. Configured local unicast routes use backpressure instead."
+      },
+      {
+        "service": "GET_PARTITION_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "partition-assigned-core-count",
+        "case": "Configured single-core partitions report one assigned core. The Ada 95 i386 ABI probe checks the added field."
+      },
+      {
+        "service": "GET_PARTITION_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86"
+        ],
+        "audit_anchor": "partition-assigned-core-count",
+        "case": "A partition assigned CPUs 0 and 2 in a four-CPU module reports two assigned cores; this is not general SMP APEX coverage."
+      },
+      {
+        "service": "SET_PARTITION_MODE",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "explicit-cold-partition-restart",
+        "case": "An authorized error handler can request COLD_START. The initializer sees COLD_START with PARTITION_RESTART, not HM_PARTITION_RESTART."
+      },
+      {
+        "service": "SET_PARTITION_MODE",
+        "status": "configuration-limit",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "repeated-partition-mode-requests",
+        "case": "POK restricts explicit warm and cold restart requests to the error handler. An initializer requesting WARM_START again gets INVALID_MODE, not NO_ACTION."
+      },
+      {
+        "service": "SET_PARTITION_MODE",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "idle-partition-mode",
+        "case": "Neither the initializer nor an ordinary APEX worker in NORMAL returns from IDLE, and a peer runs beyond a subsequent idle window."
+      },
+      {
+        "service": "GET_SEMAPHORE_STATUS",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "apex-semaphore-status",
+        "case": "Reports current and maximum value and waiting count. Verified with an available token and a queued process; invalid ID preserves output."
+      },
+      {
+        "service": "TIMED_WAIT",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "zero-delay-timed_wait",
+        "case": "A zero delay yields to an equal-priority ready peer without sleeping. A lower-priority peer alone does not force a switch."
+      },
+      {
+        "service": "TIMED_WAIT",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "full-width-apex-timed-waits",
+        "case": "A finite delay above the former 32-bit microsecond limit blocks and can be canceled; an overflowing deadline returns INVALID_PARAM. The full long wait was not run to expiry."
+      },
+      {
+        "service": "PERIODIC_WAIT",
+        "status": "verified",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "periodic-wait-time-bounds",
+        "case": "Normal periodic releases are exercised in QEMU; out-of-range release and deadline calculations are checked in host unit tests, not by advancing guest clocks."
+      },
+      {
+        "service": "REPLENISH",
+        "status": "missing",
+        "targets": [
+          "x86",
+          "prep",
+          "leon3",
+          "stm32l475",
+          "pico2-arm",
+          "pico2-hazard3"
+        ],
+        "audit_anchor": "replenish-service-availability",
+        "case": "When built, the C wrapper returns NOT_AVAILABLE without changing the execution budget. Generated-code optimization omits the wrapper."
+      }
+    ]
   }
 }

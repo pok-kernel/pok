@@ -14,6 +14,8 @@
 
 #ifdef POK_NEEDS_ARINC653_BLACKBOARD
 
+#include "time-conversion.h"
+
 #include <arinc653/blackboard.h>
 #include <arinc653/types.h>
 
@@ -88,12 +90,7 @@ void READ_BLACKBOARD(
   }
   pok_ret_t core_ret;
   pok_port_size_t length;
-  if (TIME_OUT < INFINITE_TIME_VALUE) {
-    *RETURN_CODE = INVALID_PARAM;
-    return;
-  }
-  const uint64_t timeout_ns =
-      TIME_OUT == INFINITE_TIME_VALUE ? ~(uint64_t)0 : (uint64_t)TIME_OUT;
+  const uint64_t timeout_ns = apex_timeout_ns(TIME_OUT);
   core_ret = pok_blackboard_read_apex(BLACKBOARD_ID, timeout_ns, MESSAGE_ADDR,
                                       &length);
   *RETURN_CODE = blackboard_result(core_ret);

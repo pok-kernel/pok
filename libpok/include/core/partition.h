@@ -48,3 +48,6 @@ typedef enum {
 #define pok_current_partition_get_start_condition(start_condition)             \
   pok_syscall2(POK_SYSCALL_PARTITION_GET_START_CONDITION,                      \
                (uint32_t)start_condition, 0)
+
+#define pok_current_partition_get_assigned_cores(count)                        \
+  pok_syscall2(POK_SYSCALL_PARTITION_GET_ASSIGNED_CORES, (uint32_t)count, 0)

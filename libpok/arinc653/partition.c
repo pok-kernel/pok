@@ -26,7 +26,7 @@ void GET_PARTITION_STATUS(PARTITION_STATUS_TYPE *partition_status,
   uint8_t id;
   uint64_t period;
   uint64_t duration;
-  uint32_t lock_level;
+  uint32_t lock_level, assigned_cores;
   pok_partition_mode_t mode;
   START_CONDITION_TYPE start;
   *return_code = INVALID_CONFIG;
@@ -35,7 +35,8 @@ void GET_PARTITION_STATUS(PARTITION_STATUS_TYPE *partition_status,
       pok_current_partition_get_duration(&duration) != POK_ERRNO_OK ||
       pok_current_partition_get_lock_level(&lock_level) != POK_ERRNO_OK ||
       pok_current_partition_get_operating_mode(&mode) != POK_ERRNO_OK ||
-      pok_current_partition_get_start_condition(&start) != POK_ERRNO_OK)
+      pok_current_partition_get_start_condition(&start) != POK_ERRNO_OK ||
+      pok_current_partition_get_assigned_cores(&assigned_cores) != POK_ERRNO_OK)
     return;
 
   OPERATING_MODE_TYPE apex_mode;
@@ -63,6 +64,7 @@ void GET_PARTITION_STATUS(PARTITION_STATUS_TYPE *partition_status,
       .LOCK_LEVEL = lock_level,
       .OPERATING_MODE = apex_mode,
       .START_CONDITION = start,
+      .NUM_ASSIGNED_CORES = assigned_cores,
   };
   *return_code = NO_ERROR;
 }
@@ -73,7 +75,6 @@ void SET_PARTITION_MODE(OPERATING_MODE_TYPE operating_mode,
   pok_ret_t core_ret;
   pok_partition_mode_t current_mode;
 
-  pok_current_partition_get_operating_mode(&current_mode);
   switch (operating_mode) {
   case IDLE:
     core_mode = POK_PARTITION_MODE_IDLE;
@@ -85,8 +86,7 @@ void SET_PARTITION_MODE(OPERATING_MODE_TYPE operating_mode,
 
   case COLD_START:
     core_mode = POK_PARTITION_MODE_INIT_COLD;
-    *return_code = NOT_AVAILABLE;
-    return;
+    break;
 
   case WARM_START:
     core_mode = POK_PARTITION_MODE_INIT_WARM;
@@ -97,7 +97,11 @@ void SET_PARTITION_MODE(OPERATING_MODE_TYPE operating_mode,
     return;
   }
 
-  if (current_mode == core_mode) {
+  if (pok_current_partition_get_operating_mode(&current_mode) != POK_ERRNO_OK) {
+    *return_code = INVALID_MODE;
+    return;
+  }
+  if (core_mode == POK_PARTITION_MODE_NORMAL && current_mode == core_mode) {
     *return_code = NO_ACTION;
     return;
   }

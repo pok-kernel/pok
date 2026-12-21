@@ -208,10 +208,6 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
       SPIN_UNLOCK(obj->eventspin);
       return POK_ERRNO_EINVAL;
     }
-    if (deadline && POK_GETTICK() >= deadline) {
-      SPIN_UNLOCK(obj->eventspin);
-      return POK_ERRNO_TIMEOUT;
-    }
   } else if (apex && timeout &&
              !pok_apex_time_add(POK_GETTICK(), timeout, &deadline)) {
     SPIN_UNLOCK(obj->eventspin);
@@ -221,6 +217,11 @@ static pok_ret_t event_wait(pok_lockobj_t *obj, uint64_t timeout, bool_t apex,
   if (apex && !pok_apex_can_block()) {
     SPIN_UNLOCK(obj->eventspin);
     return POK_ERRNO_MODE;
+  }
+
+  if (absolute && deadline && POK_GETTICK() >= deadline) {
+    SPIN_UNLOCK(obj->eventspin);
+    return POK_ERRNO_TIMEOUT;
   }
 
   if (pok_lockobj_unlock(obj, NULL)) {

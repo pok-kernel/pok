@@ -71,6 +71,11 @@ static void controller(void) {
   PROCESS_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
   start_waiter(peers[0], INFINITE_TIME_VALUE, NO_ERROR);
+  RESUME(peers[0], &rc);
+  check(rc == NO_ACTION, "RESUME of unsuspended semaphore waiter");
+  GET_PROCESS_STATUS(peers[0], &status, &rc);
+  check(rc == NO_ERROR && !ran && status.PROCESS_STATE == WAITING,
+        "RESUME disturbed an unsuspended semaphore wait");
   SUSPEND(peers[0], &rc);
   check(rc == NO_ERROR, "SUSPEND rejected a semaphore waiter");
   RESUME(peers[0], &rc);

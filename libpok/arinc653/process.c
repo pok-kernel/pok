@@ -116,7 +116,8 @@ void GET_PROCESS_STATUS(PROCESS_ID_TYPE process_id,
   process_status->ATTRIBUTES.PERIOD = attr.period;
   process_status->ATTRIBUTES.TIME_CAPACITY = attr.time_capacity;
   process_status->ATTRIBUTES.ENTRY_POINT = attr.entry;
-  process_status->ATTRIBUTES.STACK_SIZE = attr.stack_size;
+  process_status->ATTRIBUTES.STACK_SIZE =
+      arinc_process_attribute[process_id].STACK_SIZE;
   *return_code = NO_ERROR;
 }
 
@@ -135,8 +136,13 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
     *return_code = NO_ACTION;
     return;
   }
-  if (attributes->BASE_PRIORITY > MAX_PRIORITY_VALUE ||
-      attributes->BASE_PRIORITY < MIN_PRIORITY_VALUE) {
+  if (attributes->STACK_SIZE == 0 ||
+      attributes->BASE_PRIORITY > MAX_PRIORITY_VALUE ||
+      attributes->BASE_PRIORITY < MIN_PRIORITY_VALUE ||
+      attributes->PERIOD < INFINITE_TIME_VALUE ||
+      attributes->TIME_CAPACITY < INFINITE_TIME_VALUE ||
+      (attributes->PERIOD > 0 &&
+       attributes->TIME_CAPACITY > attributes->PERIOD)) {
     *return_code = INVALID_PARAM;
     return;
   }
@@ -148,8 +154,14 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
   core_attr.stack_size = attributes->STACK_SIZE;
   core_attr.processor_affinity = 0;
 
+#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__)
+  core_ret = pok_syscall2(POK_SYSCALL_APEX_THREAD_CREATE,
+                          (uint32_t)&core_process_id, (uint32_t)&core_attr);
+#else
   core_ret = pok_thread_create(&core_process_id, &core_attr);
-  *return_code = process_result(core_ret);
+#endif
+  *return_code =
+      core_ret == POK_ERRNO_SIZE ? INVALID_CONFIG : process_result(core_ret);
   if (core_ret == POK_ERRNO_OK) {
     pok_arinc653_processes_nb++;
     pok_arinc653_processes[pok_arinc653_processes_nb] = core_process_id;
@@ -157,6 +169,8 @@ void CREATE_PROCESS(PROCESS_ATTRIBUTE_TYPE *attributes,
         attributes->BASE_PRIORITY;
     arinc_process_attribute[pok_arinc653_processes_nb].DEADLINE =
         attributes->DEADLINE;
+    arinc_process_attribute[pok_arinc653_processes_nb].STACK_SIZE =
+        attributes->STACK_SIZE;
     strcpy(arinc_process_attribute[pok_arinc653_processes_nb].NAME,
            attributes->NAME);
     *process_id = pok_arinc653_processes_nb;
@@ -253,23 +267,26 @@ void DELAYED_START(PROCESS_ID_TYPE process_id, SYSTEM_TIME_TYPE delay_time,
     *return_code = NO_ACTION;
     return;
   }
-  if (delay_time < 0 || (uint64_t)delay_time > 0xffffffffull * 1000) {
+  if (delay_time < 0 || (attr.period != (uint64_t)INFINITE_TIME_VALUE &&
+                         (uint64_t)delay_time >= attr.period)) {
     *return_code = INVALID_PARAM;
     return;
   }
-  /* APEX uses nanoseconds; the native syscall accepts microseconds. */
-  const uint32_t delay_us = apex_ns_to_us_ceil(delay_time);
-#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__)
-  core_ret =
-      pok_syscall2(POK_SYSCALL_APEX_DELAYED_START, core_process_id, delay_us);
+#if defined(__i386__) || defined(__powerpc__) || defined(__sparc__) ||         \
+    defined(__arm__) || defined(__riscv)
+  core_ret = pok_syscall2(POK_SYSCALL_APEX_DELAYED_START, core_process_id,
+                          (uint32_t)&delay_time);
 #else
-  core_ret = pok_thread_delayed_start(core_process_id, delay_us);
-#endif
-  if (core_ret == POK_ERRNO_OK) {
-    *return_code = NO_ERROR;
-  } else {
+  if ((uint64_t)delay_time > 0xffffffffull * 1000) {
     *return_code = INVALID_PARAM;
+    return;
   }
+  core_ret =
+      pok_thread_delayed_start(core_process_id, apex_ns_to_us_ceil(delay_time));
+#endif
+  *return_code = core_ret == POK_ERRNO_OK     ? NO_ERROR
+                 : core_ret == POK_ERRNO_SIZE ? INVALID_CONFIG
+                                              : INVALID_PARAM;
 }
 
 #ifndef POK_CONFIG_OPTIMIZE_FOR_GENERATED_CODE

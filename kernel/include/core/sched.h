@@ -47,6 +47,7 @@ void pok_global_sched(void); /* Main scheduling function, this function
                               */
 void pok_global_sched_thread(bool_t is_source_processor);
 void pok_sched_thread(bool_t is_source_processor);
+void pok_sched_yield_apex(void);
 void pok_threads_schedule_one_proc(uint8_t dest);
 void pok_threads_schedule_every_proc(void);
 
@@ -95,6 +96,9 @@ void pok_sched_lock_current_thread_timed(const uint64_t time);
 void pok_sched_stop_thread(const uint32_t tid);
 void pok_sched_stop_self(void);
 pok_ret_t pok_sched_end_period();
+pok_ret_t pok_sched_end_period_apex(void);
+bool_t pok_sched_apex_processing_start(uint8_t partition, uint64_t now,
+                                       uint64_t *release);
 void pok_sched_activate_error_thread(void);
 
 uint32_t pok_sched_get_current(uint32_t *thread_id);

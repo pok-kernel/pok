@@ -28,10 +28,43 @@ static void finish(void) {
 #endif
 }
 
+static volatile unsigned yield_stage;
+
+static void first_peer(void) {
+  RETURN_CODE_TYPE rc;
+  if (yield_stage != 1) {
+    printf("[apex-time] First peer ran out of turn\n");
+    finish();
+  }
+  yield_stage = 2;
+  TIMED_WAIT(0, &rc);
+  if (rc != NO_ERROR || yield_stage < 3) {
+    printf("[apex-time] Second peer did not run before first peer resumed\n");
+    finish();
+  }
+  pok_thread_stop_self();
+}
+
+static void second_peer(void) {
+  if (yield_stage != 2) {
+    printf("[apex-time] Second peer ran out of turn\n");
+    finish();
+  }
+  yield_stage = 3;
+  pok_thread_stop_self();
+}
+
 static void check_wait(void) {
   RETURN_CODE_TYPE rc;
   SYSTEM_TIME_TYPE before, after;
   const SYSTEM_TIME_TYPE delay = 20000001;
+
+  yield_stage = 1;
+  TIMED_WAIT(0, &rc);
+  if (rc != NO_ERROR || yield_stage != 3) {
+    printf("[apex-time] Zero-delay wait resumed before both ready peers ran\n");
+    finish();
+  }
 
   pok_time_t native_before;
   if (pok_time_gettick(&native_before) != POK_ERRNO_OK ||
@@ -40,7 +73,7 @@ static void check_wait(void) {
     finish();
   }
 
-  const SYSTEM_TIME_TYPE rejected[] = {-1, 0x100000000LL * 1000};
+  const SYSTEM_TIME_TYPE rejected[] = {-1, -2};
   for (unsigned i = 0; i < sizeof(rejected) / sizeof(rejected[0]); ++i) {
     TIMED_WAIT(rejected[i], &rc);
     if (rc != INVALID_PARAM) {
@@ -62,6 +95,11 @@ static void check_wait(void) {
   GET_TIME(&after, &rc);
   if (rc != NO_ERROR || after - before < delay) {
     printf("[apex-time] TIMED_WAIT returned before the requested delay\n");
+    finish();
+  }
+  TIMED_WAIT(0x7fffffffffffffffLL, &rc);
+  if (rc != INVALID_PARAM) {
+    printf("[apex-time] Overflowing TIMED_WAIT returned %d\n", rc);
     finish();
   }
   printf("[apex-time] APEX timed wait completed\n");
@@ -106,6 +144,17 @@ int main(void) {
       .priority = 10, .entry = check_wait, .period = INFINITE_TIME_VALUE};
   if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
     printf("[apex-time] Thread creation failed\n");
+    finish();
+  }
+  attr = (pok_thread_attr_t){
+      .priority = 10, .entry = first_peer, .period = INFINITE_TIME_VALUE};
+  if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
+    printf("[apex-time] Equal-priority peer creation failed\n");
+    finish();
+  }
+  attr.entry = second_peer;
+  if (pok_thread_create(&thread, &attr) != POK_ERRNO_OK) {
+    printf("[apex-time] Second equal-priority peer creation failed\n");
     finish();
   }
   attr = (pok_thread_attr_t){

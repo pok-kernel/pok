@@ -18,6 +18,8 @@
 #include <libc.h>
 #include <types.h>
 
+#include <core/apex-blocking.h>
+#include <core/apex-period-time.h>
 #include <core/debug.h>
 #include <core/error.h>
 #include <core/lockobj.h>
@@ -150,6 +152,21 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
     return POK_ERRNO_OK;
 #endif
 
+  case POK_SYSCALL_APEX_THREAD_CREATE: {
+    CHECK_PTR((void *)args->arg1, sizeof(uint32_t));
+    pok_thread_attr_t attr;
+    CHECK_PTR((void *)args->arg2, sizeof(attr));
+    memcpy(&attr, (const void *)(args->arg2 + infos->base_addr), sizeof(attr));
+    if (attr.stack_size == 0 || attr.stack_size > POK_USER_STACK_SIZE)
+      return POK_ERRNO_PARAM;
+    if (!pok_partition_apex_period_valid((uint8_t)infos->partition,
+                                         attr.period))
+      return POK_ERRNO_SIZE;
+    return pok_partition_thread_create(
+        (uint32_t *)(args->arg1 + infos->base_addr), &attr,
+        (uint8_t)infos->partition);
+  }
+
   case POK_SYSCALL_THREAD_CREATE:
     CHECK_PTR((void *)args->arg1, sizeof(uint32_t));
 
@@ -162,6 +179,26 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 
 #ifdef POK_NEEDS_THREAD_SLEEP
   case POK_SYSCALL_THREAD_SLEEP:
+    if (args->arg2 > 2)
+      return POK_ERRNO_EINVAL;
+    if (args->arg2) {
+      uint64_t delay = (uint64_t)args->arg1 * 1000;
+      if (args->arg2 == 2) {
+        CHECK_PTR((void *)args->arg1, sizeof(delay));
+        memcpy(&delay, (const void *)(args->arg1 + infos->base_addr),
+               sizeof(delay));
+      }
+      if (!pok_apex_can_block())
+        return POK_ERRNO_MODE;
+      if (!delay) {
+        pok_sched_yield_apex();
+        return POK_ERRNO_OK;
+      }
+      uint64_t deadline;
+      if (!pok_apex_time_add(POK_GETTICK(), delay, &deadline))
+        return POK_ERRNO_EINVAL;
+      return pok_thread_sleep_at(deadline);
+    }
     return pok_thread_sleep(args->arg1);
 #endif
 
@@ -172,10 +209,11 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
 
   case POK_SYSCALL_THREAD_PERIOD:
     /* The APEX caller requests the periodic-process mode check. */
-    if (args->arg1 != 0 && (POK_CURRENT_THREAD.period == 0 ||
-                            POK_CURRENT_THREAD.period == INFINITE_TIME_VALUE))
+    if (args->arg1 != 0 &&
+        (!pok_apex_can_block() || POK_CURRENT_THREAD.period == 0 ||
+         POK_CURRENT_THREAD.period == INFINITE_TIME_VALUE))
       return POK_ERRNO_MODE;
-    return pok_sched_end_period();
+    return args->arg1 ? pok_sched_end_period_apex() : pok_sched_end_period();
 
   case POK_SYSCALL_THREAD_SUSPEND:
     return pok_thread_suspend();
@@ -195,8 +233,13 @@ pok_ret_t pok_core_syscall(const pok_syscall_id_t syscall_id,
   case POK_SYSCALL_THREAD_DELAYED_START:
     return pok_thread_delayed_start(args->arg1, args->arg2);
 #if defined(__i386__) || defined(__powerpc__) || defined(__sparc__)
-  case POK_SYSCALL_APEX_DELAYED_START:
-    return pok_thread_delayed_start_apex(args->arg1, args->arg2);
+  case POK_SYSCALL_APEX_DELAYED_START: {
+    uint64_t delay;
+    CHECK_PTR((void *)args->arg2, sizeof(delay));
+    memcpy(&delay, (const void *)(args->arg2 + infos->base_addr),
+           sizeof(delay));
+    return pok_thread_delayed_start_apex(args->arg1, delay);
+  }
 #endif
   case POK_SYSCALL_THREAD_SET_PRIORITY:
     return pok_thread_set_priority(args->arg1, args->arg2);

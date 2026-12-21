@@ -14,6 +14,8 @@
 
 #include <arch.h>
 #include <bsp.h>
+#include <core/apex-blocking.h>
+#include <core/apex-period-time.h>
 #include <core/partition-status-syscall.h>
 #include <core/partition.h>
 #include <core/sched.h>
@@ -614,6 +616,7 @@ uint32_t pok_arm_syscall(uint32_t sp) {
     __attribute__((fallthrough)); /* Keep the startup dormant check. */
   case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:
+  case POK_SYSCALL_APEX_DELAYED_START:
     if (frame->r12 == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK &
                             (1u << POK_CURRENT_THREAD.partition))) {
       current_sp = sp;
@@ -648,27 +651,55 @@ uint32_t pok_arm_syscall(uint32_t sp) {
         !(POK_CONFIG_SMALL_APEX_WORKER_MASK &
           (1u << POK_CURRENT_THREAD.partition)))
       break;
-    if (POK_CURRENT_THREAD.period == 0 ||
+    if (!pok_apex_can_block() || POK_CURRENT_THREAD.period == 0 ||
         POK_CURRENT_THREAD.period == INFINITE_TIME_VALUE) {
       result = POK_ERRNO_MODE;
       break;
     }
     current_sp = sp;
-    frame->r0 = pok_sched_end_period();
+    frame->r0 = pok_sched_end_period_apex();
     return current_sp;
 #endif
 #ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
-  case POK_SYSCALL_THREAD_SLEEP:
-    if (frame->r12 != 2 || frame->r2 != 0 ||
+  case POK_SYSCALL_THREAD_SLEEP: {
+    if (frame->r12 != 2 || frame->r2 > 2 ||
         !(POK_CONFIG_SMALL_THREAD_SLEEP_MASK &
           (1u << POK_CURRENT_THREAD.partition)))
       break;
+    uint64_t delay = (uint64_t)addr * 1000;
+    if (frame->r2 == 2) {
+      if (addr % _Alignof(uint64_t) ||
+          !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(delay))) {
+        result = POK_ERRNO_EINVAL;
+        break;
+      }
+      delay = *(const uint64_t *)addr;
+    }
+    if (frame->r2 && !pok_apex_can_block()) {
+      result = POK_ERRNO_MODE;
+      break;
+    }
     current_sp = sp;
     frame->r0 = POK_ERRNO_OK;
+    if (frame->r2 && !delay) {
+      pok_sched_yield_apex();
+      return current_sp;
+    }
+    const uint64_t now = POK_GETTICK();
+    uint64_t deadline;
+    if (frame->r2) {
+      if (!pok_apex_time_add(now, delay, &deadline)) {
+        result = POK_ERRNO_EINVAL;
+        break;
+      }
+    } else {
+      deadline = now + delay;
+    }
     POK_CURRENT_THREAD.timer_sleep = TRUE;
-    pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)addr * 1000);
+    pok_sched_lock_current_thread_timed(deadline);
     pok_sched_thread(TRUE);
     return current_sp;
+  }
 #endif
   case POK_SYSCALL_GETTICK:
     if (frame->r12 != 2 || (addr & 7u) ||

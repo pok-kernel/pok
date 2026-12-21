@@ -16,11 +16,11 @@ target:
 
 partitions:
     - name: pr1
-      features: [console, libc, shutdown]
+      features: [console, libc, shutdown, arinc653_time]
       mutexes: 2
       scheduler: static
       threads:
-          count: 4
+          count: 5
           features: [sleep, suspend]
       size: 130kB
       objects: ["main.o"]

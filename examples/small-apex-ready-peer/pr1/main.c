@@ -37,6 +37,26 @@ static bool_t peer_state(PROCESS_STATE_TYPE state) {
 
 static void controller(void) {
   RETURN_CODE_TYPE rc;
+  PROCESS_ATTRIBUTE_TYPE late = {
+      .ENTRY_POINT = controller,
+      .BASE_PRIORITY = 10,
+      .PERIOD = INFINITE_TIME_VALUE,
+      .TIME_CAPACITY = INFINITE_TIME_VALUE,
+      .STACK_SIZE = 2048,
+      .DEADLINE = SOFT,
+      .NAME = "late",
+  };
+  PROCESS_ID_TYPE rejected_id = -1;
+  CREATE_PROCESS(&late, &rejected_id, &rc);
+  if (rc != INVALID_MODE || rejected_id != -1)
+    goto failed;
+  PROCESS_ID_TYPE self;
+  GET_MY_ID(&self, &rc);
+  if (rc != NO_ERROR)
+    goto failed;
+  STOP(self, &rc);
+  if (rc != INVALID_PARAM)
+    goto failed;
   START(peer_id, &rc);
   if (rc != NO_ERROR || !peer_state(READY))
     goto failed;
@@ -66,6 +86,30 @@ static void controller(void) {
     goto failed;
   TIMED_WAIT(3000000, &rc);
   if (rc != NO_ERROR || peer_runs != 1)
+    goto failed;
+  START(peer_id, &rc);
+  if (rc != NO_ERROR || !peer_state(READY))
+    goto failed;
+  SUSPEND(peer_id, &rc);
+  if (rc != NO_ERROR || !peer_state(WAITING))
+    goto failed;
+  STOP(peer_id, &rc);
+  if (rc != NO_ERROR || !peer_state(DORMANT))
+    goto failed;
+  TIMED_WAIT(3000000, &rc);
+  if (rc != NO_ERROR || peer_runs != 1)
+    goto failed;
+  START(peer_id, &rc);
+  if (rc != NO_ERROR || !peer_state(READY))
+    goto failed;
+  TIMED_WAIT(0, &rc);
+  if (rc != NO_ERROR || peer_runs != 1 || !peer_state(READY))
+    goto failed;
+  SET_PRIORITY(peer_id, 10, &rc);
+  if (rc != NO_ERROR || peer_runs != 1)
+    goto failed;
+  TIMED_WAIT(0, &rc);
+  if (rc != NO_ERROR || peer_runs != 2 || !peer_state(DORMANT))
     goto failed;
   printf("[apex-process] Ready-peer suspend, resume and stop verified\n");
   pok_shutdown();

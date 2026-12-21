@@ -249,6 +249,16 @@ static void observe(void) {
   receive();
 #elif defined(POK_FRAMED_SUSPEND_TEST)
   RETURN_CODE_TYPE rc;
+#ifdef POK_FRAMED_PERIODIC_PEER_TEST
+  SUSPEND(receiver, &rc);
+  smoke_check(rc == INVALID_MODE, "SUSPEND of periodic framed receiver");
+  RESUME(receiver, &rc);
+  smoke_check(rc == INVALID_MODE, "RESUME of periodic framed receiver");
+  check_status(0, 1);
+#else
+  RESUME(receiver, &rc);
+  smoke_check(rc == NO_ACTION, "RESUME of unsuspended framed receiver");
+  check_status(0, 1);
   SUSPEND(receiver, &rc);
   smoke_check(rc == NO_ERROR,
               "SUSPEND rejected a blocked framed APEX receiver");
@@ -256,6 +266,7 @@ static void observe(void) {
   RESUME(receiver, &rc);
   smoke_check(rc == NO_ERROR, "resume framed receiver");
   check_status(0, 1);
+#endif
   waiter_seen = TRUE;
 #ifdef POK_YAML_FRAMED_STARTUP
   for (;;)
@@ -339,6 +350,9 @@ static void receive(void) {
   RECEIVE_QUEUING_MESSAGE(id, 1000000, payload, &length, &rc);
   smoke_check(rc == TIMED_OUT && length == 0,
               "receive can wait on a cleared destination");
+#endif
+#ifdef POK_FRAMED_PERIODIC_PEER_TEST
+  printf("[local] APEX queue periodic receiver stayed queued\n");
 #endif
   printf("[local] APEX queue status, waiter and FIFO verified\n");
 #if defined(__powerpc__) || defined(__sparc__)
@@ -436,7 +450,9 @@ int main(void) {
   start_framed_worker(receive, "first", 42);
 #endif
 #else
-#ifdef POK_FRAMED_LIFECYCLE_TEST
+#ifdef POK_FRAMED_PERIODIC_PEER_TEST
+  receiver = start_framed_worker_with_period(receive, "receiver", 42, 40000000);
+#elif defined(POK_FRAMED_LIFECYCLE_TEST)
   receiver = start_framed_worker(receive, "receiver", 42);
 #else
   start_framed_worker(receive, "receiver", 42);

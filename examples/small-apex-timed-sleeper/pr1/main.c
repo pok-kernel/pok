@@ -22,12 +22,13 @@ static PROCESS_ID_TYPE peer_id;
 static volatile unsigned int peer_runs;
 
 static volatile bool_t entered;
+static bool_t long_wait;
 static const SYSTEM_TIME_TYPE sleep_ns = 12000000;
 
 static void peer(void) {
   RETURN_CODE_TYPE rc;
   entered = TRUE;
-  TIMED_WAIT(sleep_ns, &rc);
+  TIMED_WAIT(long_wait ? 4294967296001LL : sleep_ns, &rc);
   if (rc == NO_ERROR)
     ++peer_runs;
   STOP_SELF();
@@ -52,6 +53,9 @@ static void controller(void) {
     TIMED_WAIT(3000000, &rc);
     if (rc != NO_ERROR || !entered || peer_runs || !peer_state(WAITING))
       goto failed;
+    RESUME(peer_id, &rc);
+    if (rc != NO_ACTION || !peer_state(WAITING))
+      goto failed;
     SUSPEND(peer_id, &rc);
     if (rc != NO_ERROR)
       goto failed;
@@ -75,6 +79,20 @@ static void controller(void) {
         goto failed;
     }
   }
+  TIMED_WAIT(0x7fffffffffffffffLL, &rc);
+  if (rc != INVALID_PARAM)
+    goto failed;
+  long_wait = TRUE;
+  entered = FALSE;
+  START(peer_id, &rc);
+  if (rc != NO_ERROR)
+    goto failed;
+  TIMED_WAIT(3000000, &rc);
+  if (rc != NO_ERROR || !entered || peer_runs != 1 || !peer_state(WAITING))
+    goto failed;
+  STOP(peer_id, &rc);
+  if (rc != NO_ERROR || !peer_state(DORMANT))
+    goto failed;
   printf("[apex-process] Timed sleeper cancellation and resume verified\n");
   pok_shutdown();
 failed:

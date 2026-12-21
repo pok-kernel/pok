@@ -20,6 +20,7 @@
 
 #include <arch.h>
 #include <bsp.h>
+#include <core/apex-period-time.h>
 #include <core/debug.h>
 #include <core/error.h>
 #include <core/instrumentation.h>
@@ -45,6 +46,23 @@
  */
 pok_partition_t pok_partitions[POK_CONFIG_NB_PARTITIONS];
 uint32_t current_threads[POK_CONFIG_NB_PROCESSORS];
+
+static uint64_t configured_partition_period(uint8_t pid) {
+#ifdef POK_CONFIG_PARTITIONS_PERIODS
+  static const uint64_t periods[POK_CONFIG_NB_PARTITIONS] =
+      POK_CONFIG_PARTITIONS_PERIODS;
+  return periods[pid];
+#else
+  (void)pid;
+  return 0;
+#endif
+}
+
+bool_t pok_partition_apex_period_valid(uint8_t pid, uint64_t period) {
+  const uint64_t configured = configured_partition_period(pid);
+  return !configured || period == (uint64_t)INFINITE_TIME_VALUE ||
+         (period > 0 && period % configured == 0);
+}
 
 uint8_t pok_partitions_index = 0;
 
@@ -222,7 +240,10 @@ pok_ret_t pok_partition_init() {
         pok_partitions[i].thread_index_low +
         ((uint32_t[])POK_CONFIG_PARTITIONS_NTHREADS)[i];
     pok_partitions[i].activation = 0;
-    pok_partitions[i].period = POK_CONFIG_SCHEDULING_MAJOR_FRAME;
+    const uint64_t configured_period = configured_partition_period(i);
+    pok_partitions[i].period = configured_period
+                                   ? configured_period
+                                   : POK_CONFIG_SCHEDULING_MAJOR_FRAME;
     pok_partitions[i].thread_index = 0;
     pok_partitions[i].thread_main = 0;
     pok_partitions[i].thread_main_proc = get_default_proc_real_id(i);
@@ -300,12 +321,70 @@ pok_ret_t pok_partition_set_mode(const uint8_t pid,
       return POK_ERRNO_PARTITION_MODE;
     }
 
+    /* Validate pending APEX timings before making NORMAL visible. */
+    const uint64_t now = POK_GETTICK();
+#ifdef POK_CONFIG_SCHEDULING_PERIODIC_STARTS
+    uint64_t periodic_base = 0;
+    bool_t have_periodic_base = FALSE;
+#endif
+    for (uint32_t j = pok_partitions[pid].thread_index_low;
+         j < pok_partitions[pid].thread_index_high; ++j) {
+      const pok_thread_t *pending = &pok_threads[j];
+      if (pending->state != POK_STATE_DELAYED_START)
+        continue;
+      uint64_t base = now;
+      if (pending->period != INFINITE_TIME_VALUE) {
+#ifdef POK_CONFIG_SCHEDULING_PERIODIC_STARTS
+        if (!have_periodic_base &&
+            !pok_sched_apex_processing_start(pid, now, &periodic_base))
+          goto invalid_start_time;
+        have_periodic_base = TRUE;
+        base = periodic_base;
+#else
+        continue;
+#endif
+      } else if (!pending->apex_start_pending) {
+        continue;
+      }
+      uint64_t release;
+      if (!pok_apex_time_add(base, pending->wakeup_time, &release) ||
+          (pending->time_capacity >= 0 &&
+           !pok_apex_time_add(release, pending->time_capacity, &release)))
+        goto invalid_start_time;
+    }
+
     pok_partitions[pid].mode = mode; /* Here, we change the mode */
 
     pok_thread_t *thread;
     unsigned int i;
     for (i = 0; i < pok_partitions[pid].nthreads; i++) {
       thread = &(pok_threads[POK_CURRENT_PARTITION.thread_index_low + i]);
+      if (thread->state == POK_STATE_DELAYED_START &&
+          thread->period == INFINITE_TIME_VALUE && thread->apex_start_pending) {
+        const bool_t delayed = thread->wakeup_time != 0;
+        thread->wakeup_time += now;
+        thread->end_time = thread->time_capacity < 0
+                               ? (uint64_t)INFINITE_TIME_VALUE
+                               : thread->wakeup_time + thread->time_capacity;
+        thread->apex_start_pending = delayed;
+        if (delayed)
+          thread->state = POK_STATE_WAITING;
+        else
+          pok_sched_unlock_thread(pok_partitions[pid].thread_index_low + i);
+        continue;
+      }
+#ifdef POK_CONFIG_SCHEDULING_PERIODIC_STARTS
+      if (thread->state == POK_STATE_DELAYED_START &&
+          thread->period != INFINITE_TIME_VALUE) {
+        thread->next_activation = periodic_base + thread->wakeup_time;
+        thread->end_time =
+            thread->time_capacity < 0
+                ? (uint64_t)INFINITE_TIME_VALUE
+                : thread->next_activation + thread->time_capacity;
+        thread->state = POK_STATE_WAIT_NEXT_ACTIVATION;
+        continue;
+      }
+#endif
       if ((long long)thread->period == INFINITE_TIME_VALUE) {
         if (thread->state ==
             POK_STATE_DELAYED_START) { // delayed start, the delay is in the
@@ -352,6 +431,10 @@ pok_ret_t pok_partition_set_mode(const uint8_t pid,
      * the other threads.
      */
     break;
+
+  invalid_start_time:
+    pok_partition_error(pid, POK_ERROR_KIND_ILLEGAL_REQUEST);
+    return POK_ERRNO_PARTITION_MODE;
 
   case POK_PARTITION_MODE_STOPPED:
 
@@ -434,6 +517,15 @@ pok_ret_t pok_current_partition_get_period(uint64_t *period) {
 }
 
 pok_ret_t pok_current_partition_get_duration(uint64_t *duration) {
+#ifdef POK_CONFIG_PARTITIONS_DURATIONS
+  static const uint64_t durations[POK_CONFIG_NB_PARTITIONS] =
+      POK_CONFIG_PARTITIONS_DURATIONS;
+  const uint8_t pid = POK_SCHED_CURRENT_PARTITION;
+  if (configured_partition_period(pid)) {
+    *duration = durations[pid];
+    return POK_ERRNO_OK;
+  }
+#endif
   extern uint8_t pok_sched_slots_allocation[POK_CONFIG_SCHEDULING_NBSLOTS];
   uint64_t total = 0;
   for (uint32_t slot = 0; slot < POK_CONFIG_SCHEDULING_NBSLOTS; ++slot) {

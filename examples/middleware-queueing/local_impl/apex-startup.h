@@ -15,13 +15,14 @@
 #include <arinc653/partition.h>
 #include <arinc653/process.h>
 
-static PROCESS_ID_TYPE start_framed_worker(void (*entry)(void),
-                                           const char *name,
-                                           PRIORITY_TYPE priority) {
+static PROCESS_ID_TYPE
+start_framed_worker_with_period(void (*entry)(void), const char *name,
+                                PRIORITY_TYPE priority,
+                                SYSTEM_TIME_TYPE period) {
   PROCESS_ATTRIBUTE_TYPE attr = {
       .ENTRY_POINT = entry,
       .BASE_PRIORITY = priority,
-      .PERIOD = INFINITE_TIME_VALUE,
+      .PERIOD = period,
       .TIME_CAPACITY = INFINITE_TIME_VALUE,
       .STACK_SIZE = 2048,
       .DEADLINE = SOFT,
@@ -35,4 +36,11 @@ static PROCESS_ID_TYPE start_framed_worker(void (*entry)(void),
   START(id, &rc);
   smoke_check(rc == NO_ERROR, "start APEX framed worker");
   return id;
+}
+
+static inline PROCESS_ID_TYPE start_framed_worker(void (*entry)(void),
+                                                  const char *name,
+                                                  PRIORITY_TYPE priority) {
+  return start_framed_worker_with_period(entry, name, priority,
+                                         INFINITE_TIME_VALUE);
 }

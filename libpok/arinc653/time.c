@@ -17,35 +17,30 @@
 #include <arinc653/time.h>
 #include <arinc653/types.h>
 
-#include "time-conversion.h"
-
 #include <core/thread.h>
 #include <core/time.h>
 #include <types.h>
 
 #if !defined(POK_ARCH_ARM) || defined(POK_NEEDS_THREAD_SLEEP)
 void TIMED_WAIT(SYSTEM_TIME_TYPE delay_time, RETURN_CODE_TYPE *return_code) {
-  /* The sleep syscall accepts an unsigned 32-bit delay in microseconds.
-   * Keep zero unchanged, but never round a positive delay down. */
-  if (delay_time < 0 || delay_time > 0xffffffffLL * 1000) {
+  if (delay_time < 0) {
     *return_code = INVALID_PARAM;
     return;
   }
-  pok_time_t delay_us = apex_ns_to_us_ceil(delay_time);
-  *return_code = (RETURN_CODE_TYPE)pok_thread_sleep(delay_us);
+  const pok_ret_t result = pok_thread_sleep_apex(delay_time);
+  *return_code = result == POK_ERRNO_OK     ? NO_ERROR
+                 : result == POK_ERRNO_MODE ? INVALID_MODE
+                                            : INVALID_PARAM;
 }
 
 #endif
 
 #if !defined(POK_ARCH_ARM) || defined(POK_NEEDS_THREAD_SLEEP)
 void PERIODIC_WAIT(RETURN_CODE_TYPE *return_code) {
-  pok_ret_t core_ret;
-  core_ret = pok_thread_period_apex();
-  if (core_ret == POK_ERRNO_MODE) {
-    *return_code = INVALID_MODE;
-    return;
-  }
-  *return_code = (RETURN_CODE_TYPE)core_ret;
+  const pok_ret_t result = pok_thread_period_apex();
+  *return_code = result == POK_ERRNO_OK     ? NO_ERROR
+                 : result == POK_ERRNO_MODE ? INVALID_MODE
+                                            : INVALID_CONFIG;
 }
 
 #endif

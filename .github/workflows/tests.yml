@@ -212,7 +212,7 @@ jobs:
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-timed-sleeper-qemu
 
       - name: Test APEX delayed worker starts
-        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-delayed-start-qemu small-apex-periodic-start-qemu small-apex-restart-delay-qemu
+        run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-delayed-start-qemu small-apex-periodic-start-qemu small-apex-restart-delay-qemu small-apex-start-overflow-qemu small-apex-start-overflow-periodic-qemu
 
       - name: Test APEX buffer polling
         run: /usr/bin/meson test -C build-pico2-qemu --print-errorlogs small-apex-buffer-qemu
@@ -247,6 +247,7 @@ jobs:
           yaml-framed-queue-probe-qemu
           yaml-framed-queue-stop-probe-qemu
           yaml-framed-queue-suspend-probe-qemu
+          yaml-framed-queue-periodic-peer-probe-qemu
           yaml-framed-queue-sender-stop-probe-qemu
           yaml-framed-queue-sender-suspend-probe-qemu
           yaml-framed-queue-restart-probe-qemu
@@ -295,7 +296,7 @@ jobs:
         run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-timed-sleeper-qemu
 
       - name: Test APEX delayed worker starts
-        run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-delayed-start-qemu small-apex-periodic-start-qemu small-apex-restart-delay-qemu
+        run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-delayed-start-qemu small-apex-periodic-start-qemu small-apex-restart-delay-qemu small-apex-start-overflow-qemu small-apex-start-overflow-periodic-qemu
 
       - name: Test APEX buffer polling
         run: /usr/bin/meson test -C build-pico2-riscv-qemu --print-errorlogs small-apex-buffer-qemu
@@ -330,6 +331,7 @@ jobs:
           yaml-framed-queue-probe-qemu
           yaml-framed-queue-stop-probe-qemu
           yaml-framed-queue-suspend-probe-qemu
+          yaml-framed-queue-periodic-peer-probe-qemu
           yaml-framed-queue-sender-stop-probe-qemu
           yaml-framed-queue-sender-suspend-probe-qemu
           yaml-framed-queue-restart-probe-qemu

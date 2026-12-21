@@ -16,6 +16,7 @@
 #include <arch.h>
 #include <arinc653/error.h>
 #include <arinc653/partition.h>
+#include <arinc653/time.h>
 #include <core/partition.h>
 #include <core/shutdown.h>
 #include <core/thread.h>
@@ -44,6 +45,15 @@ static void handle_error(void) {
   ERROR_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
 
+  TIMED_WAIT(1000000, &rc);
+  if (rc != INVALID_MODE)
+    fail("error handler timed wait was not rejected");
+  TIMED_WAIT(0, &rc);
+  if (rc != INVALID_MODE)
+    fail("error handler zero wait was not rejected");
+  PERIODIC_WAIT(&rc);
+  if (rc != INVALID_MODE)
+    fail("error handler periodic wait was not rejected");
   GET_ERROR_STATUS(&status, &rc);
   if (rc == NO_ACTION)
     fail("handler dispatched without an error");

@@ -239,3 +239,320 @@ or unowned ports. INVALID_MODE remains appropriate for the wrong
 direction on an existing port. FIFO and PRIORITY fixtures on all six
 targets reject send, receive, status and clear before creation and check
 that rejected receive and status calls do not overwrite outputs.
+
+### Time wait caller eligibility
+
+Part 1-5 §3.4.2.1 and §3.4.2.2 prohibit TIMED_WAIT and PERIODIC_WAIT in
+an error handler or while the caller owns a mutex. The APEX paths now
+check caller eligibility before scheduling a wait (including a zero
+TIMED_WAIT), without changing the native sleep API. The recovery
+fixtures assert INVALID_MODE for all three calls on all six targets.
+The conversion unit test also verifies the return-code translation.
+A dedicated ceiling-mutex caller regression and a zero-delay
+same-priority scheduling regression remain open.
+
+### Zero-delay TIMED_WAIT
+
+Part 1-5 §3.4.2.1 requires a zero delay to yield to ready peers of the
+same current priority, not to start a timer wait. The APEX syscall now
+uses a shared local dispatch operation on all six targets. The caller
+remains runnable, FIFO policies place it behind its same-priority peers,
+and a lower-priority peer alone does not force a switch. Native zero-delay
+sleep is unchanged.
+
+The x86, PReP, and LEON3 time fixtures verify an equal-priority handoff
+under both FIFO and round-robin. The STM32L475 and two Pico 2 ready-peer
+fixtures distinguish a lower-priority ready peer from a same-priority
+one. All twelve focused checks passed, including the three existing
+small-port timed-sleeper controls. The follow-up three-process regression verifies that both ready
+equal-priority peers run before the first caller resumes. It passed under
+FIFO and round-robin on x86, PReP, and LEON3 without changing the transcript.
+
+The ceiling-mutex fixture now also verifies time-wait rejection on x86,
+PReP and LEON3. A periodic process acquires a native ceiling mutex and
+checks that positive and zero TIMED_WAIT and PERIODIC_WAIT all return
+INVALID_MODE before releasing it. Its periodic configuration ensures
+the PERIODIC_WAIT assertion exercises the owner check rather than the
+aperiodic-process check. The original mutex transcript is unchanged.
+The small-port deployments do not expose this ceiling-mutex fixture;
+this evidence is not a claim of APEX mutex service support.
+
+### Periodic wait time bounds
+
+Part 1-5 §3.4.2.2 requires PERIODIC_WAIT to return INVALID_CONFIG when
+the release/deadline calculation is out of range. The APEX path checks
+the next release and finite deadline against the signed nanosecond range
+before changing the process state. Native period-end behavior is
+unchanged. Host unit tests cover overdue release alignment, the exact
+boundary, release and deadline overflow, and return-code translation.
+Normal periodic-wait regressions passed on all six QEMU targets;
+overflow was checked in the unit tests, not by advancing guest clocks.
+
+### Timed wait deadline bounds
+
+Part 1-5 §3.4.2.1 requires INVALID_PARAM when the delay is out of range.
+For positive APEX waits, all six targets now check that adding the
+rounded delay to the current time fits the signed nanosecond clock
+before blocking. Native sleep and the APEX zero-delay yield are
+unchanged. Host tests verify the exact limit, overflow, and return-code
+translation. Normal timing regressions passed on all six QEMU targets;
+overflow was tested in the host unit tests rather than in a running guest.
+
+### Periodic start from NORMAL
+
+Part 1-5 §3.3.2.7–8 requires a started periodic process to wait for its
+first release. The generic APEX start path previously set a release time
+but left the process dormant. It now enters the scheduler's release-wait
+state, as the small ports already did. The generic process fixture
+observes WAITING and verifies both the first release and a subsequent
+PERIODIC_WAIT. That fixture and the small-port start controls passed.
+First-release alignment to a configured processing-start window
+(§2.3.1.3 and §2.3.2.2.1.3) remains open.
+
+### Start deadline bounds
+
+In NORMAL mode, APEX START and DELAYED_START now check the computed
+release and finite deadline before resetting context or changing state.
+An out-of-range calculation returns INVALID_CONFIG. DELAYED_START also
+rejects a periodic delay greater than or equal to the period, comparing
+the original nanosecond value before conversion. Native start semantics
+are unchanged.
+
+The six-target fixtures exercise deadline overflow from a large finite
+capacity and verify that the rejected process remains DORMANT. They
+also exercise the equal-to-period rejection and successful starts.
+Processing-start window alignment and deadline calculation on entry
+to NORMAL remain separate audit items.
+
+### Periodic processing-start window metadata
+
+Part 1-5 §2.3.1.3 and §2.3.2.3 require periodic first releases to use
+designated partition windows. YAML deployments can now mark a slot
+`periodic_start: true`. If any slot declares the field, all scheduled
+partitions must have at least one marked slot and the positive slot
+durations must span the major frame. Legacy YAML emits no new metadata.
+A host-tested helper selects the next marked window, including frame
+wraparound, and rejects an out-of-range timestamp.
+
+Periodic APEX START and DELAYED_START invoked in NORMAL now use the next
+marked window as the base for the first release. The requested delay is
+added to that base, then the existing deadline bounds are checked before
+changing the process state. Deployments without the metadata retain the
+previous behavior.
+
+The x86, PReP, and LEON3 process fixtures verify that both calls wait for
+a marked window after an unmarked slot, and that the next PERIODIC_WAIT
+still works. The STM32L475 and both Pico 2 periodic fixtures verify the
+marked-window release for DELAYED_START and the next PERIODIC_WAIT.
+Unmarked aperiodic start controls passed on all three targets as well.
+In marked deployments, pending periodic starts on entry to NORMAL use
+the same window base. The transition validates their first releases and
+finite deadlines before changing mode; overflow is reported to partition
+health monitoring as ILLEGAL_REQUEST. STM32L475 and both Pico 2 fixtures
+exercise the delayed startup release directly. The x86, PReP, and LEON3
+process fixtures directly verify a zero-delay START issued during
+initialization, including the first marked release and the following
+PERIODIC_WAIT.
+
+Aperiodic APEX starts pending on entry to NORMAL now share one transition
+timestamp, validate release and finite deadline bounds before changing
+mode, and set infinite deadlines explicitly. Native aperiodic starts are
+unchanged. STM32L475 and both Pico 2 modes checked a finite delayed-start
+deadline via GET_PROCESS_STATUS. x86, PReP, and LEON3 checked the infinite
+deadline after START.
+
+The startup-overflow fixtures on x86, PReP, and LEON3 verify that both
+aperiodic DELAYED_START and periodic DELAYED_START with an overflowing
+finite deadline report ILLEGAL_REQUEST to the partition health-monitor
+callback before entering NORMAL. The periodic case uses a finite period
+and capacity that fit on their own but exceed the deadline range when
+added to the marked first release. With the test callback returning,
+the guest observes INVALID_MODE and its original initialization mode.
+STM32L475 and Pico 2 in Cortex-M33 and Hazard3 modes pass both cases
+using the same guest, callback, and expected transcript. These are QEMU
+checks with a test callback, not hardware recovery tests.
+
+### Full-width APEX start delay
+
+The six configured APEX implementations now pass the original 64-bit
+nanosecond delay to the scheduler. They no longer reject delays above
+the native 32-bit microsecond limit or round APEX delays to microseconds.
+The native delayed-start interface retains its microsecond ABI.
+
+All six targets verify that a 4,294,967,296,001 ns delay is accepted
+and leaves the process WAITING. The x86, PReP, and LEON3 fixture uses
+infinite capacity; STM32L475 and both Pico 2 modes use a finite capacity
+and check that the public deadline matches the delay plus capacity
+within the clock readings bracketing the call. All six targets verify
+that the same delay with a very large finite capacity reaches the
+deadline check and returns INVALID_CONFIG. These tests do not wait for
+the long delay to expire.
+
+### STOP before a scheduled release
+
+Part 1-5 §3.3.2.9 requires STOP to cancel the target process's timers.
+The APEX stop path now accepts a process waiting for a delayed start
+or a periodic release. It still routes IPC waits through their dedicated
+cancellation paths. The delayed-start marker is cleared after release
+or stop so it cannot make a later unrelated wait eligible.
+
+All six targets verify cancellation of an aperiodic first release, no
+execution at the canceled deadline, DORMANT status, NO_ACTION on a
+second STOP, and a successful subsequent delayed start. STM32L475 and
+both Pico 2 modes also exercise cancellation of a periodic first release.
+All six targets also verify STOP during partition initialization:
+canceling a pending delayed start leaves the process DORMANT, a repeat
+returns NO_ACTION, and the canceled process's otherwise overflowing
+deadline does not prevent entry to NORMAL.
+
+### STOP of the caller or a suspended peer
+
+Part 1-5 §3.3.2.9 makes STOP on the caller INVALID_PARAM; STOP_SELF
+is a separate service. STOP of an ordinarily suspended peer succeeds
+and leaves it DORMANT. The process and ready-peer fixtures verify both
+cases on all six QEMU targets, including that the caller continues and
+the stopped peer does not run. Existing ready-peer STOP and STOP_SELF
+assertions still pass.
+
+### RESUME of ordinary processes and timer waits
+
+Part 1-5 §3.3.2.7 specifies NO_ACTION for an unsuspended aperiodic
+process, INVALID_MODE for a dormant or periodic process, and
+INVALID_PARAM for the caller's own ID. The ordinary worker path now
+distinguishes these cases from a genuinely suspended timer wait.
+
+All six targets verify NO_ACTION for an unsuspended TIMED_WAIT sleeper
+and INVALID_MODE for a periodic process awaiting its first release.
+The STM32L475 and Pico 2 fixtures also directly verify NO_ACTION for an
+unsuspended aperiodic delayed start. IPC-specific return codes and
+faulted processes are separate audit items.
+
+### RESUME of unsuspended IPC waiters
+
+Part 1-5 §3.3.2.7 specifies NO_ACTION when an aperiodic waiter was not
+suspended. The direct event and framed FIFO paths now return that result
+without changing the pending wait. The shared event lifecycle checks
+this on all six QEMU targets. The framed receiver suspension fixture
+checks both the result and the unchanged waiter count on STM32L475
+and both Pico 2 modes. The semaphore lifecycle fixtures now directly
+verify NO_ACTION and unchanged WAITING state for an unsuspended
+semaphore waiter on all six targets. The existing grant checks still
+pass; no semaphore runtime change was needed.
+
+### SUSPEND and RESUME during an aperiodic delayed start
+
+Part 1-5 §3.3.2.6–7 allows suspending an aperiodic process waiting on a
+delayed start. Resuming it before its release leaves the original
+delay pending. The scheduler now recognizes these waits in the existing
+suspended-timer path, without changing periodic eligibility.
+
+All six QEMU targets verify successful suspension, NO_ACTION on repeat
+suspension, and continued WAITING after an early RESUME. They also verify
+that a pending periodic start still rejects suspension. The process
+and restart fixtures now also verify that an aperiodic process stays
+WAITING beyond its suspended release and runs only after RESUME on all
+six targets. No runtime change was needed for the expiry case.
+
+### Periodic eligibility on IPC suspend and resume
+
+The direct event and framed FIFO dispatchers now reject SUSPEND and
+RESUME for a periodic process, matching the ordinary scheduler path
+(Part 1-5 §3.3.2.6–7). The shared event fixture verifies INVALID_MODE
+for both calls on a periodic process already blocked on the event,
+and verifies that the wait remains intact until STOP, on all six QEMU
+targets. Framed FIFO and semaphore lifecycle controls passed on
+STM32L475 and both Pico 2 modes. A separate periodic FIFO variant now
+verifies INVALID_MODE for both calls, one receiver still queued, and
+subsequent delivery of both frames in order on all three direct targets.
+The aperiodic FIFO suspension case remains unchanged.
+
+### SUSPEND of a ceiling-mutex owner or waiter
+
+The APEX SUSPEND kernel path now checks tracked ceiling-mutex ownership
+and queue membership before changing the target's state, as required by
+Part 1-5 §3.3.2.6. The ceiling fixture uses the APEX syscall selector
+with native thread IDs to verify INVALID_MODE for a sleeping owner and
+a contending waiter on x86, PReP, and LEON3. The original owner priority,
+handoff, and restoration assertions still pass. This does not claim
+coverage for mutex types whose ownership is not tracked, or for ports
+that do not expose the ceiling-mutex fixture.
+
+### CREATE_PROCESS timing attribute validation
+
+Part 1-5 §3.3.2.3 requires INVALID_PARAM for out-of-range timing
+attributes and for a time capacity greater than the finite process
+period. POK now rejects periods or capacities below the infinite
+sentinel and finite capacities greater than a positive period, before
+allocating a process. All six QEMU targets check these three cases,
+verify that the output ID is unchanged, and proceed with valid
+process creation. Partition-period multiples remain a separate audit item.
+
+The process and ready-peer fixtures also verify INVALID_MODE when
+creating a uniquely named process with valid attributes in NORMAL,
+with a free slot available and the output ID left unchanged. This
+passes on all six QEMU targets using the existing kernel mode guard.
+
+### CREATE_PROCESS stack-size validation
+
+Part 1-5 §3.3.2.3 requires INVALID_PARAM for out-of-range stack sizes.
+The shared wrapper rejects zero. The reference targets now check their
+fixed slot limit at the APEX syscall boundary; STM32L475 and Pico 2
+already check their configured slot limits. Native creation and the
+fixed slot allocation policy are unchanged. All six QEMU targets
+reject zero and an oversized request without changing the output ID,
+then successfully create the valid processes.
+
+GET_PROCESS_STATUS now reports the accepted STACK_SIZE attribute rather
+than the implementation's slot size. All six QEMU targets check a
+1,536-byte request while the process is DORMANT. Native thread status
+still reports the allocation size; allocation itself is unchanged.
+
+Partition-period multiple validation is still open. POK currently
+initializes each partition's reported period from the major frame;
+the YAML processing-start markers do not specify a separate partition
+period. Enforcing a major-frame multiple without reviewing that model
+would reject existing fixtures that use shorter process periods.
+
+YAML now supports an optional `partitions[].period` independent of the
+major frame. The generator accepts positive periods within the APEX time
+range that divide the major frame. It emits PARTITIONS_PERIODS only
+when explicitly configured, with zero entries for omitted periods.
+Doctests verify metadata emission and rejection of invalid periods;
+an existing marked deployment generates a byte-identical legacy header.
+The kernel now uses explicit period metadata for GET_PARTITION_STATUS
+and rejects a finite CREATE_PROCESS period that is not a multiple with
+INVALID_CONFIG. Deployments without an explicit period retain their
+legacy reporting and creation behavior. All six QEMU targets reject
+a nonmultiple without modifying the output ID, then create and run a
+valid periodic process. The fixtures now also verify
+GET_PARTITION_STATUS with a period shorter than the major frame:
+100 ms versus 200 ms on x86, PReP, and LEON3, and 40 ms versus 80 ms
+on STM32L475 and both Pico 2 modes.
+
+For explicitly configured shorter periods, the YAML generator requires
+one regularly spaced periodic_start window per period. Generator
+tests cover a valid cadence, missing markers, and incorrect spacing.
+For an explicit period, GET_PARTITION_STATUS now reports DURATION per
+period instead of summing the major frame. With no separate duration
+declaration, the YAML generator derives the minimum allocation across
+the marked periods, counting window overlaps across frame wraparound.
+Legacy partitions without an explicit period keep their major-frame
+allocation. Generator tests cover unequal allocations and wraparound;
+QEMU tests on all six targets verify the reported duration with two
+partition periods per major frame.
+
+### Full-width APEX timed waits
+
+TIMED_WAIT now forwards the original nonnegative 64-bit nanosecond
+delay. The checked sleep dispatchers validate the wake-up deadline
+before blocking. Native microsecond sleep, the legacy APEX syscall flag,
+and zero-delay yielding are unchanged.
+
+The host wrapper test checks exact forwarding, including one nanosecond
+and a value above the old native limit. The STM32L475 and Pico 2
+timed-sleeper fixtures directly verify that a wait above that limit
+blocks and can be canceled. The x86, PReP, and LEON3 process fixture
+now also observes a long APEX waiter in WAITING and verifies that STOP
+moves it to DORMANT without letting the wait return. All six targets
+verify rejection of an overflowing wake-up deadline. No test waits
+for the long delay to expire.

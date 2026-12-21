@@ -18,14 +18,16 @@
 
 static unsigned int sleeps;
 static pok_time_t last_delay;
+static pok_ret_t sleep_result = POK_ERRNO_OK;
+static pok_ret_t period_result = POK_ERRNO_OK;
 
-pok_ret_t pok_thread_sleep(pok_time_t us) {
+pok_ret_t pok_thread_sleep_apex(pok_time_t ns) {
   ++sleeps;
-  last_delay = us;
-  return POK_ERRNO_OK;
+  last_delay = ns;
+  return sleep_result;
 }
 
-pok_ret_t pok_thread_period_apex(void) { return POK_ERRNO_OK; }
+pok_ret_t pok_thread_period_apex(void) { return period_result; }
 
 pok_ret_t pok_time_get(pok_time_t *ns) {
   *ns = 0;
@@ -38,22 +40,34 @@ int main(void) {
   if (rc != NO_ERROR || sleeps != 1 || last_delay != 0)
     return 1;
   TIMED_WAIT(2000, &rc);
-  if (rc != NO_ERROR || sleeps != 2 || last_delay != 2)
+  if (rc != NO_ERROR || sleeps != 2 || last_delay != 2000)
     return 2;
   TIMED_WAIT(1, &rc);
   if (rc != NO_ERROR || sleeps != 3 || last_delay != 1)
     return 3;
   TIMED_WAIT(2001, &rc);
-  if (rc != NO_ERROR || sleeps != 4 || last_delay != 3)
+  if (rc != NO_ERROR || sleeps != 4 || last_delay != 2001)
     return 4;
   TIMED_WAIT(INFINITE_TIME_VALUE, &rc);
   if (rc != INVALID_PARAM || sleeps != 4)
     return 5;
   TIMED_WAIT(0xffffffffLL * 1000, &rc);
-  if (rc != NO_ERROR || sleeps != 5 || last_delay != 0xffffffffULL)
+  if (rc != NO_ERROR || sleeps != 5 || last_delay != 0xffffffffULL * 1000)
     return 6;
   TIMED_WAIT(0xffffffffLL * 1000 + 1, &rc);
-  if (rc != INVALID_PARAM || sleeps != 5)
+  if (rc != NO_ERROR || sleeps != 6 || last_delay != 0xffffffffULL * 1000 + 1)
     return 7;
+  sleep_result = POK_ERRNO_MODE;
+  TIMED_WAIT(0, &rc);
+  if (rc != INVALID_MODE || sleeps != 7)
+    return 8;
+  sleep_result = POK_ERRNO_EINVAL;
+  TIMED_WAIT(1000, &rc);
+  if (rc != INVALID_PARAM || sleeps != 8)
+    return 10;
+  period_result = POK_ERRNO_EINVAL;
+  PERIODIC_WAIT(&rc);
+  if (rc != INVALID_CONFIG)
+    return 9;
   return 0;
 }

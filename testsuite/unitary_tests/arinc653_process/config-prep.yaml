@@ -17,10 +17,11 @@ target:
 
 partitions:
     - name: pr1
-      features: [arinc653_process, arinc653_time, timer, console, libc]
+      period: 100ms
+      features: [arinc653_partition, arinc653_process, arinc653_time, timer, console, libc]
       scheduler: fifo
       threads:
-          count: 7
+          count: 10
           features: [sleep]
       size: 256kB
       objects: ["main.o"]
@@ -28,7 +29,9 @@ partitions:
 kernel:
     features: [assert]
     scheduler:
-        major_frame: 2s
+        major_frame: 200ms
         slots:
-            - partition: pr1
-              duration: 2s
+            - {partition: pr1, duration: 20ms}
+            - {partition: pr1, duration: 80ms, periodic_start: true}
+            - {partition: pr1, duration: 20ms}
+            - {partition: pr1, duration: 80ms, periodic_start: true}

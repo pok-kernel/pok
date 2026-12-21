@@ -17,6 +17,7 @@
 #include <arinc653/partition.h>
 #include <arinc653/process.h>
 #include <arinc653/queueing.h>
+#include <arinc653/time.h>
 #include <core/shutdown.h>
 #include <libc/stdio.h>
 
@@ -38,6 +39,15 @@ static bool_t queue_rejects_handler_wait(void) {
 static void handler(void) {
   ERROR_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
+  TIMED_WAIT(1000000, &rc);
+  if (rc != INVALID_MODE)
+    return;
+  TIMED_WAIT(0, &rc);
+  if (rc != INVALID_MODE)
+    return;
+  PERIODIC_WAIT(&rc);
+  if (rc != INVALID_MODE)
+    return;
   GET_ERROR_STATUS(&status, &rc);
   if (rc == NO_ERROR && status.ERROR_CODE == APPLICATION_ERROR &&
       status.FAILED_PROCESS_ID == reporter && status.FAILED_ADDRESS == 0 &&

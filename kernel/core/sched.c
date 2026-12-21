@@ -22,6 +22,7 @@
 #include <assert.h>
 #include <types.h>
 
+#include <core/apex-period-time.h>
 #include <core/sched.h>
 #include <core/thread.h>
 #include <core/time.h>
@@ -95,6 +96,23 @@ uint64_t pok_sched_slots[POK_CONFIG_SCHEDULING_NBSLOTS] =
     (uint64_t[])POK_CONFIG_SCHEDULING_SLOTS;
 uint8_t pok_sched_slots_allocation[POK_CONFIG_SCHEDULING_NBSLOTS] =
     (uint8_t[])POK_CONFIG_SCHEDULING_SLOTS_ALLOCATION;
+
+bool_t pok_sched_apex_processing_start(uint8_t partition, uint64_t now,
+                                       uint64_t *release) {
+#ifdef POK_CONFIG_SCHEDULING_PERIODIC_STARTS
+  static const uint8_t starts[POK_CONFIG_SCHEDULING_NBSLOTS] =
+      POK_CONFIG_SCHEDULING_PERIODIC_STARTS;
+  return pok_apex_next_processing_start(
+      now, POK_CONFIG_SCHEDULING_MAJOR_FRAME, pok_sched_slots,
+      pok_sched_slots_allocation, starts, POK_CONFIG_SCHEDULING_NBSLOTS,
+      partition, release);
+#else
+  /* The legacy tables do not distinguish periodic-processing windows. */
+  (void)partition;
+  *release = now;
+  return TRUE;
+#endif
+}
 
 uint64_t pok_sched_next_deadline;
 uint64_t pok_sched_next_major_frame;
@@ -315,6 +333,7 @@ uint32_t pok_elect_thread(uint8_t new_partition_id) {
           && uses_fifo(new_partition_id)
 #endif
       ) {
+        thread->apex_start_pending = FALSE;
 #ifdef POK_HAS_FIFO_SCHEDULER
         pok_sched_make_ready(new_partition->thread_index_low + i,
                              thread->wakeup_time);
@@ -327,6 +346,7 @@ uint32_t pok_elect_thread(uint8_t new_partition_id) {
       if ((thread->state == POK_STATE_WAIT_NEXT_ACTIVATION) &&
           (thread->next_activation <= now)) {
         assert(thread->time_capacity);
+        thread->apex_start_pending = FALSE;
 #ifdef POK_HAS_FIFO_SCHEDULER
         pok_sched_make_ready(new_partition->thread_index_low + i,
                              thread->next_activation);
@@ -549,9 +569,8 @@ void pok_sched_context_switch(const uint32_t elected_id,
   }
 }
 
-void pok_sched_thread(bool_t is_source_processor) {
-  uint8_t elected_thread = pok_elect_thread(POK_SCHED_CURRENT_PARTITION);
-
+static void pok_sched_dispatch_local(uint32_t elected_thread,
+                                     bool_t is_source_processor) {
   if (CURRENT_THREAD(pok_partitions[POK_SCHED_CURRENT_PARTITION]) !=
       elected_thread) {
     if (CURRENT_THREAD(pok_partitions[POK_SCHED_CURRENT_PARTITION]) !=
@@ -563,6 +582,53 @@ void pok_sched_thread(bool_t is_source_processor) {
         elected_thread;
   }
   pok_sched_context_switch(elected_thread, is_source_processor);
+}
+
+void pok_sched_thread(bool_t is_source_processor) {
+  pok_sched_dispatch_local(pok_elect_thread(POK_SCHED_CURRENT_PARTITION),
+                           is_source_processor);
+}
+
+void pok_sched_yield_apex(void) {
+  const pok_partition_t *part = &POK_CURRENT_PARTITION;
+  const uint32_t current = POK_SCHED_CURRENT_THREAD;
+  const uint8_t proc = pok_get_proc_id();
+  uint32_t peer = IDLE_THREAD;
+#ifdef POK_HAS_FIFO_SCHEDULER
+  const bool_t fifo = uses_fifo(POK_SCHED_CURRENT_PARTITION);
+#endif
+  uint32_t id = current;
+  do {
+    if (++id == part->thread_index_high)
+      id = part->thread_index_low;
+    if (id == current)
+      break;
+    const pok_thread_t *candidate = &pok_threads[id];
+    if (candidate->state != POK_STATE_RUNNABLE ||
+        candidate->processor_affinity != proc ||
+        candidate->priority != pok_threads[current].priority)
+      continue;
+#ifdef POK_HAS_FIFO_SCHEDULER
+    if (fifo && peer != IDLE_THREAD &&
+        !ready_before(candidate, &pok_threads[peer]))
+      continue;
+#endif
+    peer = id;
+#ifdef POK_HAS_FIFO_SCHEDULER
+    if (fifo)
+      continue;
+#endif
+    break;
+  } while (TRUE);
+  if (peer == IDLE_THREAD)
+    return;
+#ifdef POK_HAS_FIFO_SCHEDULER
+  if (fifo) {
+    pok_threads[current].ready_time = POK_GETTICK();
+    pok_threads[current].ready_order = ++ready_order;
+  }
+#endif
+  pok_sched_dispatch_local(peer, TRUE);
 }
 
 // Send local thread sched
@@ -844,6 +910,7 @@ void pok_sched_stop_self(void) {
 }
 
 void pok_sched_stop_thread(const uint32_t tid) {
+  pok_threads[tid].apex_start_pending = FALSE;
   pok_threads[tid].state = POK_STATE_STOPPED;
 #if defined(POK_NEEDS_PORTS_QUEUEING) && POK_CONFIG_NB_PROCESSORS == 1
   pok_port_queueing_framed_cancel(tid);
@@ -856,6 +923,23 @@ void pok_sched_lock_thread(const uint32_t thread_id) {
 }
 #endif
 
+static pok_ret_t finish_period(uint64_t next) {
+  POK_CURRENT_THREAD.next_activation = next;
+  POK_CURRENT_THREAD.state = POK_STATE_WAIT_NEXT_ACTIVATION;
+  POK_CURRENT_THREAD.remaining_time_capacity = 0;
+  pok_sched_thread(TRUE);
+  return POK_ERRNO_OK;
+}
+
+pok_ret_t pok_sched_end_period_apex(void) {
+  const pok_thread_t *thread = &POK_CURRENT_THREAD;
+  uint64_t release;
+  if (!pok_apex_period_next(POK_GETTICK(), thread->next_activation,
+                            thread->period, thread->time_capacity, &release))
+    return POK_ERRNO_EINVAL;
+  return finish_period(release);
+}
+
 pok_ret_t pok_sched_end_period() {
   const uint64_t period = POK_CURRENT_THREAD.period;
   const uint64_t now = POK_GETTICK();
@@ -863,12 +947,9 @@ pok_ret_t pok_sched_end_period() {
   if (period != 0 && period != (uint64_t)INFINITE_TIME_VALUE && next < now) {
     /* Keep the original release grid, but don't replay missed releases. */
     const uint64_t overdue = now - next;
-    POK_CURRENT_THREAD.next_activation = now + (period - overdue % period);
+    return finish_period(now + (period - overdue % period));
   }
-  POK_CURRENT_THREAD.state = POK_STATE_WAIT_NEXT_ACTIVATION;
-  POK_CURRENT_THREAD.remaining_time_capacity = 0;
-  pok_sched_thread(TRUE);
-  return POK_ERRNO_OK;
+  return finish_period(next);
 }
 
 void pok_sched_activate_error_thread(void) {

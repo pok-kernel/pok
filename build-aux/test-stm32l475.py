@@ -14,6 +14,7 @@
 
 import subprocess
 import sys
+from pathlib import Path
 
 qemu, image, scenario = sys.argv[1:]
 run = subprocess.run(
@@ -73,6 +74,17 @@ if scenario == "small-apex-timed-sleeper":
     observed = [line for line in run.stdout.splitlines()
                 if line.startswith(("[apex-process]", "POK fault:", "POK Cortex-M",
                                     "POK Hazard3 kernel fault"))]
+    if run.returncode != 0 or observed != expected:
+        sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
+    sys.exit(0)
+
+if scenario.startswith("small-apex-start-overflow"):
+    expected_file = (Path(__file__).resolve().parents[1] /
+                     "testsuite/unitary_tests/arinc653_process/expected-startup-overflow.txt")
+    expected = expected_file.read_text().splitlines()
+    observed = [line for line in run.stdout.splitlines()
+                if line.startswith(("[apex-start-overflow]", "POK fault:",
+                                    "POK Cortex-M", "POK Hazard3"))]
     if run.returncode != 0 or observed != expected:
         sys.exit(f"QEMU exit {run.returncode} (expected 0): expected {expected}, got {observed}")
     sys.exit(0)

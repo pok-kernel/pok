@@ -21,8 +21,8 @@ partitions:
       size: 130kB
       objects: [main.o]
     - name: receiver
-      features: [arinc653_error, arinc653_partition, ports_queueing, console, shutdown]
-      threads: {count: 3}
+      features: [arinc653_error, arinc653_time, arinc653_partition, ports_queueing, console, shutdown]
+      threads: {count: 3, features: [sleep]}
       size: 130kB
       objects: [main.o]
 

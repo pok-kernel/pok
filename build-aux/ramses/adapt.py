@@ -59,6 +59,11 @@ def adapt(root):
         )
         text = replace(text, pattern, r'\g<1>\g<2>0')
     runtime.write_text(text)
+    # The generated startup worker omitted STACK_SIZE, and the runtime
+    # requests a 1 MB stack. Reference POK uses fixed 8 KiB stack slots.
+    dispatch = root / 'runtime/arinc653/c_src/aadl_dispatch_arinc653.c'
+    dispatch.write_text(replace(dispatch.read_text(),
+        r'tattr\.STACK_SIZE = 1000000;', 'tattr.STACK_SIZE = 8192;'))
     for part in ('pr1', 'pr2'):
         header = cpu / part / 'main.h'
         text = replace(header.read_text(), r'^#define POK_CONFIG_STACKS_SIZE \d+$',
@@ -67,7 +72,9 @@ def adapt(root):
         defines = re.findall(r'^#define POK_.*$', text, re.MULTILINE)
         (cpu / part / 'pok-config.h').write_text('\n'.join(defines) + '\n#define POK_NEEDS_SHUTDOWN 1\n')
         main = cpu / part / 'main.c'
-        main.write_text(replace(main.read_text(), r'^  pok_error_handler_create\(\);\n', ''))
+        text = replace(main.read_text(), r'^  pok_error_handler_create\(\);\n', '')
+        main.write_text(replace(text, r'^  tattr\.BASE_PRIORITY = MAX_PRIORITY_VALUE;$',
+            '  tattr.BASE_PRIORITY = MAX_PRIORITY_VALUE;\n  tattr.STACK_SIZE = 8192;'))
 
 
 if __name__ == '__main__':

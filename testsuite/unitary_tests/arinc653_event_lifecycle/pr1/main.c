@@ -67,6 +67,9 @@ static void start_waiter(PROCESS_ID_TYPE peer, SYSTEM_TIME_TYPE delay,
   check(rc == NO_ERROR, "reset event");
   START(peer, &rc);
   check(rc == NO_ERROR, "start event waiter");
+  if (peer == peers[2])
+    check(pok_thread_sleep(20000) == POK_ERRNO_OK,
+          "let the periodic waiter reach its first release");
   GET_PROCESS_STATUS(peer, &status, &rc);
   check(rc == NO_ERROR && waiting && !ran && status.PROCESS_STATE == WAITING,
         "peer has not blocked on the event");
@@ -76,6 +79,11 @@ static void controller(void) {
   PROCESS_STATUS_TYPE status;
   RETURN_CODE_TYPE rc;
   start_waiter(peers[0], INFINITE_TIME_VALUE, NO_ERROR);
+  RESUME(peers[0], &rc);
+  check(rc == NO_ACTION, "RESUME of unsuspended event waiter");
+  GET_PROCESS_STATUS(peers[0], &status, &rc);
+  check(rc == NO_ERROR && !ran && status.PROCESS_STATE == WAITING,
+        "RESUME disturbed an unsuspended event wait");
   SUSPEND(peers[0], &rc);
   check(rc == NO_ERROR, "SUSPEND rejected an APEX event waiter");
   RESUME(peers[0], &rc);
@@ -96,6 +104,13 @@ static void controller(void) {
   check(rc == NO_ERROR && ran, "resumed waiter lost its event");
 
   start_waiter(peers[2], INFINITE_TIME_VALUE, NO_ERROR);
+  SUSPEND(peers[2], &rc);
+  check(rc == INVALID_MODE, "SUSPEND of a periodic event waiter");
+  RESUME(peers[2], &rc);
+  check(rc == INVALID_MODE, "RESUME of a periodic event waiter");
+  GET_PROCESS_STATUS(peers[2], &status, &rc);
+  check(rc == NO_ERROR && !ran && status.PROCESS_STATE == WAITING,
+        "periodic waiter did not stay blocked on the event");
   STOP(peers[2], &rc);
   check(rc == NO_ERROR, "STOP rejected an APEX event waiter");
   GET_PROCESS_STATUS(peers[2], &status, &rc);
@@ -103,6 +118,12 @@ static void controller(void) {
         "stopped event waiter is not DORMANT");
   SET_EVENT(event, &rc);
   check(rc == NO_ERROR && !ran, "setting event dispatched a stopped waiter");
+
+  start_waiter(peers[0], INFINITE_TIME_VALUE, NO_ERROR);
+  STOP(peers[0], &rc);
+  check(rc == NO_ERROR, "STOP rejected an aperiodic event waiter");
+  SET_EVENT(event, &rc);
+  check(rc == NO_ERROR && !ran, "aperiodic waiter ran after STOP");
 
   start_waiter(peers[3], 100000000, TIMED_OUT);
   SUSPEND(peers[3], &rc);
@@ -155,6 +176,7 @@ int main(void) {
   };
   for (unsigned i = 0; i < 4; ++i) {
     process.NAME[0] = 'a' + i;
+    process.PERIOD = i == 2 ? 100000000 : INFINITE_TIME_VALUE;
     CREATE_PROCESS(&process, &peers[i], &rc);
     check(rc == NO_ERROR, "create waiter");
   }

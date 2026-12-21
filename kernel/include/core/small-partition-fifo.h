@@ -89,6 +89,8 @@ static void fifo_cancel(uint32_t tid) {
 
 static pok_ret_t fifo_suspend_resume(uint32_t tid, bool_t resume) {
   pok_thread_t *thread = &pok_threads[tid];
+  if (thread->period != 0 && thread->period != INFINITE_TIME_VALUE)
+    return POK_ERRNO_MODE;
   if (!resume) {
     if (thread->state == POK_STATE_SUSPENDED_EVENT)
       return POK_ERRNO_READY;
@@ -98,7 +100,7 @@ static pok_ret_t fifo_suspend_resume(uint32_t tid, bool_t resume) {
     return POK_ERRNO_OK;
   }
   if (thread->state != POK_STATE_SUSPENDED_EVENT)
-    return POK_ERRNO_MODE;
+    return POK_ERRNO_READY;
   if (fifo_wait[tid].granted || POK_GETTICK() >= fifo_wait[tid].deadline)
     pok_sched_unlock_thread(tid);
   else {

@@ -19,7 +19,7 @@ partitions:
     - name: pr1
       features: [arinc653_time, timer, console, libc]
       threads:
-          count: 3
+          count: 5
           features: [sleep]
       size: 256kB
       objects: ["main.o"]

@@ -176,6 +176,7 @@ pok_ret_t pok_partition_restart_thread(const uint32_t tid);
 
 pok_ret_t pok_current_partition_get_id(uint8_t *id);
 
+bool_t pok_partition_apex_period_valid(uint8_t pid, uint64_t period);
 pok_ret_t pok_current_partition_get_period(uint64_t *period);
 
 pok_ret_t pok_current_partition_get_duration(uint64_t *duration);

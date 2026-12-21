@@ -14,6 +14,8 @@
 
 #include <arch.h>
 #include <bsp.h>
+#include <core/apex-blocking.h>
+#include <core/apex-period-time.h>
 #include <core/partition-status-syscall.h>
 #include <core/partition.h>
 #include <core/sched.h>
@@ -289,6 +291,7 @@ static void syscall(struct context *ctx, uint32_t pid) {
     __attribute__((fallthrough)); /* Keep the startup dormant check. */
   case POK_SYSCALL_THREAD_STATUS:
   case POK_SYSCALL_THREAD_DELAYED_START:
+  case POK_SYSCALL_APEX_DELAYED_START:
     if (arity == 2 && (POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       result =
           pok_small_worker_control(pid, ctx->x[10], addr, length, REGION_SIZE);
@@ -312,23 +315,51 @@ static void syscall(struct context *ctx, uint32_t pid) {
     if (arity != 2 || addr != 1 || length != 0 ||
         !(POK_CONFIG_SMALL_APEX_WORKER_MASK & (1u << pid)))
       break;
-    if (POK_CURRENT_THREAD.period == 0 ||
+    if (!pok_apex_can_block() || POK_CURRENT_THREAD.period == 0 ||
         POK_CURRENT_THREAD.period == INFINITE_TIME_VALUE)
       result = POK_ERRNO_MODE;
     else
-      result = pok_sched_end_period();
+      result = pok_sched_end_period_apex();
     break;
 #endif
 #ifdef POK_CONFIG_SMALL_THREAD_SLEEP_MASK
-  case POK_SYSCALL_THREAD_SLEEP:
-    if (arity != 2 || length != 0 ||
+  case POK_SYSCALL_THREAD_SLEEP: {
+    if (arity != 2 || length > 2 ||
         !(POK_CONFIG_SMALL_THREAD_SLEEP_MASK & (1u << pid)))
       break;
+    uint64_t delay = (uint64_t)addr * 1000;
+    if (length == 2) {
+      if (addr % _Alignof(uint64_t) ||
+          !contains(base + REGION_SIZE, REGION_SIZE, addr, sizeof(delay))) {
+        result = POK_ERRNO_EINVAL;
+        break;
+      }
+      delay = *(const uint64_t *)addr;
+    }
+    if (length && !pok_apex_can_block()) {
+      result = POK_ERRNO_MODE;
+      break;
+    }
     result = POK_ERRNO_OK;
+    if (length && !delay) {
+      pok_sched_yield_apex();
+      break;
+    }
+    const uint64_t now = POK_GETTICK();
+    uint64_t deadline;
+    if (length) {
+      if (!pok_apex_time_add(now, delay, &deadline)) {
+        result = POK_ERRNO_EINVAL;
+        break;
+      }
+    } else {
+      deadline = now + delay;
+    }
     POK_CURRENT_THREAD.timer_sleep = TRUE;
-    pok_sched_lock_current_thread_timed(POK_GETTICK() + (uint64_t)addr * 1000);
+    pok_sched_lock_current_thread_timed(deadline);
     pok_sched_thread(TRUE);
     break;
+  }
 #endif
   case POK_SYSCALL_GETTICK:
     if (arity != 2 || (addr & 7u) ||

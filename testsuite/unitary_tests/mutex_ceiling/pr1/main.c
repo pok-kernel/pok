@@ -12,9 +12,11 @@
  *                                      Copyright (c) 2007-2026 POK team
  */
 
+#include <arinc653/time.h>
 #include <core/mutex.h>
 #include <core/partition.h>
 #include <core/shutdown.h>
+#include <core/syscall.h>
 #include <core/thread.h>
 #include <libc/stdio.h>
 
@@ -45,7 +47,24 @@ static unsigned int priority(uint32_t tid) {
   return attr.priority;
 }
 
+static volatile bool_t timed_owner_checked;
+
+static void periodic_owner(void) {
+  RETURN_CODE_TYPE rc;
+  CHECK(pok_mutex_lock(mutex) == POK_ERRNO_OK);
+  TIMED_WAIT(1000000, &rc);
+  CHECK(rc == INVALID_MODE);
+  TIMED_WAIT(0, &rc);
+  CHECK(rc == INVALID_MODE);
+  PERIODIC_WAIT(&rc);
+  CHECK(rc == INVALID_MODE);
+  CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
+  timed_owner_checked = TRUE;
+  pok_thread_stop_self();
+}
+
 static void owner(void) {
+  CHECK(timed_owner_checked);
   CHECK(pok_mutex_trylock(mutex, 1000) == POK_ERRNO_EINVAL);
   CHECK(pok_mutex_lock(mutex) == POK_ERRNO_OK);
   CHECK(priority(owner_id) == 10);
@@ -70,6 +89,9 @@ static void owner(void) {
    * sleep. The owner still holds the lock when the waiter runs. */
   CHECK(pok_thread_sleep(5000) == POK_ERRNO_OK);
   CHECK(stage == 2 && priority(owner_id) == 10);
+  /* The fixture uses native thread IDs; arg2 selects APEX SUSPEND. */
+  CHECK(pok_syscall2(POK_SYSCALL_THREAD_SUSPEND_TARGET, waiter_id, 1) ==
+        POK_ERRNO_MODE);
   stage = 3;
   CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_OK);
   CHECK(stage == 4 && priority(owner_id) == 1);
@@ -81,6 +103,8 @@ static void owner(void) {
 
 static void waiter(void) {
   CHECK(stage == 1 && priority(waiter_id) == 4);
+  CHECK(pok_syscall2(POK_SYSCALL_THREAD_SUSPEND_TARGET, owner_id, 1) ==
+        POK_ERRNO_MODE);
   CHECK(pok_mutex_unlock(mutex) == POK_ERRNO_EINVAL);
   stage = 2;
   CHECK(pok_mutex_lock(mutex) == POK_ERRNO_OK);
@@ -110,6 +134,11 @@ int main(void) {
   create(&owner_id, owner, 1);
   create(&waiter_id, waiter, 4);
   create(&witness_id, witness, 6);
+  uint32_t periodic_id;
+  pok_thread_attr_t periodic = {
+      .entry = periodic_owner, .priority = 2, .period = 100000000};
+  CHECK(pok_thread_create(&periodic_id, &periodic) == POK_ERRNO_OK);
+  CHECK(pok_thread_delayed_start(periodic_id, 0) == POK_ERRNO_OK);
   CHECK(pok_thread_delayed_start(owner_id, 0) == POK_ERRNO_OK);
   CHECK(pok_thread_delayed_start(waiter_id, 1000000) == POK_ERRNO_OK);
   CHECK(pok_thread_delayed_start(witness_id, 1000000) == POK_ERRNO_OK);

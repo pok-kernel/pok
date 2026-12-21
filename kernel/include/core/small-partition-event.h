@@ -73,6 +73,8 @@ pok_small_event_suspend_resume(uint8_t pid, uint32_t arity, uint32_t tid,
     return POK_ERRNO_MODE;
 
   pok_thread_t *thread = &pok_threads[tid];
+  if (thread->period != 0 && thread->period != INFINITE_TIME_VALUE)
+    return POK_ERRNO_MODE;
   if (!resume) {
     if (thread->state == POK_STATE_SUSPENDED_EVENT)
       return POK_ERRNO_READY;
@@ -82,7 +84,7 @@ pok_small_event_suspend_resume(uint8_t pid, uint32_t arity, uint32_t tid,
     return POK_ERRNO_OK;
   }
   if (thread->state != POK_STATE_SUSPENDED_EVENT)
-    return POK_ERRNO_MODE;
+    return POK_ERRNO_READY;
   if (small_event_granted[tid] ||
       (small_event_timed[tid] && POK_GETTICK() >= thread->wakeup_time))
     pok_sched_unlock_thread(tid);

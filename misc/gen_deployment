@@ -237,6 +237,98 @@ def add_lists(lists):
     """
     return [sum(l[i] for l in lists) for i in range(len(lists[0]))]
 
+def configured_partition_periods(partitions, major_frame):
+    """Return configured periods in ns, using zero only for omitted values.
+
+    >>> configured_partition_periods([{}, {"period": "10ms"}], 20000000)
+    [0, 10000000]
+    >>> configured_partition_periods([{"period": "3ms"}], 20000000)
+    Traceback (most recent call last):
+    ...
+    ValueError: partition period must be positive and divide the major frame
+    >>> configured_partition_periods([{"period": 0}], 20000000)
+    Traceback (most recent call last):
+    ...
+    ValueError: partition period must be positive and divide the major frame
+    """
+    periods = []
+    for partition in partitions:
+        if "period" not in partition:
+            periods.append(0)
+            continue
+        period = to_ns(partition["period"])
+        if not 0 < period <= 0x7fffffffffffffff or major_frame % period:
+            raise ValueError("partition period must be positive and divide the major frame")
+        periods.append(period)
+    return periods
+
+
+def validate_short_partition_periods(periods, major_frame, slots, owners, starts):
+    """For an explicit shorter period, require one regular start per period.
+
+    >>> validate_short_partition_periods([10, 0], 20, [4, 6, 4, 6],
+    ...                                  [0, 1, 0, 1], [True, False, True, False])
+    >>> validate_short_partition_periods([10, 0], 20, [4, 7, 4, 5],
+    ...                                  [0, 1, 0, 1], [True, False, True, False])
+    Traceback (most recent call last):
+    ...
+    ValueError: shorter partition period requires regularly spaced periodic_start windows
+    >>> validate_short_partition_periods([10], 20, [20], [0], [False])
+    Traceback (most recent call last):
+    ...
+    ValueError: shorter partition period requires regularly spaced periodic_start windows
+    """
+    marked = [[] for _ in periods]
+    offset = 0
+    for duration, owner, start in zip(slots, owners, starts):
+        if start:
+            marked[owner].append(offset)
+        offset += duration
+    for period, offsets in zip(periods, marked):
+        if not period or period == major_frame:
+            continue
+        if (len(offsets) != major_frame // period
+                or any(right - left != period for left, right in zip(offsets, offsets[1:]))):
+            raise ValueError("shorter partition period requires regularly spaced periodic_start windows")
+
+
+def configured_partition_durations(periods, major_frame, slots, owners, starts):
+    """Derive the allocation guaranteed in each explicitly configured period.
+
+    >>> configured_partition_durations([10, 0], 20, [4, 6, 4, 6],
+    ...                                [0, 1, 0, 1], [True, False, True, False])
+    [4, 0]
+    >>> configured_partition_durations([10, 0], 20, [2, 6, 2, 2, 3, 5],
+    ...                                [0, 0, 1, 1, 0, 1], [False, True, False, False, True, False])
+    [5, 0]
+    >>> configured_partition_durations([20], 20, [8, 6], [0, 0], [False, False])
+    [14]
+    """
+    windows = [[] for _ in periods]
+    markers = [[] for _ in periods]
+    offset = 0
+    for duration, owner, start in zip(slots, owners, starts):
+        windows[owner].append((offset, offset + duration))
+        if start:
+            markers[owner].append(offset)
+        offset += duration
+
+    durations = []
+    for period, owned, marked in zip(periods, windows, markers):
+        if not period:
+            durations.append(0)
+        elif period == major_frame:
+            durations.append(sum(end - begin for begin, end in owned))
+        else:
+            cyclic = owned + [(begin + major_frame, end + major_frame)
+                              for begin, end in owned]
+            durations.append(min(
+                sum(max(0, min(end, start + period) - max(begin, start))
+                    for begin, end in cyclic)
+                for start in marked))
+    return durations
+
+
 def gen_kernel_deployment_h(fd, config):
     """Generate the kernel deployment header.
 
@@ -263,6 +355,15 @@ def gen_kernel_deployment_h(fd, config):
     >>> "#define POK_CONFIG_SMALL_EVENT_MASK 1" in config_lines
     True
     >>> "#define POK_CONFIG_SMALL_SEMAPHORE_MASK 2" in config_lines
+    True
+    >>> any("POK_CONFIG_PARTITIONS_PERIODS" in line for line in config_lines)
+    False
+    >>> config["partitions"][0]["period"] = "20ms"
+    >>> output = StringIO()
+    >>> gen_kernel_deployment_h(output, config)
+    >>> "#define POK_CONFIG_PARTITIONS_PERIODS {20000000, 0}" in output.getvalue().splitlines()
+    True
+    >>> "#define POK_CONFIG_PARTITIONS_DURATIONS {10000000, 0}" in output.getvalue().splitlines()
     True
     """
     add(fd, GENERATED_MSG, "//")
@@ -325,9 +426,28 @@ def gen_kernel_deployment_h(fd, config):
     configs["SCHEDULING_MAJOR_FRAME"] = major_frame
     if sum(slots) > major_frame:
         raise Exception("sum of slots times is greater than major frame")
+    periods = configured_partition_periods(option_value(config, "partitions"), major_frame)
+    if any(periods):
+        configs["PARTITIONS_PERIODS"] = c_list(periods)
     configs["SCHEDULING_SLOTS"] = c_list(slots)
     allocations = [partitions.index(n) for n in option_value(config, "kernel.scheduler.slots.partition")]
     configs["SCHEDULING_SLOTS_ALLOCATION"] = c_list(allocations)
+
+    windows = option_value(config, "kernel.scheduler.slots")
+    starts = [window.get("periodic_start", False) for window in windows]
+    if any("periodic_start" in window for window in windows):
+        if any(type(start) is not bool for start in starts):
+            raise ValueError("periodic_start must be a YAML boolean")
+        if any(duration <= 0 for duration in slots) or sum(slots) != major_frame:
+            raise ValueError("periodic_start requires positive slots spanning a complete major frame")
+        if {owner for owner, start in zip(allocations, starts) if start} != set(allocations):
+            raise ValueError("each scheduled partition needs a periodic_start window")
+        configs["SCHEDULING_PERIODIC_STARTS"] = c_list([int(start) for start in starts])
+    validate_short_partition_periods(periods, major_frame, slots, allocations, starts)
+    if any(periods):
+        configs["PARTITIONS_DURATIONS"] = c_list(configured_partition_durations(
+            periods, major_frame, slots, allocations, starts))
+
     processor_affinity = [format_affinity(l) for l in get_option_or(config, "partitions.processor_affinity", [i for i in range(nb_processors)])]
     configs["PROCESSOR_AFFINITY"] = c_list(processor_affinity)
     configs["PARTITIONS_NTHREADS"] = c_list(get_option_or(config, "partitions.threads.count", 1))

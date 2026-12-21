@@ -68,6 +68,8 @@ else:
     elif scenario == "yaml-framed-queue-stop-grant-probe":
         expected.append(prefix + "STOP released the assigned frame")
     else:
+        if scenario == "yaml-framed-queue-periodic-peer-probe":
+            expected.append(prefix + "periodic receiver stayed queued")
         expected.append(prefix + "status, waiter and FIFO verified")
 
 observed = [

@@ -71,6 +71,13 @@ static void signaler(void) {
       printf("[semaphore] stopped waiter cancellation verified\n");
       pok_shutdown();
 #else
+      RESUME(waiter_id, &rc);
+      if (rc != NO_ACTION)
+        break;
+      PROCESS_STATUS_TYPE status;
+      GET_PROCESS_STATUS(waiter_id, &status, &rc);
+      if (rc != NO_ERROR || waiter_returned || status.PROCESS_STATE != WAITING)
+        break;
       SUSPEND(waiter_id, &rc);
       if (rc != NO_ERROR)
         break;

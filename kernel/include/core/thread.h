@@ -60,6 +60,7 @@ typedef struct {
   uint64_t end_time;
   uint64_t wakeup_time;
   bool_t timer_sleep;
+  bool_t apex_start_pending;
   void *entry;
   uint8_t partition;
   uint32_t sp;
@@ -100,6 +101,18 @@ typedef struct {
    * FIXME: this is platform-dependent code, we have to handle that ! */
 } pok_thread_t;
 
+static inline bool_t pok_thread_has_apex_timer(const pok_thread_t *thread) {
+  return thread->timer_sleep || thread->apex_start_pending;
+}
+
+static inline bool_t
+pok_thread_waiting_for_release(const pok_thread_t *thread) {
+  return thread->state == POK_STATE_WAIT_NEXT_ACTIVATION ||
+         (thread->apex_start_pending &&
+          (thread->state == POK_STATE_WAITING ||
+           thread->state == POK_STATE_DELAYED_START));
+}
+
 typedef struct {
   uint8_t priority; /* Priority is from 0 to 255 */
   uint8_t processor_affinity;
@@ -118,6 +131,7 @@ void pok_thread_init(void);
 void pok_idle_thread_init(void);
 pok_ret_t pok_thread_create(uint8_t *thread_id, const pok_thread_attr_t *attr);
 pok_ret_t pok_thread_sleep(const uint32_t us);
+pok_ret_t pok_thread_sleep_at(uint64_t deadline);
 pok_ret_t pok_thread_sleep_until(const uint32_t us);
 pok_ret_t pok_thread_suspend(void);
 void pok_thread_start(void (*entry)(), unsigned int id);
@@ -126,7 +140,7 @@ pok_ret_t pok_thread_restart(const uint32_t tid);
 pok_ret_t pok_thread_delayed_start(const uint32_t id, const uint32_t us);
 #if defined(__i386__) || defined(__powerpc__) || defined(__sparc__) ||         \
     defined(POK_NEEDS_SMALL_APEX_WORKER)
-pok_ret_t pok_thread_delayed_start_apex(uint32_t id, uint32_t us);
+pok_ret_t pok_thread_delayed_start_apex(uint32_t id, uint64_t ns);
 #endif
 pok_ret_t pok_thread_get_status(const uint32_t id, pok_thread_attr_t *attr);
 pok_ret_t pok_thread_set_priority(const uint32_t id, const uint32_t priority);
